@@ -19,7 +19,8 @@ if (args is ["sync-https"])
     catch (Exception exception)
     {
         var status = exception is HttpRequestException { StatusCode: { } http } ? $" HTTP {(int)http}" : "";
-        Console.Error.WriteLine($"HTTPS integration failed: {exception.GetType().Name}{status} at {exception.StackTrace}");
+        // Keep local paths, certificate details and connection data out of shared lab reports.
+        Console.Error.WriteLine($"HTTPS integration failed: {exception.GetType().Name}{status} at {exception.TargetSite?.Name}");
         return 1;
     }
 }
@@ -149,6 +150,11 @@ var selectedTests = string.IsNullOrWhiteSpace(filter)
     ? tests
     : tests.Where(test => test.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
 var total = selectedTests.Length;
+if (total == 0)
+{
+    Console.Error.WriteLine("No tests matched SIEENCODE_TEST_FILTER.");
+    return 1;
+}
 foreach (var test in selectedTests)
 {
     try { test.Run(); Console.WriteLine($"OK: {test.Name}"); }

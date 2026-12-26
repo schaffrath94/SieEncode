@@ -80,8 +80,18 @@ internal static class KeyLibraryHttpsIntegrationTests
         SignedKeyLibraryDownload replay;
         KeyLibraryAuditReceipt receipt;
         Uri stoppedService;
+        var existing = new Dictionary<string, string>(options) { ["START_MODE"] = "existing" };
+        existing.Remove("BOOTSTRAP_ADMIN_FINGERPRINT");
+        existing.Remove("BOOTSTRAP_ENROLLMENT_FILE");
+        using (await Host.StartAsync(root, existing, token, "LOCAL_STATE_MISSING"))
+            if (File.Exists(statePath)) throw new Exception("Normal startup created missing central state.");
         using (var original = await Host.StartAsync(root, options, token))
         {
+            var before = ConcurrentFileWriter.Capture(statePath);
+            using (await Host.StartAsync(root, existing, token, "LOCAL_LEASE_UNAVAILABLE"))
+                if (!before.Exists || before != ConcurrentFileWriter.Capture(statePath))
+                    throw new Exception("Concurrent startup modified the central state.");
+            Console.WriteLine("PASS missing state and second writer refused before binding, HTTPS loopback only");
             using var a = new KeyLibraryHttpsTransport(original.Uri, library, tlsPin, first);
             using var b = new KeyLibraryHttpsTransport(original.Uri, library, tlsPin, other);
             var empty = await a.ReadHeadAsync(token);
@@ -153,6 +163,11 @@ internal static class KeyLibraryHttpsIntegrationTests
                 throw new Exception("Concurrent CAS did not select exactly one signed snapshot.");
             Console.WriteLine("PASS parallel authorized reads, replay denial and exactly one competing writer");
             await limited.ReceiveAsync(b, other, advanced, 1, token);
+            // Use the issuer's confirmed CAS result, not a head discovered by the replacement.
+            var replacement = new Workstation(Folder("replacement-client"), enrollment, adminPin);
+            await replacement.RestoreAsync(b, other, firstHead, advanced, token);
+            if (await a.ReadHeadAsync(token) != advanced) throw new Exception("Workstation restore wrote a new revision.");
+            Console.WriteLine("PASS new scoped workstation restored against the issuer's head, stale and duplicate restore refused");
             using var invalidServer = new KeyLibraryHttpsTransport(original.Uri, library, new string('0', 64), other);
             if (await limited.CanFallBackAsync(invalidServer, other, advanced, token))
                 throw new Exception("Server pin rejection treated as offline.");
@@ -184,8 +199,17 @@ internal static class KeyLibraryHttpsIntegrationTests
         }
         Console.WriteLine("PASS pin and revoked device refused without offline fallback on reused and fresh connections");
 
-        // The entire initial server process has exited. Use a separate target and
-        // the actual restore startup path, then start the resulting service again.
+        using (var restarted = await Host.StartAsync(root, existing, token))
+        using (var resumed = new KeyLibraryHttpsTransport(restarted.Uri, library, tlsPin, first))
+        {
+            if (await resumed.ReadHeadAsync(token) != confirmed) throw new Exception("Restart changed the active state.");
+            await RejectAsync<CryptographicException>(() => resumed.DownloadAsync(replay, token));
+            await local.ReceiveAsync(resumed, first, confirmed, 2, token);
+            Console.WriteLine("PASS service restart on original state, replay denial and workstation reconnect");
+        }
+
+        // The service has exited. Use a separate target and the actual restore
+        // startup path, then start the recovered service again.
         var cold = CentralKeyLibraryBackupService.CreateCold(statePath, Folder("cold"), confirmed, adminPin);
         var isolated = CentralKeyLibraryBackupService.RestoreIsolated(cold.Directory, Folder("isolated"), cold.Reference, confirmed);
         var target = Path.Combine(root, "replacement", "central-state.json");
@@ -265,6 +289,25 @@ internal static class KeyLibraryHttpsIntegrationTests
             RequireOffline(expected, device, count);
         }
 
+        internal async Task RestoreAsync(KeyLibraryHttpsTransport transport, X509Certificate2 device,
+            CentralKeyLibraryHead obsolete, CentralKeyLibraryHead approved, CancellationToken token)
+        {
+            Task<KeyLibrarySyncResult> Restore(CentralKeyLibraryHead head) =>
+                KeyLibraryAutomaticSync.RestoreMissingWorkstationAsync(transport, path, trust, cursor,
+                    journal, Group, device, head, token);
+            await RejectAsync<CryptographicException>(() => Restore(obsolete));
+            if (File.Exists(path) || cursor.ReadReconciledHead() is not null)
+                throw new Exception("Outdated confirmation created a local catalog.");
+            var installed = await Restore(approved);
+            if (installed.Outcome != KeyLibrarySyncOutcome.Downloaded || installed.Central != approved)
+                throw new Exception("Replacement did not confirm the requested revision.");
+            var before = ConcurrentFileWriter.Capture(path);
+            await RejectAsync<ConcurrentFileChangeException>(() => Restore(approved));
+            if (before != ConcurrentFileWriter.Capture(path) || before.Sha256 != approved.CiphertextSha256)
+                throw new Exception("Existing local catalog overwritten during recovery.");
+            RequireOffline(approved, device, 1);
+        }
+
         internal async Task<bool> CanFallBackAsync(KeyLibraryHttpsTransport transport, X509Certificate2 device,
             CentralKeyLibraryHead expected, CancellationToken token)
         {
@@ -322,7 +365,8 @@ internal static class KeyLibraryHttpsIntegrationTests
     {
         public Uri Uri { get; } = uri;
 
-        public static async Task<Host> StartAsync(string directory, Dictionary<string, string> options, CancellationToken token)
+        public static async Task<Host> StartAsync(string directory, Dictionary<string, string> options,
+            CancellationToken token, string? expectedRefusal = null)
         {
             var dll = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src",
                 "RFiDGear.Builder.SyncServer/bin/Release/net8.0/RFiDGear.Builder.SyncServer.dll"));
@@ -334,9 +378,10 @@ internal static class KeyLibraryHttpsIntegrationTests
             var start = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true, RedirectStandardError = true
+                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true
             };
             start.ArgumentList.Add(dll);
+            start.ArgumentList.Add("--exit-on-stdin-close");
             foreach (var name in start.Environment.Keys.Where(k =>
                          k.StartsWith("SIEENCODE_SYNC_", StringComparison.OrdinalIgnoreCase) ||
                          k.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase) ||
@@ -344,22 +389,52 @@ internal static class KeyLibraryHttpsIntegrationTests
                 start.Environment.Remove(name);
             foreach (var pair in options) start.Environment["SIEENCODE_SYNC_" + pair.Key] = pair.Value;
             start.Environment["SIEENCODE_SYNC_PORT"] = port.ToString();
+            // The configured HTTPS loopback endpoint must be the only listener.
+            start.Environment["Kestrel__Endpoints__Inherited__Url"] = "http://127.0.0.1:0";
+            start.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
+            start.Environment["ASPNETCORE_PREFERHOSTINGURLS"] = "true";
             start.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
             var process = new Process { StartInfo = start, EnableRaisingEvents = true };
             var host = new Host(process, new Uri($"https://127.0.0.1:{port}/"));
             var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int listeners = 0;
+            bool refused = false;
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (expectedRefusal is not null && e.Data == expectedRefusal) refused = true;
+            };
             process.OutputDataReceived += (_, e) =>
             {
-                if (e.Data?.Contains("Now listening on: " + host.Uri.GetLeftPart(UriPartial.Authority),
-                    StringComparison.Ordinal) == true) listening.TrySetResult();
+                var line = e.Data?.Trim();
+                if (line?.StartsWith("Now listening on:", StringComparison.Ordinal) == true)
+                {
+                    listeners++;
+                    if (line != "Now listening on: " + host.Uri.GetLeftPart(UriPartial.Authority))
+                        listening.TrySetException(new Exception("Unexpected local endpoint."));
+                }
+                if (line?.StartsWith("Application started.", StringComparison.Ordinal) == true)
+                {
+                    if (listeners == 1 && expectedRefusal is null) listening.TrySetResult();
+                    else listening.TrySetException(new Exception("Unexpected service start or listener count."));
+                }
             };
-            process.Exited += (_, _) => listening.TrySetException(new Exception("Test service exited before binding loopback."));
+            process.Exited += (_, _) => listening.TrySetResult();
             if (!process.Start()) throw new Exception("Could not launch the local test service.");
             try
             {
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
                 await listening.Task.WaitAsync(TimeSpan.FromSeconds(25), token);
+                if (expectedRefusal is null)
+                {
+                    if (process.HasExited) throw new Exception("Test service exited before binding loopback.");
+                }
+                else
+                {
+                    await process.WaitForExitAsync(token);
+                    if (process.ExitCode != 1 || listeners != 0 || !refused)
+                        throw new Exception("Service did not explicitly reject " + expectedRefusal);
+                }
                 return host;
             }
             catch { host.Dispose(); throw; }
@@ -367,9 +442,19 @@ internal static class KeyLibraryHttpsIntegrationTests
 
         public void Dispose()
         {
-            if (!process.HasExited) process.Kill();
-            if (!process.WaitForExit(10000)) throw new TimeoutException("Test service failed to exit.");
-            process.Dispose();
+            try
+            {
+                if (process.HasExited) return;
+                process.StandardInput.Close();
+                if (!process.WaitForExit(10000))
+                {
+                    process.Kill();
+                    process.WaitForExit(10000);
+                    throw new TimeoutException("Test service failed to stop cleanly.");
+                }
+                if (process.ExitCode != 0) throw new Exception("Unexpected test service exit.");
+            }
+            finally { process.Dispose(); }
         }
     }
 }

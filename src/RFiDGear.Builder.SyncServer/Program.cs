@@ -79,7 +79,17 @@ if (mode == "restore")
         Required("SIEENCODE_SYNC_RECOVERY_ADMIN_FINGERPRINT"),
         CertificateVaultService.Fingerprint(serverCertificate), DateTimeOffset.UtcNow);
 }
-using var serverLease = CentralKeyLibraryStartup.AcquireLease(stateFile);
+// Exit before opening a listener. The local lab can distinguish storage
+// refusal from an unrelated startup failure without reading paths from logs.
+IDisposable lease;
+try { lease = CentralKeyLibraryStartup.AcquireLease(stateFile); }
+catch (IOException) when (hosting == "local")
+{
+    Console.Error.WriteLine("LOCAL_LEASE_UNAVAILABLE");
+    Environment.ExitCode = 1;
+    return;
+}
+using var serverLease = lease;
 CentralKeyLibraryStore store;
 if (volume is not null)
     store = volume.OpenExisting();
@@ -87,7 +97,15 @@ else if (mode == "bootstrap")
     store = CentralKeyLibraryStartup.BootstrapNew(stateFile, libraryId,
         ReadEnrollment(), Required("SIEENCODE_SYNC_BOOTSTRAP_ADMIN_FINGERPRINT"));
 else
-    store = CentralKeyLibraryStartup.OpenExisting(stateFile, libraryId);
+{
+    try { store = CentralKeyLibraryStartup.OpenExisting(stateFile, libraryId); }
+    catch (FileNotFoundException) when (hosting == "local")
+    {
+        Console.Error.WriteLine("LOCAL_STATE_MISSING");
+        Environment.ExitCode = 1;
+        return;
+    }
+}
 
 GroupEnrollmentPackage ReadEnrollment()
 {
@@ -125,12 +143,18 @@ bool Authorized(X509Certificate2 certificate)
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
+if (hosting == "local") builder.WebHost.PreferHostingUrls(false);
 builder.WebHost.ConfigureKestrel(server =>
 {
     server.AddServerHeader = false;
     server.Limits.MaxRequestBodySize = KeyLibrarySyncWire.MaximumEncryptedBytes;
     // Explicit local testing must not expose the synthetic service to the LAN.
-    if (hosting == "local") server.Listen(IPAddress.Loopback, port, ConfigureEndpoint);
+    if (hosting == "local")
+    {
+        // Do not add endpoints inherited from machine or application configuration.
+        server.Configure(new ConfigurationBuilder().Build(), reloadOnChange: false);
+        server.Listen(IPAddress.Loopback, port, ConfigureEndpoint);
+    }
     else server.ListenAnyIP(port, ConfigureEndpoint);
 
     void ConfigureEndpoint(ListenOptions endpoint) =>
@@ -233,6 +257,10 @@ app.MapPost("/v1/libraries/{id:guid}/audit-review", async (Guid id, HttpRequest 
     return Run(() => WireResponse(store.ReadAuditPage(query, certificate, DateTimeOffset.UtcNow)));
 }).WithMetadata(new RequestSizeLimitAttribute(KeyLibraryAuditReview.MaximumQueryBytes));
 
+// The local test parent owns this process. Closing its pipe shuts down the
+// listener and releases the temporary TLS key container and file lease.
+if (hosting == "local" && args is ["--exit-on-stdin-close"] && Console.IsInputRedirected)
+    _ = Task.Run(() => { Console.In.ReadLine(); app.Lifetime.StopApplication(); });
 app.Run();
 
 // ECS secret injection is optional. No private TLS key in the image or state volume.
