@@ -59,7 +59,8 @@ public sealed class KeyLibraryMergeJournal(string journalPath, Guid libraryId,
     {
         var (state, revision) = Read();
         var pending = state?.Intent ?? throw new InvalidOperationException("Kein offener Zusammenführungsauftrag.");
-        if (pending.Endpoint != endpoint)
+        if (pending.Endpoint != endpoint || transport is KeyLibraryHttpsTransport https &&
+            (https.Endpoint != endpoint || https.DeviceFingerprint != pending.DeviceFingerprint))
             throw new CryptographicException("Bestätigte Zentralverbindung wurde seit der Zusammenführung geändert.");
         var expected = pending.Merge.ExpectedHead;
         var target = Validate(pending, trust, administration, fullMember);
@@ -77,7 +78,8 @@ public sealed class KeyLibraryMergeJournal(string journalPath, Guid libraryId,
         cursor.RequireMergeBase(expected, target, allowCompleted: true, historicalBase: pending.Merge.Preview.HistoricalBase);
         var local = RequireLocal(pending, target, trust, fullMember, allowTarget: true);
         var remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false);
-        if (remote == expected)
+        var submitting = remote == expected;
+        if (submitting)
         {
             if (local != pending.Local) throw new CryptographicException("Zentrale ist auf den Ausgangsstand zurückgefallen.");
             cursor.RequireMergeBase(expected, target, allowCompleted: false, historicalBase: pending.Merge.Preview.HistoricalBase);
@@ -86,19 +88,23 @@ public sealed class KeyLibraryMergeJournal(string journalPath, Guid libraryId,
             cancellationToken.ThrowIfCancellationRequested();
             // The signed transfer is frozen. A lost reply leaves the intent;
             // subsequent calls read the head before deciding whether to submit.
-            var accepted = await transport.UploadAsync(KeyLibrarySyncTransport.Capture(pending.Merge.Transfer),
+            remote = await transport.UploadAsync(KeyLibrarySyncTransport.Capture(pending.Merge.Transfer),
                 cancellationToken).ConfigureAwait(false);
-            if (accepted != target) throw new CryptographicException("Zentrale hat die Zusammenführung nicht exakt bestätigt.");
-            remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false);
+            if (remote != target) throw new CryptographicException("Zentrale hat die Zusammenführung nicht exakt bestätigt.");
         }
         if (remote != target) throw new ConcurrentFileChangeException("Zentrale Zusammenführung");
+        // An exact acknowledgement (or the first read after a lost reply) is
+        // already an observation. Persist it before cancellation or further
+        // network I/O. Only installation may advance the reconciled base.
+        Check();
+        cursor.RequireMergeBase(expected, target, allowCompleted: true, historicalBase: pending.Merge.Preview.HistoricalBase);
+        cursor.Remember(target);
+        if (submitting && await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false) != target)
+            throw new ConcurrentFileChangeException("Zentrale Zusammenführung");
         cancellationToken.ThrowIfCancellationRequested();
         Check();
         cursor.RequireMergeBase(expected, target, allowCompleted: true, historicalBase: pending.Merge.Preview.HistoricalBase);
         local = RequireLocal(pending, target, trust, fullMember, allowTarget: true);
-        // Remember the accepted head before installing bytes; never permit a
-        // later retry against an older remote head after this observation.
-        cursor.Remember(target);
         if (local.Sha256 != target.CiphertextSha256)
         {
             Check();

@@ -545,13 +545,23 @@ internal static class ScopedKeyLibraryVaultTests
             var mergeJournal = new KeyLibraryMergeJournal(journalPath, id, mergeLocal, mergeProtection);
             var mergePolicyJournal = new KeyLibraryPolicyTransitionJournal(Path.Combine(directory, "merge-policy.bin"),
                 id, mergeLocal, mergeProtection);
+            var mergeEndpoint = new KeyLibrarySyncEndpoint(id, "https://localhost:7443/", new string('A', 64));
             void StageMerge() => mergeJournal.Stage(trust, mergeAdministration, mergeCursor, mergePolicyJournal,
-                "keys", fullCert, now, compatible, head2, idCentral, previewHash, true);
+                "keys", fullCert, now, compatible, head2, idCentral, previewHash, true, mergeEndpoint);
             StageMerge();
             Reject<InvalidOperationException>(StageMerge);
             var mergeTransport = new ReplacementTransport(mergeServer, fullCert) { AllowUpload = true, LoseUploadReply = true };
             CentralKeyLibraryHead ResumeMerge(KeyLibraryMergeJournal j) => j.ResumeAsync(mergeTransport,
-                trust, mergeAdministration, mergeCursor, mergePolicyJournal, fullCert).GetAwaiter().GetResult();
+                trust, mergeAdministration, mergeCursor, mergePolicyJournal, fullCert, endpoint: mergeEndpoint).GetAwaiter().GetResult();
+            foreach (var other in new KeyLibrarySyncEndpoint?[] { null,
+                mergeEndpoint with { HttpsOrigin = "https://localhost:7444/" },
+                mergeEndpoint with { ServerCertificateSha256 = new string('B', 64) } })
+                Reject<CryptographicException>(() => mergeJournal.ResumeAsync(mergeTransport, trust,
+                    mergeAdministration, mergeCursor, mergePolicyJournal, fullCert, endpoint: other).GetAwaiter().GetResult());
+            Reject<CryptographicException>(() => mergeJournal.ResumeAsync(mergeTransport, trust,
+                mergeAdministration, mergeCursor, mergePolicyJournal, limitedCert, endpoint: mergeEndpoint).GetAwaiter().GetResult());
+            if (mergeTransport.HeadReads != 0 || mergeTransport.UploadCount != 0 || !mergeJournal.HasPending)
+                throw new Exception("Different endpoint or device reached the network for an approved merge.");
             File.WriteAllBytes(mergeLocal, File.ReadAllBytes(branchPath));
             Reject<ConcurrentFileChangeException>(() => ResumeMerge(mergeJournal));
             if (mergeTransport.UploadCount != 0 || !mergeJournal.HasPending)
@@ -562,6 +572,13 @@ internal static class ScopedKeyLibraryVaultTests
                 mergeServer.ReadHead().CentralRevision != head2.CentralRevision + 1)
                 throw new Exception("Lost reply did not retain the durable merge intent.");
             var restartedMerge = new KeyLibraryMergeJournal(journalPath, id, mergeLocal, mergeProtection);
+            mergeProtection.BeforeProtect = () => throw new IOException("Synthetic journal completion failure.");
+            Reject<IOException>(() => ResumeMerge(restartedMerge));
+            mergeProtection.BeforeProtect = null;
+            if (!restartedMerge.HasPending || mergeCursor.ReadReconciledHead() != mergeServer.ReadHead() ||
+                mergeTransport.UploadCount != 1 || KeyLibraryMergeReferenceStore.Find(mergeLocal, mergeServer.ReadHead()) is null)
+                throw new Exception("Journal completion failure lost the reconciled snapshot.");
+            restartedMerge = new KeyLibraryMergeJournal(journalPath, id, mergeLocal, mergeProtection);
             var mergedHead = ResumeMerge(restartedMerge);
             if (mergeTransport.UploadCount != 1 || restartedMerge.HasPending ||
                 restartedMerge.CompletedHead != mergedHead || mergeCursor.ReadReconciledHead() != mergedHead ||
@@ -584,9 +601,14 @@ internal static class ScopedKeyLibraryVaultTests
                 new(multiRemoteId, mergeLocal, enrolled, verified.Checkpoint),
                 new(multiLocalId, multiLocal, enrolled, verified.Checkpoint)
             ];
-            var multiCursor = new CentralKeyLibraryCursorStore(Path.Combine(directory, "multi-cursor.bin"),
-                id, new OfflineGroupTrustTests.TestProtection());
+            var multiCursorProtection = new OfflineGroupTrustTests.TestProtection();
+            var multiCursorPath = Path.Combine(directory, "multi-cursor.bin");
+            var multiCursor = new CentralKeyLibraryCursorStore(multiCursorPath, id, multiCursorProtection);
             multiCursor.RememberReconciled(head2, file2);
+            var multiBranchBytes = File.ReadAllBytes(multiLocal);
+            File.WriteAllBytes(multiLocal, mergeBaseBytes);
+            KeyLibraryMergeReferenceStore.PreserveExistingBase(multiLocal, multiCursor, head2, file2);
+            File.WriteAllBytes(multiLocal, multiBranchBytes);
             multiCursor.Remember(mergedHead); // ordinary sync saw the conflict
             Reject<CryptographicException>(() => KeyLibraryDisasterAnalysis.PreviewMerge(trust, "keys",
                 fullCert, false, now, multiSources, mergedHead, idCentral));
@@ -608,9 +630,32 @@ internal static class ScopedKeyLibraryVaultTests
                 id, multiLocal, mergeProtection);
             multiJournal.Stage(trust, mergeAdministration, multiCursor, multiPolicy, "keys", fullCert, now,
                 multiSources, mergedHead, idCentral, multiPreview.ApprovalSha256(mergedHead), true, historicalBase: head2);
-            var multiTransport = new ReplacementTransport(mergeServer, fullCert) { AllowUpload = true };
-            var multiResult = multiJournal.ResumeAsync(multiTransport, trust, mergeAdministration,
-                multiCursor, multiPolicy, fullCert).GetAwaiter().GetResult();
+            var multiTransport = new ReplacementTransport(mergeServer, fullCert)
+                { AllowUpload = true, HeadAfterUpload = mergedHead };
+            CentralKeyLibraryHead ResumeMulti() => new KeyLibraryMergeJournal(Path.Combine(directory, "multi-merge.bin"),
+                id, multiLocal, mergeProtection).ResumeAsync(multiTransport, trust, mergeAdministration,
+                    new CentralKeyLibraryCursorStore(multiCursorPath, id, multiCursorProtection),
+                    multiPolicy, fullCert).GetAwaiter().GetResult();
+            // The CAS succeeded but the following read returned the previous snapshot.
+            Reject<ConcurrentFileChangeException>(() => ResumeMulti());
+            Reject<CryptographicException>(() => multiCursor.RequireNotRolledBack(mergedHead));
+            Reject<CryptographicException>(() => ResumeMulti());
+            if (multiCursor.ReadReconciledHead() != head2 || !multiJournal.HasPending ||
+                multiTransport.UploadCount != 1 || !File.ReadAllBytes(multiLocal).SequenceEqual(multiBranchBytes))
+                throw new Exception("Stale read after acceptance permitted a retry or reconciled too early.");
+            multiTransport.HeadAfterUpload = null;
+            multiCursorProtection.BeforeProtect = () =>
+            {
+                if (ConcurrentFileWriter.Capture(multiLocal).Sha256 == mergeServer.ReadHead().CiphertextSha256)
+                    throw new IOException("Synthetic cursor failure after installing the vault.");
+            };
+            Reject<IOException>(() => ResumeMulti());
+            multiCursorProtection.BeforeProtect = null;
+            if (multiCursor.ReadReconciledHead() != head2 || !multiJournal.HasPending ||
+                KeyLibraryMergeReferenceStore.Find(multiLocal, head2) is null ||
+                KeyLibraryMergeReferenceStore.Find(multiLocal, mergeServer.ReadHead()) is null)
+                throw new Exception("Interrupted merge did not preserve both reference slots.");
+            var multiResult = ResumeMulti();
             var multiInstalled = KeyLibraryVaultStore.Load(multiLocal, trust, "keys", [fullCert], requireFull: true);
             if (multiTransport.UploadCount != 1 || multiJournal.HasPending ||
                 multiResult.CentralRevision != mergedHead.CentralRevision + 1 ||
@@ -686,10 +731,16 @@ internal static class ScopedKeyLibraryVaultTests
         X509Certificate2 member) : IKeyLibrarySyncTransport
     {
         public CentralKeyLibraryHead? HeadAfterDownload { get; set; }
+        public CentralKeyLibraryHead? HeadAfterUpload { get; set; }
+        public int HeadReads { get; private set; }
         public bool Downloaded { get; set; }
 
-        public Task<CentralKeyLibraryHead> ReadHeadAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Downloaded && HeadAfterDownload is not null ? HeadAfterDownload! : central.ReadHead());
+        public Task<CentralKeyLibraryHead> ReadHeadAsync(CancellationToken cancellationToken = default)
+        {
+            HeadReads++;
+            if (UploadCount != 0 && HeadAfterUpload is not null) return Task.FromResult(HeadAfterUpload);
+            return Task.FromResult(Downloaded && HeadAfterDownload is not null ? HeadAfterDownload! : central.ReadHead());
+        }
 
         public Task<SignedKeyLibrarySync> DownloadAsync(SignedKeyLibraryDownload proof,
             CancellationToken cancellationToken = default)

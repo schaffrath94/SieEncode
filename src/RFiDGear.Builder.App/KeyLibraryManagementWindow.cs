@@ -587,10 +587,10 @@ internal sealed class KeyLibraryManagementWindow : Window
                 "Zusammenführung verbindlich bestätigen? Der signierte verschlüsselte Auftrag wird dauerhaft gespeichert und zentral abgeglichen.";
             if (MessageBox.Show(this, summary, Title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
                     MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            if (endpointStore.Load() != endpoint || await transport.ReadHeadAsync() != head)
+            if (await transport.ReadHeadAsync() != head)
                 throw new ConcurrentFileChangeException("Zentralstand der Zusammenführung");
             CentralGroupPolicyWorkflow.StageMergeUnderLease(libraryId, trust, administration, member,
-                sources, head, baseId, resolved.ApprovalSha256(head), true, resolved.Decisions, historicalBase);
+                sources, head, baseId, resolved.ApprovalSha256(head), true, endpoint, resolved.Decisions, historicalBase);
             staged = true;
             centralStatus.Text = "Zusammenführung vorbereitet. Zentraler Abgleich ausstehend.";
         }

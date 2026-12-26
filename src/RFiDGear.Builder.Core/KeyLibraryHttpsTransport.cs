@@ -17,6 +17,8 @@ public sealed class KeyLibraryHttpsTransport : IDisposable, IKeyLibrarySyncTrans
 {
     private readonly HttpClient client;
     private readonly Guid libraryId;
+    internal KeyLibrarySyncEndpoint Endpoint { get; }
+    internal string DeviceFingerprint { get; }
 
     public KeyLibraryHttpsTransport(Uri origin, Guid libraryId,
         string serverCertificateSha256, X509Certificate2 personalIdentity)
@@ -37,6 +39,8 @@ public sealed class KeyLibraryHttpsTransport : IDisposable, IKeyLibrarySyncTrans
             DateTime.UtcNow >= personalIdentity.NotAfter.ToUniversalTime())
             throw new CryptographicException("Ungültige oder abgelaufene persönliche TLS-Identität.");
 
+        Endpoint = new(libraryId, origin.OriginalString, serverCertificateSha256);
+        DeviceFingerprint = CertificateVaultService.Fingerprint(personalIdentity);
         var pinned = Convert.FromHexString(serverCertificateSha256);
         var handler = new HttpClientHandler
         {
