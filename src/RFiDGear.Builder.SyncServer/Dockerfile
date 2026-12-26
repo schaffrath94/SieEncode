@@ -14,7 +14,8 @@ RUN dotnet publish src/RFiDGear.Builder.SyncServer/RFiDGear.Builder.SyncServer.c
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /out/ ./
-ENV SIEENCODE_SYNC_HOSTING=fargate \
+ENV ASPNETCORE_HTTP_PORTS="" \
+    SIEENCODE_SYNC_HOSTING=fargate \
     SIEENCODE_SYNC_START_MODE=existing \
     SIEENCODE_SYNC_STATE_FILE=/var/lib/sieencode/live/central-state.json \
     SIEENCODE_SYNC_PORT=8443 \

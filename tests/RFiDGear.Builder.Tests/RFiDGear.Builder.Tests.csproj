@@ -4,6 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Exercise the exact Linux profile and mount parser without starting a web host. -->
+    <Compile Include="../../src/RFiDGear.Builder.SyncServer/FargateHosting.cs" Link="FargateHosting.cs" />
     <ProjectReference Include="..\..\src\RFiDGear.Builder.Core\RFiDGear.Builder.Core.csproj" />
     <ProjectReference Include="..\..\src\RFiDGear.Builder.RfPrj\RFiDGear.Builder.RfPrj.csproj" />
     <ProjectReference Include="..\..\src\RFiDGear.Builder.Runtime\RFiDGear.Builder.Runtime.csproj" />

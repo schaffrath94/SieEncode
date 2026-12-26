@@ -18,7 +18,8 @@ if (args is ["sync-https"])
     }
     catch (Exception exception)
     {
-        Console.Error.WriteLine($"HTTPS integration failed: {exception.GetType().Name} at {exception.StackTrace}");
+        var status = exception is HttpRequestException { StatusCode: { } http } ? $" HTTP {(int)http}" : "";
+        Console.Error.WriteLine($"HTTPS integration failed: {exception.GetType().Name}{status} at {exception.StackTrace}");
         return 1;
     }
 }
@@ -73,6 +74,7 @@ var tests = new (string Name, Action Run)[]
     ("Shared strict bounded central HTTP sync wire format", KeyLibrarySyncWireTests.Verify),
     ("Atomic signed key library policy and recipient transition", KeyLibraryPolicyTransitionTests.Verify),
     ("Explicit member disclosure rights, exact selection and protected audit", KeyLibraryDisclosureTests.Verify),
+    ("Fargate service and maintenance profiles require one writable persistent mount", FargateHostingTests.Verify),
     ("Signed customer-scoped offline vault with independent recipient wrapping", ScopedKeyLibraryVaultTests.Verify),
     ("Workspace navigation retains context and history", TestWorkspaceNavigation),
     ("Complete expert file rights and recipe snapshot", TestFileExpertDescription),
