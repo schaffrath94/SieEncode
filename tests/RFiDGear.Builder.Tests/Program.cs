@@ -234,6 +234,16 @@ static void TestWorkspaceNavigation()
     Assert(WorkspaceNavigation.WorkspaceFor(state.CurrentPage) == "TestStation", "Acceptance belongs to inspection.");
     AssertThrows<ArgumentException>(() => state.Navigate("Unknown"));
     Assert(state.CurrentPage == "Acceptance", "Invalid navigation must not change state.");
+    var visits = new WorkspaceNavigation();
+    visits.Navigate("Settings");
+    visits.Navigate("Home", leavingSection: "WorkplaceTab");
+    visits.Navigate("Settings");
+    visits.Navigate("Help", leavingSection: "PersonalAccessTab");
+    visits.Navigate("Help", leavingSection: "ignored");
+    Assert(visits.BackTarget == ("Settings", "PersonalAccessTab"), "Back must identify the most recent settings tab.");
+    Assert(visits.GoBack() && visits.GoBack() && visits.CurrentPage == "Home", "Back must skip duplicate visits.");
+    Assert(visits.BackTarget == ("Settings", "WorkplaceTab"), "An earlier visit must keep its own section.");
+    Assert(visits.GoBack() && visits.GoBack() && visits.BackTarget is null && !visits.GoBack(), "History must terminate at home.");
     foreach (var page in new[] { "Home", "Projects", "Editor", "Profiles", "Analysis", "Diff", "Station", "TestStation", "Acceptance", "Settings", "Help" })
     {
         state.Navigate(page);
