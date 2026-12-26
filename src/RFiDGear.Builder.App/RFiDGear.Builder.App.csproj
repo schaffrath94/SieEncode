@@ -18,6 +18,9 @@
     <ProjectReference Include="..\RFiDGear.Builder.Runtime\RFiDGear.Builder.Runtime.csproj" />
   </ItemGroup>
   <PropertyGroup Condition="'$(DialogTests)' == 'true'">
+    <!-- A renamed assembly must not share the Studio file list used by MSBuild's incremental clean. -->
+    <OutputPath>bin\DialogTests\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath>obj\DialogTests\$(Configuration)\</IntermediateOutputPath>
     <DefineConstants>$(DefineConstants);SIEENCODE_DIALOG_TESTS</DefineConstants>
     <AssemblyName>SieEncode.DialogTests</AssemblyName>
   </PropertyGroup>
