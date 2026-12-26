@@ -75,4 +75,27 @@ $duplicates = Get-BridgeReadinessFromStatus -Lines @(
 Assert-True ($duplicates.capabilities.Count -eq 2) 'Duplicate tokens are ignored'
 Assert-True (-not $duplicates.productiveWritingApproved) 'No synthetic test can give writing approval'
 
-Write-Output 'PASS: 9 synthetic bridge status scenarios; no RFiDGear process, card or reader used.'
+$approvalNames = @('autoMode', 'events.autoMode', 'autoMode.approval')
+$approvalLines = @(('offers: ' + $required + ', ' + ($approvalNames -join ', ')),
+    'start-up complete: True, running: False, project: 2 tasks', 'main window: answers')
+$approval = Get-BridgeReadinessFromStatus -Lines $approvalLines -ExitCode 0
+Assert-True ($approval.approvalModeCapabilitiesObserved -and $approval.readOnlyPreflightObserved -and
+    -not $approval.productiveWritingApproved) 'A complete offer is still only an observation'
+Assert-True ($good.readOnlyPreflightObserved -and -not $good.approvalModeCapabilitiesObserved) 'Single-run observations remain separate'
+foreach ($name in $approvalNames) {
+    $partial = $approvalLines.Clone()
+    $remaining = $approvalNames | Where-Object { $_ -cne $name }
+    $partial[0] = 'offers: ' + $required + ', ' + ($remaining -join ', ')
+    $incomplete = Get-BridgeReadinessFromStatus -Lines $partial -ExitCode 0
+    Assert-True (-not $incomplete.approvalModeCapabilitiesObserved -and
+        $incomplete.missingApprovalCapabilities -ccontains $name) ('Required for approval: ' + $name)
+}
+$mixed = Get-BridgeReadinessFromStatus -Lines ($goodLines + @('offers: autoMode, events.autoMode, autoMode.approval')) -ExitCode 0
+Assert-True ($mixed.ambiguousStatus -and -not $mixed.approvalModeCapabilitiesObserved -and
+    -not $mixed.readOnlyPreflightObserved) 'Offers from separate processes must never be combined'
+$contradiction = Get-BridgeReadinessFromStatus -Lines (@('start-up complete: False') + $approvalLines) -ExitCode 0
+Assert-True (-not $contradiction.readOnlyPreflightObserved) 'Contradictory status must fail closed'
+$badSuffix = Get-BridgeReadinessFromStatus -Lines @('main window: answersUnexpected') -ExitCode 0
+Assert-True ($null -eq $badSuffix.uiResponsive) 'A partial status token must not match'
+
+Write-Output 'PASS: 16 synthetic bridge status scenarios; no RFiDGear process, card or reader used.'

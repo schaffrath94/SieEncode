@@ -1,5 +1,22 @@
 # Vorschlag für einen gemeinsamen Bridge-Abnahmetest
 
+## Abgleich mit dem Original am 26.12.2026
+
+GitHub führt [v2.1.1](https://github.com/c3rebro/RFiDGear/releases/tag/v2.1.1) mit Tag-Commit `02ef5a2` als jüngstes veröffentlichtes Release. Es enthält #396 bis #404 einschließlich der Einzelfreigabe im Automatikmodus. Am 24.12. wurde [#471](https://github.com/c3rebro/RFiDGear/pull/471) als `f70eaa9` in master übernommen. Das ist der Quellstand für 2.2.0.0. Bei der späteren Paritätsprüfung sind die ausschließliche x64-Unterstützung, separat gelieferte Erweiterungen, die PC/SC-Änderungen für DESFire und die Freigabe des TWN4-Ports beim Providerwechsel relevant. [#470](https://github.com/c3rebro/RFiDGear/pull/470)
+
+Der Vergleich der 19 Dateien in `RFiDGear.Bridge.Contracts` bei beiden Commits zeigt ausschließlich eine geänderte Projektdatei. Die C#-Verträge, der Client-Guide und auch `Program.cs` des SampleClient stimmen überein. Das belegt den Quellvertrag. Den später installierten Host prüfen wir zusätzlich anhand der tatsächlich angebotenen Fähigkeiten. [Versionsvergleich](https://github.com/c3rebro/RFiDGear/compare/v2.1.1...f70eaa9439a17c8e334dd8fee47a07a032161605)
+
+Der lesende Statusparser weist die drei Angebote `autoMode`, `events.autoMode` und `autoMode.approval` zusätzlich zum bisherigen Mindestumfang aus. Eine vermischte Ausgabe aus mehreren Statusaufrufen fällt durch. Der Parser-Test bestand unter Windows PowerShell und PowerShell 7 mit 16 synthetischen Fällen. Der Test startet keinen Host und prüft keine Karte.
+
+Für den späteren Adapter gelten die folgenden Abnahmepunkte aus dem [Client-Guide](https://github.com/c3rebro/RFiDGear/blob/v2.1.1/RFiDGear.Bridge.Contracts/CLIENT-GUIDE.md) und der [Antwort des Entwicklers](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-7060185362).
+
+1. Vor dem Start alle erforderlichen Fähigkeiten und Ereignisse prüfen. Bei `startAutoMode` müssen `requireApproval` und `stopOnDisconnect` aktiv sein. Die Antwort muss die Freigabepflicht bestätigen. Einen fremden Modus weder übernehmen noch beenden.
+2. Pro `cardPresented` die eigene Entscheidung an Verbindung, Instanz, `presenceId`, UID, Projektstand, Auftrag und Frist binden. Bei Ablauf, Abbruch oder Kartenwechsel die Entscheidung verwerfen. Der Start benötigt die richtige Revision und das projektseitige UID-Prüftor.
+3. Die Schlüsselanfrage kann vor der Meldung mit der `runId` eintreffen. Erst nach eindeutiger Zuordnung zum eigenen freigegebenen Lauf sowie bestandener Kontext- und Berechtigungsprüfung antworten. Andernfalls verweigern. Verbindungsverlust und unklare Ergebnisse dürfen keine erneute Schreibfreigabe auslösen.
+4. Vor der Antwort an den Entwickler reale Zeiten gegen das 15-s-Standardfenster messen und Journalzuordnung, unabhängige Rücklesung sowie Fälle 52–65 mit zugelassener Testhardware abnehmen. Der Softwareabgleich lässt diese Punkte offen.
+
+Die folgenden datierten Abschnitte halten die frühere Entwicklung fest. Der Releasefahrplan sieht die Runtime-Umstellung erst nach SieEncode 1.0 vor.
+
 Ergänzung zu c3rebro/RFiDGear#232, Stand 17.11.2026. Der letzte Kommentar beschreibt bereits Projektbindung, Kartenpräsenz, Vault-Freigabe und strukturierte Prüfergebnisse. Dieser Vorschlag definiert beobachtbare Ergebnisse für einen Test mit simuliertem Reader und erfundenen Referenzen. Er ist noch nicht gegen eine offizielle Engine ausgeführt.
 
 ## Minimale Testanordnung

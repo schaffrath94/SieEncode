@@ -16,9 +16,14 @@ function Get-BridgeReadinessFromStatus {
     $found = New-Object 'System.Collections.Generic.List[string]'
     $startupComplete = $null
     $uiResponsive = $null
+    $offersSeen = $false
+    $ambiguous = $false
     foreach ($line in @($Lines)) {
         $lineText = [string] $line
         if ($lineText -cmatch '^offers:\s*(.*)$') {
+            # Never combine observations from different status responses.
+            if ($offersSeen) { $ambiguous = $true }
+            $offersSeen = $true
             foreach ($entry in ($Matches[1] -split '\s*,\s*')) {
                 $cap = $entry.Trim()
                 if ($cap -cmatch '^[a-zA-Z0-9._-]{1,80}$' -and -not $found.Contains($cap)) {
@@ -27,14 +32,16 @@ function Get-BridgeReadinessFromStatus {
             }
         }
         elseif ($lineText -cmatch '^start-up complete:\s*(True|False)(?:,|$)') {
+            if ($null -ne $startupComplete) { $ambiguous = $true }
             $startupComplete = ($Matches[1] -ceq 'True')
         }
-        elseif ($lineText -cmatch '^main window:\s*(answers|DOES NOT ANSWER)') {
+        elseif ($lineText -cmatch '^main window:\s*(answers|DOES NOT ANSWER)(?:,|$)') {
+            if ($null -ne $uiResponsive) { $ambiguous = $true }
             $uiResponsive = ($Matches[1] -ceq 'answers')
         }
     }
 
-    # Names verified against the upstream BridgeCapabilities contract on 2026-11-20.
+    # Names verified against BridgeNames.cs in v2.1.1 and upstream f70eaa9.
     # Not a substitute for checking the exact supported task types and host build.
     $required = @(
         'session', 'status', 'project.load', 'project.revision',
@@ -43,11 +50,14 @@ function Get-BridgeReadinessFromStatus {
     )
     $missing = @($required | Where-Object { -not $found.Contains($_) })
     $commandSucceeded = ($ExitCode -eq 0)
-    $capabilitiesObserved = ($commandSucceeded -and $missing.Count -eq 0)
+    $capabilitiesObserved = ($commandSucceeded -and -not $ambiguous -and $missing.Count -eq 0)
     $statusUsable = ($commandSucceeded -and $startupComplete -eq $true -and $uiResponsive -eq $true)
+    $missingApproval = @('autoMode', 'events.autoMode', 'autoMode.approval' |
+        Where-Object { -not $found.Contains($_) })
 
     return [ordered]@{
         statusCommandSucceeded = $commandSucceeded
+        ambiguousStatus = $ambiguous
         startupComplete = $startupComplete
         uiResponsive = $uiResponsive
         capabilities = @($found.ToArray())
@@ -57,6 +67,8 @@ function Get-BridgeReadinessFromStatus {
         keyContextOffered = $found.Contains('keys.context')
         verificationDetailsOffered = $found.Contains('execution.verificationDetails')
         executionJournalOffered = $found.Contains('execution.journal')
+        missingApprovalCapabilities = $missingApproval
+        approvalModeCapabilitiesObserved = ($capabilitiesObserved -and $missingApproval.Count -eq 0)
         requiredCapabilities = @($required)
         missingCapabilities = @($missing)
         requiredCapabilitiesObserved = $capabilitiesObserved
