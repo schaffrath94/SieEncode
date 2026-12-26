@@ -426,6 +426,9 @@ public partial class MainWindow
                 var picker = Find<KeyLibraryDevicePicker>(assignment);
                 var accept = ButtonFor(assignment, "Schlüsselzuordnung übernehmen");
                 var message = Find<TextBlock>(assignment, "AssignmentStatus");
+                var search = Find<TextBox>(assignment, "AssignmentSearch");
+                var review = ButtonFor(assignment, "Auswahl prüfen");
+                var confirm = Find<CheckBox>(assignment, "ConfirmAssignment");
                 ComboBox[] Slots() => DescendantsAndSelf(assignment).OfType<ComboBox>()
                     .Where(b => b.Tag is string slot && required.ContainsKey(slot)).ToArray();
                 Check(picker.SelectedIndex == -1 && Slots().Length == 0 && !accept.IsEnabled,
@@ -437,15 +440,35 @@ public partial class MainWindow
                     var boxes = Slots();
                     Check(boxes.Length == required.Count && !accept.IsEnabled && boxes.All(b => b.SelectedIndex < 0),
                         "Schlüsselplätze fehlen oder wurden beim Gerätewechsel vorbelegt.");
+                    Check(!review.IsEnabled && !accept.IsEnabled, "Unvollständige Zuordnung freigegeben.");
+                    search.Text = "Beispiel Nord";
+                    Check(boxes.All(b => b.SelectedIndex < 0 && b.Items.Count > 0),
+                        "Filter hat automatisch zugeordnet oder passende Versionen entfernt.");
+                    search.Clear();
                     foreach (var box in boxes)
                     {
                         var slot = (string)box.Tag;
                         var customer = slot == ProjectKeyLibraryResolution.ProductivePicc ? south : north;
-                        var key = library.Catalog.Keys.First(k => k.CustomerId == customer && k.KeyType == required[slot]);
+                        var key = library.Catalog.Keys.First(k => k.CustomerId == customer && k.KeyType == required[slot] &&
+                            k.Status == KeyLibraryContracts.Active);
                         box.SelectedValue = new KeyLibraryAddress(key.KeyId, key.Version);
                     }
-                    Check(accept.IsEnabled && message.Text.Contains("2 Kunden", StringComparison.Ordinal),
+                    Check(!accept.IsEnabled && review.IsEnabled && message.Text.Contains("2 Kunden", StringComparison.Ordinal),
                         "Kundenübergreifende Zuordnung ist nicht erkennbar.");
+                    var selected = boxes.Select(b => b.SelectedValue).ToArray();
+                    search.Text = "Kein Treffer im Test";
+                    Check(boxes.All(b => b.Items.Count == 1) && boxes.Select(b => b.SelectedValue).SequenceEqual(selected),
+                        "Schlüsselfilter hat eine gesetzte Version verändert.");
+                    Click(ButtonFor(assignment, "Filter löschen"));
+                    Click(review);
+                    Check(!accept.IsEnabled && confirm.Visibility == Visibility.Visible, "Mehrere Kunden ohne Abgleich freigegeben.");
+                    TeamUi.Click(confirm);
+                    Click(ButtonFor(assignment, "Auswahl bearbeiten"));
+                    Check(confirm.IsChecked != true && !accept.IsEnabled && boxes.Select(b => b.SelectedValue).SequenceEqual(selected),
+                        "Rückkehr zur Auswahl hat Versionen verloren oder die Bestätigung beibehalten.");
+                    Click(review);
+                    TeamUi.Click(confirm);
+                    Check(accept.IsEnabled, "Bestätigte Zuordnung gesperrt.");
                 }
                 Assign();
                 secondPresent = false;
@@ -471,5 +494,14 @@ public partial class MainWindow
             "Kunde des Zielschlüssels ging beim Übernehmen verloren.");
         checks.Add("Schlüsselbibliothek · Projektzuordnung mit zwei Kunden, entferntem Gerät, erneuter Auswahl und schlüsselfreier Projektbindung.");
         VerifyPersonalAccess(directory, administration.ExportPublic(), first, second, recovery, bound, checks);
+        VerifyProjectCreation(directory, administration.ExportPublic(), source, library.Catalog, first, north, assignment,
+            (address, status) =>
+            {
+                var previous = ConcurrentFileWriter.Capture(path);
+                var next = KeyLibraryEditing.SetStatus(library, address, status);
+                var mutation = administration.SignKeyLibraryMutation(trust, "update", group, previous, next);
+                KeyLibraryVaultStore.Update(path, next, trust, group, [first], previous, DateTimeOffset.UtcNow, mutation, administration);
+                library = next;
+            }, checks);
     }
 }

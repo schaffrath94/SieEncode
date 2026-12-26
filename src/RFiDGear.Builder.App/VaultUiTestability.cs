@@ -440,10 +440,14 @@ public partial class MainWindow
             {
                 if (EditorWorkflowValues.Text != "✓ Pflichtfelder" || EditorWorkflowKeys.Text != "! Vault entsperren" ||
                     !EditorNextStep.Text.Contains("entsperren", StringComparison.Ordinal) ||
-                    EditorBuildButton.IsEnabled || !EditorUnlockVaultButton.IsEnabled)
+                    EditorBuildButton.IsEnabled || !EditorUnlockVaultButton.IsEnabled ||
+                    EditorSaveButton.IsEnabled || EditorGenerateKeysButton.IsEnabled ||
+                    !Equals(EditorUnlockVaultButton.Style, TryFindResource("PrimaryButton")))
                     throw new InvalidOperationException("Gesperrter Vault zeigt falsche Pflichtfeld-/Entsperrhinweise oder erlaubt Neubau.");
             }
             VerifyLockedVaultGuidance();
+            try { SaveEditorProject(false); throw new Exception("Gesperrtes Projekt gespeichert."); }
+            catch (InvalidOperationException ex) when (ex.Message == UnlockBeforeSaving) { }
             var beforeUnlockCancel = File.ReadAllBytes(vault);
             ClickWithPassphrase(EditorUnlockVaultButton, "Vault entsperren", cancel: true);
             VerifyLockedVaultGuidance();
@@ -455,7 +459,8 @@ public partial class MainWindow
             var initialKey = EditorTransportPiccKey.Text;
             EditorTransportPiccKey.Text = "00";
             if (EditorWorkflowValues.Text != "✓ Pflichtfelder" ||
-                !EditorNextStep.Text.Contains("Grundschlüssel prüfen", StringComparison.Ordinal) || EditorBuildButton.IsEnabled)
+                !EditorNextStep.Text.Contains("Grundschlüssel prüfen", StringComparison.Ordinal) || EditorBuildButton.IsEnabled ||
+                EditorSaveVaultButton.IsEnabled || EditorManageVaultAccessButton.IsEnabled)
                 throw new InvalidOperationException("Ungültiger geladener Grundschlüssel wird nicht angezeigt oder erlaubt Neubau.");
             EditorTransportPiccKey.Text = initialKey;
             ClickWithPassphrase(EditorSaveVaultButton, "Keys verschlüsselt speichern");
@@ -519,8 +524,15 @@ public partial class MainWindow
                 throw new InvalidOperationException("Editor entsperrt den v3-Vault nicht automatisch mit der freigegebenen Identität.");
             var updatedKey = KeyVaultService.GenerateKey("DF_KEY_AES");
             EditorProductivePiccKey.Text = updatedKey;
-            if (editorVaultVerified || !EditorSaveVaultButton.IsEnabled)
+            if (editorVaultVerified || !EditorSaveVaultButton.IsEnabled || EditorSaveVaultButton.Visibility != Visibility.Visible ||
+                !Equals(EditorSaveVaultButton.Style, TryFindResource("PrimaryButton")))
                 throw new InvalidOperationException("Geänderter Schlüssel setzt den Vault-Nachweis nicht zurück oder lässt sich nicht speichern.");
+            var beforeCancel = ConcurrentFileWriter.Capture(vault);
+            var prompted = false;
+            UnlockEditorVault(() => { prompted = true; return false; });
+            if (!prompted || !HasUnsavedEditorKeys || editorVaultVerified || EditorProductivePiccKey.Text != updatedKey ||
+                ConcurrentFileWriter.Capture(vault) != beforeCancel)
+                throw new InvalidOperationException("Abgebrochenes erneutes Entsperren hat die ausstehenden Schlüssel oder den Vault geändert.");
             EditorSaveVaultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!editorVaultVerified || ProjectKeyVault.LoadWithCertificates(vault, [identityCertificate]).ProductivePicc.Value != updatedKey ||
                 ProjectKeyVault.Load(vault, passphrase).ProductivePicc.Value != updatedKey)
@@ -546,6 +558,16 @@ public partial class MainWindow
                 ProjectKeyVault.Load(vault, passphrase).ProductivePicc.Value != recoveryUpdatedKey)
                 throw new InvalidOperationException("Speichern nach Recovery verliert Schlüssel, Empfänger oder Recovery-Zugang.");
             checks.Add("Recovery-Sitzung ohne Identität: Editor-Speichern öffnet vorhandene Freigabe, erhält Empfänger und speichert den geänderten Schlüssel nach Passphrasebestätigung; Identitäts-/Recovery-Zugang danach erfolgreich.");
+            var originalVault = ConcurrentFileWriter.Capture(vault);
+            var originalDefinition = ConcurrentFileWriter.Capture(path);
+            var copy = Path.Combine(projectsDirectory, "Synthetic-DefinitionCopy.project.json");
+            WriteEditorDefinition(copy, saveAs: true);
+            if (editorVaultVerified || editorKeysPersisted || !HasUnsavedEditorKeys || EditorBuildButton.IsEnabled ||
+                editorVaultVersion != 0 || File.Exists(ProjectKeyVault.GetPath(copy)) ||
+                !string.IsNullOrEmpty(ProjectJson.Load(copy).Productive.PiccKey.Value) ||
+                ConcurrentFileWriter.Capture(vault) != originalVault || ConcurrentFileWriter.Capture(path) != originalDefinition)
+                throw new InvalidOperationException("Die Projektkopie übernimmt Schlüssel oder den früheren Vault-Nachweis.");
+            checks.Add("Projektanlage · Eigene Projektkopie ohne Schlüsselwerte, Vault und Buildfreigabe. Quellprojekt und Vault unverändert.");
             VerifyGroupVaultEditor(project, identityCertificate, checks);
         }
         finally

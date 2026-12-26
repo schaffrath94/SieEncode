@@ -229,10 +229,24 @@
 
         <ScrollViewer x:Name="PageEditor" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <TextBlock Text="Die Projektdefinition enthält keine geheimen Schlüssel. SieEncode speichert die Kartenschlüssel getrennt und verschlüsselt im Projekt-Vault. Das Öffnen mit einem berechtigten persönlichen Zugang ist Voraussetzung für einen sicheren Neubau." Foreground="#526B70" Margin="0,5,0,12" TextWrapping="Wrap"/>
-            <Border Background="#E7F2F3" BorderBrush="#B8D6D9" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,12"><TextBlock Text="Projekt und Profile wählen  →  Kartendaten eintragen  →  Schlüsselzugriff herstellen  →  Projekt speichern und prüfen" FontWeight="SemiBold" Foreground="#174F55" TextWrapping="Wrap"/></Border>
-            <Border Background="#E7F2F3" BorderBrush="#8FBFC4" BorderThickness="2" CornerRadius="5" Padding="12" Margin="4"><StackPanel><TextBlock Text="Projektbereitschaft" FontWeight="SemiBold" FontSize="16"/><UniformGrid Columns="4" Margin="0,7,0,3"><TextBlock x:Name="EditorWorkflowProfile" Text="○ Profile"/><TextBlock x:Name="EditorWorkflowValues" Text="○ Pflichtfelder"/><TextBlock x:Name="EditorWorkflowKeys" Text="○ Schlüssel/Vault"/><TextBlock x:Name="EditorWorkflowSaved" Text="○ Speicherung"/></UniformGrid><TextBlock x:Name="EditorNextStep" Text="Öffnen oder erstellen Sie zuerst ein Projekt." FontWeight="SemiBold" Foreground="#174F55" TextWrapping="Wrap"/></StackPanel></Border>
-            <GroupBox Header="Projekt">
+            <Border Style="{StaticResource InfoBanner}" Margin="4,0,4,10">
+              <StackPanel>
+                <UniformGrid Columns="4" Margin="0,0,0,8">
+                  <TextBlock x:Name="EditorWorkflowProfile" Text="○ Profile" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="EditorWorkflowValues" Text="○ Pflichtfelder" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="EditorWorkflowKeys" Text="○ Schlüssel" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="EditorWorkflowSaved" Text="○ Speicherung" TextWrapping="Wrap"/>
+                </UniformGrid>
+                <DockPanel>
+                  <Button x:Name="EditorGoToStep" DockPanel.Dock="Right" Content="Zum nächsten Schritt" Click="EditorGoToStep_Click"
+                          Style="{StaticResource CompactButton}" Margin="12,0,0,0" VerticalAlignment="Center"
+                          ToolTip="Springt zum passenden Abschnitt. Es wird nichts gespeichert oder ausgeführt."/>
+                  <TextBlock x:Name="EditorNextStep" Text="Öffnen oder erstellen Sie zuerst ein Projekt." FontWeight="SemiBold"
+                             Foreground="#174F55" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <GroupBox Header="1 · Projekt">
               <StackPanel>
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Projektname" VerticalAlignment="Center"/><TextBox x:Name="EditorProjectName" Grid.Column="1" TextChanged="EditorControl_Changed"/></Grid>
                 <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Kartenvorgang" VerticalAlignment="Center"/><ComboBox x:Name="EditorCardMode" Grid.Column="1" DisplayMemberPath="Display" SelectedValuePath="Id" SelectionChanged="EditorCardMode_Changed"/></Grid>
@@ -240,42 +254,95 @@
                 <Expander x:Name="EditorBuildSettings" Header="Technische Build-Einstellungen · Experten" Margin="0,6,0,0"><Grid Margin="8"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Ausgabeordner" VerticalAlignment="Center"/><TextBox x:Name="EditorOutputDirectory" Grid.Column="1" TextChanged="EditorControl_Changed"/><TextBlock Grid.Row="1" Text="Buildumfang" VerticalAlignment="Center"/><WrapPanel Grid.Row="1" Grid.Column="1"><CheckBox x:Name="EditorBuildMastering" Content="Mastering" Checked="EditorControl_Changed" Unchecked="EditorControl_Changed"/><CheckBox x:Name="EditorBuildCoding" Content="Kodierung" Checked="EditorControl_Changed" Unchecked="EditorControl_Changed"/></WrapPanel><TextBlock Grid.Row="2" Text="Definitionsdatei" VerticalAlignment="Center"/><TextBlock x:Name="EditorSourcePath" Grid.Row="2" Grid.Column="1" Text="Noch nicht gespeichert" FontFamily="Consolas" Foreground="#526B70" TextWrapping="Wrap" Margin="7"/></Grid></Expander>
               </StackPanel>
             </GroupBox>
-            <GroupBox Header="1 · Profilzusammenstellung">
+            <GroupBox x:Name="EditorProfilesSection" Header="2 · Profile">
               <StackPanel>
-                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="Grundprofil (genau eines)" VerticalAlignment="Center"/><ComboBox x:Name="EditorBaseProfile" Grid.Column="1" DisplayMemberPath="Display" SelectedValuePath="Id" SelectionChanged="EditorProfileSelection_Changed"/>
-                  <TextBlock Grid.Column="2" Text="Zusatzprofile (optional)" VerticalAlignment="Top" Margin="8"/><ListBox x:Name="EditorCustomerProfiles" Grid.Column="3" SelectionMode="Multiple" DisplayMemberPath="Display" MinHeight="70" SelectionChanged="EditorProfileSelection_Changed"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="Grundprofil" FontWeight="SemiBold" Margin="4,0,4,4"/>
+                    <ComboBox x:Name="EditorBaseProfile" DisplayMemberPath="Display" SelectedValuePath="Id" SelectionChanged="EditorProfileSelection_Changed"
+                              ToolTip="{Binding SelectedItem.Id, RelativeSource={RelativeSource Self}}"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Zusatzprofile (optional)" FontWeight="SemiBold" Margin="4,0,4,4"/>
+                    <TextBlock x:Name="EditorNoAdditionalProfiles" Text="Keine Zusatzprofile vorhanden." Foreground="{StaticResource MutedTextBrush}" Margin="4,9" TextWrapping="Wrap"/>
+                    <ListBox x:Name="EditorCustomerProfiles" SelectionMode="Multiple" MinHeight="52" MaxHeight="156"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="EditorProfileSelection_Changed">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Display}" ToolTip="{Binding Id}" TextWrapping="Wrap"/></DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                  </StackPanel>
                 </Grid>
-                <Border Background="#FFF8E1" BorderBrush="#D9B44A" BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,8,0,0">
-                  <StackPanel><TextBlock x:Name="EditorProfileBindingStatus" Text="Profilbindung wird geprüft." TextWrapping="Wrap"/><Button x:Name="EditorBindProfilesButton" Content="Aktuelle Profilstände verbindlich übernehmen" Click="BindCurrentProfiles_Click" HorizontalAlignment="Left"/></StackPanel>
+                <Border x:Name="EditorProfileNotice" Margin="0,6,0,0" CornerRadius="4" Padding="5">
+                  <StackPanel>
+                    <TextBlock x:Name="EditorProfileBindingStatus" Text="Profilbindung wird geprüft." TextWrapping="Wrap"/>
+                    <Button x:Name="EditorBindProfilesButton" Content="Aktuelle Profilstände verbindlich übernehmen" Click="BindCurrentProfiles_Click" HorizontalAlignment="Left"/>
+                  </StackPanel>
                 </Border>
               </StackPanel>
             </GroupBox>
-            <GroupBox Header="2 · Projektspezifische Werte">
+            <GroupBox x:Name="EditorValuesSection" Header="3 · Projektdaten">
+              <StackPanel>
+                <TextBlock x:Name="EditorValuesHint" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="4,0,4,3"/>
               <ItemsControl x:Name="EditorProjectValues"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="320"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MaxLength="{Binding MaxLength}" AutomationProperties.AutomationId="{Binding Id, StringFormat=EditorProjectValue.{0}}"><TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding IsModified}" Value="True"><Setter Property="Background" Value="#FFF4CC"/><Setter Property="BorderBrush" Value="#C28A00"/><Setter Property="BorderThickness" Value="2"/></DataTrigger></Style.Triggers></Style></TextBox.Style></TextBox><StackPanel Grid.Column="2" Margin="10,0"><TextBlock Text="{Binding Hint}" Foreground="#607D86"/><TextBlock Text="{Binding LengthFeedback}" Foreground="#526B70"/></StackPanel></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+              </StackPanel>
             </GroupBox>
             <Expander x:Name="EditorTransportSettings" Header="Grundkeys bearbeiten · Experteneinstellung" IsExpanded="False">
               <StackPanel><TextBlock Text="Grundkeys sind die Ausgangsschlüssel der Karte vor diesem Lauf. Ihre Werte werden nur in der Sitzung angezeigt und ausschließlich verschlüsselt im Vault gespeichert – niemals in der Projektdefinition." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,7"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="PICC-Grundkey" VerticalAlignment="Center"/><ComboBox x:Name="EditorTransportPiccType" Grid.Column="1" SelectionChanged="EditorInitialKeyControl_Changed"><ComboBoxItem Content="DF_KEY_DES"/><ComboBoxItem Content="DF_KEY_AES"/><ComboBoxItem Content="DF_KEY_3K3DES"/></ComboBox><TextBox x:Name="EditorTransportPiccKey" Grid.Column="2" FontFamily="Consolas" TextChanged="EditorInitialKeyControl_Changed"/></Grid><ItemsControl x:Name="EditorTransportKeys"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" AutomationProperties.AutomationId="{Binding Id, StringFormat=EditorInitialKey.{0}}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
             </Expander>
-            <GroupBox Header="3 · Schlüsselzugriff und Vault">
+            <GroupBox x:Name="EditorKeySection" Header="4 · Schlüssel">
               <StackPanel>
-                <Border Style="{StaticResource WarningBanner}" Margin="0,0,0,8"><TextBlock x:Name="EditorKeyGuidance" Text="Neues Projekt: Schlüssel erzeugen und danach verschlüsselt speichern. Bestehendes Projekt: vorhandenen Schlüsselspeicher für diese Sitzung entsperren. Die Passphrase wird niemals gespeichert." TextWrapping="Wrap"/></Border>
-                <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Schlüssel auf der Karte vor dem Lauf" VerticalAlignment="Center" TextWrapping="Wrap"/><ComboBox x:Name="EditorInitialKeySet" Grid.Column="1" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="EditorInitialKeySet_Changed" ToolTip="Wählt den vorhandenen Ausgangsschlüsselsatz, der auf dem Transponder erwartet wird."/><Expander Grid.Column="2" Header="Weitere Ausgangsschlüssel verwalten" IsExpanded="False" Margin="8,0,0,0"><WrapPanel><Button x:Name="EditorAddInitialKeySetButton" Content="Schlüsselsatz hinzufügen" Click="AddInitialKeySet_Click"/><Button x:Name="EditorDeleteInitialKeySetButton" Content="Schlüsselsatz löschen" Click="DeleteInitialKeySet_Click"/></WrapPanel></Expander></Grid>
-                <WrapPanel><Button x:Name="EditorGenerateKeysButton" Content="Neue Schlüssel erzeugen" Click="GenerateProductiveKeys_Click"/><Button x:Name="EditorUnlockVaultButton" Content="Vault entsperren" Click="UnlockVault_Click"/><Button x:Name="EditorGroupRecoveryButton" Content="Mit Recovery-Schlüssel öffnen" Click="UnlockGroupRecovery_Click" Visibility="Collapsed"/><Button x:Name="EditorSaveVaultButton" Content="Einzelbenutzer-Vault speichern" Click="SaveVault_Click"/><Button x:Name="EditorManageVaultAccessButton" Content="Mehrbenutzerzugriff einrichten" Click="ManageVaultAccess_Click" Style="{StaticResource PrimaryButton}"/><Button x:Name="EditorAuditVaultButton" Content="Vault technisch prüfen" Click="AuditVault_Click"/></WrapPanel>
+                <TextBlock x:Name="EditorKeyGuidance" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold"
+                           TextWrapping="Wrap" Margin="4,0,4,8" Text="Öffnen oder erstellen Sie zuerst ein Projekt."/>
+                <UniformGrid Rows="1">
+                  <Border x:Name="EditorLibraryCard" Style="{StaticResource SubtleCardBorder}" Padding="10" Margin="0,0,4,4">
+                    <DockPanel>
+                      <Button x:Name="EditorChooseLibraryButton" Content="Schlüssel aus Bibliothek wählen" Click="ChooseLibrary_Click"
+                              DockPanel.Dock="Bottom" HorizontalAlignment="Left"/>
+                      <StackPanel Margin="4,1,4,6">
+                        <TextBlock Text="Schlüsselbibliothek" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="EditorLibraryHint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource MutedTextBrush}"
+                                   Text="Vorhandene Schlüssel verwenden. Im Projekt stehen nur die ausgewählten Versionen."/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                  <Border x:Name="EditorIndependentCard" Style="{StaticResource SubtleCardBorder}" Padding="10" Margin="4,0,0,4">
+                    <DockPanel>
+                      <Button x:Name="EditorGenerateKeysButton" Content="Neue Schlüssel erzeugen" Click="GenerateProductiveKeys_Click"
+                              DockPanel.Dock="Bottom" HorizontalAlignment="Left"/>
+                      <StackPanel Margin="4,1,4,6">
+                        <TextBlock Text="Eigene Projektschlüssel" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="EditorIndependentHint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource MutedTextBrush}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </UniformGrid>
+                <Expander x:Name="EditorReferenceDetails" Header="Festgelegte Schlüsselversionen" Visibility="Collapsed" Margin="4,5,4,8">
+                  <TextBox x:Name="EditorReferenceSummary" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="230"
+                           VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Schlüsselverweise im Projekt"/>
+                </Expander>
+                <WrapPanel>
+                  <Button x:Name="EditorUnlockVaultButton" Content="Vault entsperren" Click="UnlockVault_Click"/>
+                  <Button x:Name="EditorGroupRecoveryButton" Content="Mit Recovery-Schlüssel öffnen" Click="UnlockGroupRecovery_Click" Visibility="Collapsed"/>
+                  <Button x:Name="EditorSaveVaultButton" Content="Einzelbenutzer-Vault speichern" Click="SaveVault_Click"/>
+                  <Button x:Name="EditorManageVaultAccessButton" Content="Mehrbenutzerzugriff einrichten" Click="ManageVaultAccess_Click"/>
+                  <Button x:Name="EditorAuditVaultButton" Content="Vault technisch prüfen" Click="AuditVault_Click"/>
+                </WrapPanel>
+                <Grid x:Name="EditorInitialKeySection" Margin="0,8,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Schlüssel auf der Karte vor dem Lauf" VerticalAlignment="Center" TextWrapping="Wrap"/><ComboBox x:Name="EditorInitialKeySet" Grid.Column="1" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="EditorInitialKeySet_Changed" ToolTip="Wählt den vorhandenen Ausgangsschlüsselsatz, der auf dem Transponder erwartet wird."/><Expander Grid.Column="2" Header="Weitere Ausgangsschlüssel verwalten" IsExpanded="False" Margin="8,0,0,0"><WrapPanel><Button x:Name="EditorAddInitialKeySetButton" Content="Schlüsselsatz hinzufügen" Click="AddInitialKeySet_Click"/><Button x:Name="EditorDeleteInitialKeySetButton" Content="Schlüsselsatz löschen" Click="DeleteInitialKeySet_Click"/></WrapPanel></Expander></Grid>
                 <Border x:Name="EditorGroupProjectSetupPanel" Background="#F1F5F6" BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,7,0,8">
                   <StackPanel>
-                    <TextBlock Text="Soll das Projekt von mehreren Kollegen genutzt werden?" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="Dann braucht es einen Gruppen-Vault. Die Hauptverwaltung legt vorher die Gruppe und den getrennten Recovery-Zugang fest. SieEncode überprüft diese Freigaben beim Erstellen. Für rein persönliche Projekte ist dieser Schritt nicht erforderlich." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,4"/>
+                    <TextBlock Text="Eigene Schlüssel im Team verwenden" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock x:Name="EditorGroupProjectSetupHint" Text="Erst Profil, Pflichtfelder und Kartenschlüssel vorbereiten." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,5"/>
                     <Button x:Name="EditorCreateGroupProjectButton" Content="Gruppen-Vault für dieses Projekt einrichten" Click="CreateGroupProject_Click" HorizontalAlignment="Left"/>
                   </StackPanel>
                 </Border>
                 <TextBlock x:Name="EditorVaultStatus" Text="Kein Vault geladen." Foreground="#526B70" TextWrapping="Wrap"/>
-                <Expander x:Name="EditorProductiveKeyDetails" Header="Schlüsselwerte anzeigen oder manuell prüfen" IsExpanded="False" Margin="0,8,0,0"><StackPanel Margin="8"><TextBlock Text="Sensible Werte sind nur für die laufende Sitzung sichtbar. Änderungen müssen anschließend erneut verschlüsselt gespeichert werden." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,6"/><Grid x:Name="EditorProductivePiccPanel"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions><TextBlock Text="Produktiver PICC-Key" VerticalAlignment="Center"/><ComboBox x:Name="EditorProductivePiccType" Grid.Column="1" SelectionChanged="EditorProductiveControl_Changed"><ComboBoxItem Content="DF_KEY_DES"/><ComboBoxItem Content="DF_KEY_AES"/><ComboBoxItem Content="DF_KEY_3K3DES"/></ComboBox><TextBox x:Name="EditorProductivePiccKey" Grid.Column="2" FontFamily="Consolas" TextChanged="EditorProductiveControl_Changed"/><TextBox x:Name="EditorPiccKeySettings" Grid.Column="3" ToolTip="PICC KeySettings 00 bis 0F" TextChanged="EditorProductiveControl_Changed"/></Grid><ItemsControl x:Name="EditorProductiveKeys"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" AutomationProperties.AutomationId="{Binding Id, StringFormat=EditorProductiveKey.{0}}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Expander>
+                <Expander x:Name="EditorProductiveKeyDetails" Header="Schlüsselwerte anzeigen oder manuell prüfen" IsExpanded="False" Margin="0,8,0,0"><StackPanel Margin="8"><TextBlock Text="Sensible Werte sind nur für die laufende Sitzung sichtbar. Änderungen müssen anschließend erneut verschlüsselt gespeichert werden." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,6"/><Grid x:Name="EditorProductivePiccPanel"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions><TextBlock Text="Produktiver PICC-Key" VerticalAlignment="Center"/><ComboBox x:Name="EditorProductivePiccType" Grid.Column="1" SelectionChanged="EditorProductiveControl_Changed"><ComboBoxItem Content="DF_KEY_DES"/><ComboBoxItem Content="DF_KEY_AES"/><ComboBoxItem Content="DF_KEY_3K3DES"/></ComboBox><TextBox x:Name="EditorProductivePiccKey" Grid.Column="2" FontFamily="Consolas" TextChanged="EditorProductiveControl_Changed"/><TextBox x:Name="EditorPiccKeySettings" Grid.Column="3" ToolTip="PICC KeySettings 00 bis 0F" TextChanged="EditorProductiveControl_Changed"/></Grid><ItemsControl x:Name="EditorProductiveKeys"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Label}" TextWrapping="Wrap" ToolTip="{Binding Hint}" VerticalAlignment="Center"/><TextBox Grid.Column="1" ToolTip="{Binding Hint}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" AutomationProperties.AutomationId="{Binding Id, StringFormat=EditorProductiveKey.{0}}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Expander>
               </StackPanel>
             </GroupBox>
             
-            <Border Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="10" Margin="4"><StackPanel><TextBlock x:Name="EditorValidation" Text="Noch kein Projekt geladen." TextWrapping="Wrap"/><WrapPanel><Button x:Name="EditorSaveButton" Content="Zwischenspeichern" Click="SaveProject_Click"/><Button x:Name="EditorBuildButton" Content="Projekt speichern, prüfen und bauen" Click="BuildProject_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Projekt schließen" Click="CloseProject_Click"/></WrapPanel><Expander x:Name="EditorAdvancedActions" Header="Weitere Editoraktionen · Experten" Margin="4,4,4,0"><WrapPanel Margin="0,6,0,0"><Button Content="Neues Projekt" Click="NewProject_Click"/><Button Content="Speichern unter" Click="SaveProjectAs_Click"/><Button x:Name="EditorAnalyzeButton" Content="Sicherer Dry-Run" Click="AnalyzeEditorProject_Click"/></WrapPanel></Expander></StackPanel></Border>
+            <Border x:Name="EditorSaveSection" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="10" Margin="4"><StackPanel><TextBlock Text="5 · Speichern und prüfen" FontSize="15" FontWeight="SemiBold" Margin="4,0,4,6"/><TextBlock x:Name="EditorValidation" Text="Noch kein Projekt geladen." TextWrapping="Wrap"/><WrapPanel><Button x:Name="EditorSaveButton" Content="Zwischenspeichern" Click="SaveProject_Click"/><Button x:Name="EditorBuildButton" Content="Projekt speichern, prüfen und bauen" Click="BuildProject_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Projekt schließen" Click="CloseProject_Click"/></WrapPanel><Expander x:Name="EditorAdvancedActions" Header="Weitere Editoraktionen · Experten" Margin="4,4,4,0"><WrapPanel Margin="0,6,0,0"><Button Content="Neues Projekt" Click="NewProject_Click"/><Button Content="Speichern unter" Click="SaveProjectAs_Click"/><Button x:Name="EditorAnalyzeButton" Content="Sicherer Dry-Run" Click="AnalyzeEditorProject_Click"/></WrapPanel></Expander></StackPanel></Border>
           </StackPanel>
         </ScrollViewer>
 

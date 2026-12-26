@@ -92,7 +92,7 @@ public partial class MainWindow
         try
         {
             if (!CanReplaceEditor()) return;
-            LoadEditor(ProjectJson.Load(entry.SourcePath), entry.SourcePath);
+            LoadStoredEditor(entry.SourcePath);
             SelectProject(entry);
             Navigate("Editor");
             SetStatus("Projekt zur Bearbeitung geöffnet: " + entry.Name);
@@ -111,7 +111,10 @@ public partial class MainWindow
             CurrentProject.Text = "Neues, ungespeichertes Projekt";
             Navigate("Editor");
             SetEditorDirty(true);
-            SetStatus("Neuer Projektentwurf angelegt. Vor dem Bauen bitte speichern und Produktivkeys im Vault sichern.");
+            PageEditor.ScrollToTop();
+            EditorProjectName.Focus();
+            EditorProjectName.SelectAll();
+            SetStatus("Projektname und Profile prüfen. Danach die Schlüsselquelle für dieses Projekt wählen.");
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -128,6 +131,23 @@ public partial class MainWindow
         catch { return 0; }
     }
 
+    private void LoadStoredEditor(string path)
+    {
+        // Keep the loaded document and its revision tied to the same file.
+        using var source = File.OpenRead(path);
+        LoadEditor(ProjectJson.Load(path), path);
+    }
+
+    private void RequireCurrentEditorFiles()
+    {
+        if (string.IsNullOrWhiteSpace(editorSourcePath)) throw new InvalidOperationException("Projekt bitte zuerst speichern.");
+        if (ConcurrentFileWriter.Capture(editorSourcePath) != editorProjectRevision)
+            throw new ConcurrentFileChangeException(editorSourcePath);
+        var vaultPath = ProjectKeyVault.GetPath(editorSourcePath);
+        if (ConcurrentFileWriter.Capture(vaultPath) != editorVaultRevision)
+            throw new ConcurrentFileChangeException(vaultPath);
+    }
+
     private void LoadEditor(ProjectDefinition project, string sourcePath)
     {
         suppressEditorChanges = true;
@@ -136,8 +156,10 @@ public partial class MainWindow
             var library = LoadEditorLibrary();
             editorProject = ProjectDraftFactory.Synchronize(project, library);
             editorSourcePath = string.IsNullOrWhiteSpace(sourcePath) ? "" : Path.GetFullPath(sourcePath);
+            editorStartedWithoutFile = string.IsNullOrWhiteSpace(editorSourcePath);
             editorProjectRevision = string.IsNullOrWhiteSpace(editorSourcePath) ? FileRevision.Missing : ConcurrentFileWriter.Capture(editorSourcePath);
             editorVaultRevision = string.IsNullOrWhiteSpace(editorSourcePath) ? FileRevision.Missing : ConcurrentFileWriter.Capture(ProjectKeyVault.GetPath(editorSourcePath));
+            editorKeysModified = false;
             editorKeysPersisted = false;
             editorVaultVerified = false;
             editorGroupRecovery = false;
@@ -167,21 +189,16 @@ public partial class MainWindow
             RefreshInitialKeySets();
             RefreshCardModeUi();
             EditorSourcePath.Text = string.IsNullOrWhiteSpace(editorSourcePath) ? "Noch nicht gespeichert" : editorSourcePath;
-            EditorVaultStatus.Text = editorProject.Project.KeyLibrary is not null
-                ? "Projekt verwendet ausschließlich versionsgebundene Bibliotheksreferenzen."
-                : string.IsNullOrWhiteSpace(editorSourcePath)
-                ? "Vault kann nach dem ersten Speichern angelegt werden."
-                : File.Exists(ProjectKeyVault.GetPath(editorSourcePath))
-                    ? "Vault vorhanden, für diese Sitzung noch gesperrt: " + ProjectKeyVault.GetPath(editorSourcePath)
-                    : "Vault fehlt. Produktive Schlüssel aus vorhandenen rfPrj-Builds werden aus Sicherheitsgründen nicht zurück in den Editor importiert; ohne ursprünglichen Vault ist dieser Stand nicht reproduzierbar.";
-            EditorKeyGuidance.Text = editorProject.Project.KeyLibrary is not null
-                ? "Schlüssel der zentralen Bibliothek sind fest referenziert. Rohwerte niemals im Projekt-Vault ablegen."
-                : string.IsNullOrWhiteSpace(editorSourcePath)
-                ? "Neues Projekt: Produktivschlüssel erzeugen, Projekt speichern und den Vault danach verschlüsselt sichern. Die Passphrase wird niemals gespeichert."
-                : File.Exists(ProjectKeyVault.GetPath(editorSourcePath))
-                    ? "Bestehendes Projekt: den vorhandenen Vault für diese Sitzung entsperren. Neue Schlüssel nur verwenden, wenn bewusst eine neue Schlüsselidentität eingeführt werden soll."
-                    : "Achtung: Zu dieser bestehenden Definition fehlt der ursprüngliche Vault. Vorhandene rfPrj-Builds können noch alte Schlüssel enthalten, diese werden aber nicht zurückimportiert. Neue Schlüssel bedeuten eine bewusst neue Schlüsselidentität.";
-            EditorValidation.Text = "Projekt geladen. Änderungen werden am bestehenden Pfad gespeichert; ‚Speichern unter‘ ist eine bewusste separate Aktion.";
+            EditorReferenceDetails.IsExpanded = false;
+            EditorTransportSettings.IsExpanded = EditorProductiveKeyDetails.IsExpanded = false;
+            EditorReferenceSummary.Text = "";
+            EditorVaultStatus.Text = editorProject.Project.KeyLibrary is not null ? "" :
+                string.IsNullOrWhiteSpace(editorSourcePath) ? "Eine Projektdatei enthält keine Schlüsselwerte." :
+                editorVaultRevision.Exists ? "Projekt-Vault vorhanden. Zum Bearbeiten der Schlüssel zuerst entsperren." :
+                "Der ursprüngliche Vault fehlt. Vorhandene Builds liefern keine Schlüssel für den Editor.";
+            EditorValidation.Text = string.IsNullOrWhiteSpace(editorSourcePath)
+                ? "Der Entwurf ist nur in diesem Fenster geöffnet."
+                : "Änderungen werden am bestehenden Pfad gespeichert. „Speichern unter“ legt eine separate Kopie an.";
             EditorSaveButton.IsEnabled = true;
             RefreshProfileBindingStatus();
             SetEditorDirty(false);
@@ -192,13 +209,20 @@ public partial class MainWindow
     private void RefreshEditorProfileChoices(ProfileLibrary library)
     {
         if (editorProject is null) return;
-        var bases = library.Profiles.Where(profile => profile.Profile.Kind == "base")
-            .Select(profile => new ProfileChoice(profile.Profile.Id, $"{profile.Profile.Name} · {profile.Profile.Version} ({profile.Profile.Id})")).ToArray();
-        var customers = library.Profiles.Where(profile => profile.Profile.Kind == "customer")
-            .OrderBy(profile => profile.Profile.Name).Select(profile => new ProfileChoice(profile.Profile.Id, $"{profile.Profile.Name} · {profile.Profile.Version} ({profile.Profile.Id})")).ToArray();
+        ProfileChoice[] Options(string kind) => library.Profiles
+            .Where(item => item.Profile.Kind == kind)
+            .GroupBy(item => $"{item.Profile.Name} · {item.Profile.Version}", StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase)
+            .SelectMany(group => group.Select(item => new ProfileChoice(item.Profile.Id,
+                group.Count() > 1 ? $"{group.Key} ({item.Profile.Id})" : group.Key)))
+            .ToArray();
+        var bases = Options("base");
+        var customers = Options("customer");
         EditorBaseProfile.ItemsSource = bases;
         EditorBaseProfile.SelectedValue = editorProject.Profiles.Base;
         EditorCustomerProfiles.ItemsSource = customers;
+        EditorCustomerProfiles.Visibility = customers.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        EditorNoAdditionalProfiles.Visibility = customers.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         EditorCustomerProfiles.SelectedItems.Clear();
         foreach (var choice in customers.Where(choice => editorProject.Profiles.Customers.Contains(choice.Id, StringComparer.Ordinal)))
             EditorCustomerProfiles.SelectedItems.Add(choice);
@@ -230,6 +254,13 @@ public partial class MainWindow
             editorValues.Add(new EditorTextField(variable.Id, NormalizeVisibleFieldLabel(variable.Id, variable.Label) + (variable.Required ? " *" : ""), editorProject.Values.GetValueOrDefault(variable.Id, variable.Default ?? ""), constraints, MarkEditorDirty, maximum));
         }
 
+        EditorValuesHint.Text = editorValues.Count == 0 ? "Für diese Profile sind keine Projektdaten einzutragen." :
+            editorValues.Any(f => f.Label.EndsWith(" *", StringComparison.Ordinal)) ? "Mit * markierte Felder sind erforderlich." :
+            "Die folgenden Angaben sind optional.";
+        var cardLabels = operationVariables.Where(v => v.Scope == "card")
+            .Select(v => NormalizeVisibleFieldLabel(v.Id, v.Label)).ToArray();
+        if (cardLabels.Length > 0)
+            EditorValuesHint.Text += "\nSpäter je Karte eingeben · " + string.Join(", ", cardLabels);
         editorTransportKeys.Clear();
         foreach (var type in keyApplications.Select(application => application.KeyType).Distinct(StringComparer.OrdinalIgnoreCase).Order())
             editorTransportKeys.Add(new EditorTextField(type, "Application-Grundkey " + type, editorProject.Transport.ApplicationKeys.GetValueOrDefault(type, ""), "", MarkEditorInitialKeysChanged));
@@ -240,7 +271,13 @@ public partial class MainWindow
             var aid = ProfileValidator.NormalizeAid(application.Id);
             editorProject.Productive.ApplicationKeys.TryGetValue(aid, out var existing);
             for (var index = 0; index < application.KeyCount; index++)
-                editorProductiveKeys.Add(new EditorKeyField(aid, index, application.KeyType, $"{application.Name} · {aid} · Key {index} · {application.KeyType}", existing is not null && index < existing.Count ? existing[index] : "", MarkEditorKeysChanged));
+            {
+                var usage = ApplicationKeyUsage.For(application, index);
+                editorProductiveKeys.Add(new EditorKeyField(aid, index, application.KeyType,
+                    $"{application.Name} · {aid} · Key {index} · {application.KeyType}",
+                    existing is not null && index < existing.Count ? existing[index] : "", MarkEditorKeysChanged,
+                    usage.Files.Length == 0 ? usage.Summary : usage.Summary + "\n" + usage.Files));
+            }
         }
     }
 
@@ -265,11 +302,7 @@ public partial class MainWindow
             ? "Erhält vorhandene Applications. Nur neue AIDs aus Zusatzprofilen werden angelegt und kodiert. PICC-Keywechsel und Format-Recovery sind gesperrt; vor dem Schreiben ist eine erfolgreiche Transponder-Erkennung erforderlich."
             : "Baut einen neuen oder bewusst zurückgesetzten Transponder vollständig aus Grund- und Zusatzprofilen auf.";
         EditorProductivePiccPanel.Visibility = extension ? Visibility.Collapsed : Visibility.Visible;
-        EditorGenerateKeysButton.Content = editorProject.Project.KeyLibrary is not null
-            ? "Bibliotheksschlüssel zuordnen"
-            : KeyLibraryAssignmentWindow.HasLocalVaults(localGroupTrustDirectory)
-                ? "Schlüssel aus Bibliothek wählen"
-                : extension ? "Schlüssel für neue Applications erzeugen" : "Neue Schlüssel erzeugen";
+        EditorGenerateKeysButton.Content = extension ? "Schlüssel für neue Anwendungen erzeugen" : "Neue Schlüssel erzeugen";
     }
 
     private void EditorProfileSelection_Changed(object sender, SelectionChangedEventArgs e)
@@ -288,7 +321,9 @@ public partial class MainWindow
             finally { suppressEditorChanges = false; }
             SetEditorDirty(true);
             RefreshProfileBindingStatus();
-            EditorValidation.Text = "Profilkomposition aktualisiert. Projektwerte und benötigte Keyslots wurden neu abgeglichen; neue Profilwahl bitte bewusst binden.";
+            EditorValidation.Text = EditorBindProfilesButton.IsEnabled
+                ? "Prüfen Sie die gewählten Profile und übernehmen Sie die neuen Profilstände."
+                : "Profile und Projektdaten sind abgeglichen. Prüfen Sie die benötigten Schlüssel.";
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -324,6 +359,8 @@ public partial class MainWindow
         }
         var statuses = ProfileBindingService.Evaluate(editorProject, editorLibrary);
         var failures = statuses.Where(status => !status.IsMatch).ToArray();
+        EditorProfileNotice.Background = failures.Length == 0 ? System.Windows.Media.Brushes.Transparent : System.Windows.Media.Brushes.LemonChiffon;
+        EditorBindProfilesButton.Visibility = failures.Length > 0 || settings.ExpertMode ? Visibility.Visible : Visibility.Collapsed;
         if (failures.Length == 0)
         {
             EditorProfileBindingStatus.Text = settings.ExpertMode
@@ -358,6 +395,7 @@ public partial class MainWindow
         HighlightChangedControl(sender);
         CaptureEditorControls();
         editorVaultPayload = ProjectKeyVault.UpdateFromProject(editorProject, editorVaultPayload);
+        editorKeysModified = true;
         editorKeysPersisted = false;
         editorVaultVerified = false;
         SetEditorDirty(true);
@@ -423,6 +461,7 @@ public partial class MainWindow
                 ApplicationKeys = editorProject.Transport.ApplicationKeys.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)
             });
             editorVaultPayload.SelectedInitialKeySetId = id;
+            editorKeysModified = true;
             editorKeysPersisted = false; editorVaultVerified = false;
             suppressEditorChanges = true; try { RefreshInitialKeySets(); } finally { suppressEditorChanges = false; }
             SetEditorDirty(true); RefreshEditorWorkflow();
@@ -443,6 +482,7 @@ public partial class MainWindow
             editorProject.Transport.KeySetId = replacement.Id;
             editorVaultPayload.SelectedInitialKeySetId = replacement.Id;
             editorProject = ProjectKeyVault.Apply(editorProject, editorVaultPayload);
+            editorKeysModified = true;
             editorKeysPersisted = false; editorVaultVerified = false;
             suppressEditorChanges = true;
             try
@@ -464,6 +504,7 @@ public partial class MainWindow
         {
             HighlightChangedControl(sender);
             CaptureEditorControls();
+            editorKeysModified = true;
             editorKeysPersisted = false;
             editorVaultVerified = false;
             SetEditorDirty(true);
@@ -484,6 +525,7 @@ public partial class MainWindow
         if (!suppressEditorChanges && editorProject is not null)
         {
             CaptureEditorControls();
+            editorKeysModified = true;
             editorKeysPersisted = false;
             editorVaultVerified = false;
             SetEditorDirty(true);
@@ -495,6 +537,7 @@ public partial class MainWindow
         if (suppressEditorChanges || editorProject is null) return;
         CaptureEditorControls();
         editorVaultPayload = ProjectKeyVault.UpdateFromProject(editorProject, editorVaultPayload);
+        editorKeysModified = true;
         editorKeysPersisted = false;
         editorVaultVerified = false;
         SetEditorDirty(true);
@@ -504,6 +547,8 @@ public partial class MainWindow
     {
         editorDirty = dirty;
         if (editorProject is null) return;
+        if (dirty && !suppressEditorChanges)
+            EditorValidation.Text = "Entwurf geändert. Bitte die Änderungen speichern und erneut prüfen.";
         if (!dirty)
         {
             foreach (var field in editorValues.Concat(editorTransportKeys).Concat(editorProductiveKeys)) field.AcceptChanges();
@@ -531,6 +576,7 @@ public partial class MainWindow
         if (EditorWorkflowProfile is null) return;
         if (editorProject is null || editorLibrary is null)
         {
+            ResetEditorKeyChoices();
             EditorWorkflowProfile.Text = "○ Profile";
             EditorWorkflowValues.Text = "○ Pflichtfelder";
             EditorWorkflowKeys.Text = "○ Schlüssel/Vault";
@@ -552,16 +598,19 @@ public partial class MainWindow
         }
 
         var catalogBinding = editorProject.Project.KeyLibrary;
-        EditorTransportSettings.IsEnabled = catalogBinding is null;
-        EditorProductiveKeyDetails.IsEnabled = catalogBinding is null;
-        EditorUnlockVaultButton.Visibility = catalogBinding is null ? Visibility.Visible : Visibility.Collapsed;
-        EditorManageVaultAccessButton.Visibility = catalogBinding is null ? Visibility.Visible : Visibility.Collapsed;
-        EditorAuditVaultButton.Visibility = catalogBinding is null ? Visibility.Visible : Visibility.Collapsed;
+        var vaultExists = !string.IsNullOrWhiteSpace(editorSourcePath) && File.Exists(ProjectKeyVault.GetPath(editorSourcePath));
+        var sourceConflict = catalogBinding is not null && (editorVaultRevision.Exists || vaultExists);
+        var locked = catalogBinding is null && vaultExists && editorVaultPayload is null;
+        EditorSaveButton.IsEnabled = !sourceConflict && !locked;
+        ShowEditorKeyChoices(catalogBinding, vaultExists);
+        EditorTransportSettings.IsEnabled = EditorProductiveKeyDetails.IsEnabled = catalogBinding is null && !locked;
+        EditorUnlockVaultButton.Visibility = catalogBinding is null && vaultExists ? Visibility.Visible : Visibility.Collapsed;
+        EditorAuditVaultButton.Visibility = catalogBinding is null && (settings.ExpertMode || IsEditorGroupVault) ? Visibility.Visible : Visibility.Collapsed;
         if (catalogBinding is not null)
         {
             var profileOk = ProfileBindingService.Evaluate(editorProject, editorLibrary).All(item => item.IsMatch);
-            var definitionOk = ProjectContractValidator.Validate(editorProject, editorLibrary,
-                requireProductiveSecrets: false).Count == 0;
+            var definitionIssuesForLibrary = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: false);
+            var definitionOk = definitionIssuesForLibrary.Count == 0;
             bool slotsMatch;
             try
             {
@@ -573,17 +622,20 @@ public partial class MainWindow
             catch (InvalidDataException) { slotsMatch = false; }
             EditorWorkflowProfile.Text = profileOk ? "✓ Profile" : "! Profilbindung prüfen";
             EditorWorkflowValues.Text = definitionOk ? "✓ Pflichtfelder" : "! Pflichtfelder prüfen";
-            EditorWorkflowKeys.Text = slotsMatch ? "✓ Bibliotheksreferenzen festgelegt" : "! Bibliothekszuordnung erneuern";
+            EditorWorkflowKeys.Text = sourceConflict ? "! Zwei Schlüsselquellen" :
+                slotsMatch ? "✓ Bibliotheksreferenzen festgelegt" : "! Bibliothekszuordnung erneuern";
             EditorWorkflowSaved.Text = !editorDirty && !string.IsNullOrWhiteSpace(editorSourcePath)
                 ? "✓ Gespeichert" : "! Noch nicht gespeichert";
-            EditorNextStep.Text = !profileOk ? "Nächster Schritt: aktuelle Profilbindung prüfen."
-                : !definitionOk ? "Nächster Schritt: Projektpflichtfelder korrigieren."
-                : !slotsMatch ? "Nächster Schritt: nach Profiländerungen alle Schlüsselplätze erneut zuordnen."
-                : "Projekt referenziert Schlüsselversionen ohne Rohwerte. ‚Projekt sicher prüfen‘ öffnet die freigegebene Bibliothek und prüft einen temporären Sitzungsbuild.";
-            EditorKeyGuidance.Text = "Zentrale Offline-Bibliothek: Schlüssel ausschließlich über feste Bibliotheksreferenzen bearbeiten. Kein unabhängiger Projekt-Vault.";
-            EditorVaultStatus.Text = $"Bibliothek {catalogBinding.LibraryId:D} · {catalogBinding.Bindings.Length} gebundene Plätze · keine Schlüssel im Projekt gespeichert.";
-            EditorGenerateKeysButton.IsEnabled = true;
-            EditorGenerateKeysButton.Content = "Bibliotheksschlüssel zuordnen";
+            EditorNextStep.Text = sourceConflict ? "Zum Bibliotheksprojekt gehört kein eigener Vault. Prüfen Sie den Projektordner und öffnen Sie den richtigen Stand erneut."
+                : !profileOk ? "Prüfen und übernehmen Sie die aktuellen Profilstände."
+                : !definitionOk ? definitionIssuesForLibrary.First().Message
+                : !slotsMatch ? "Die benötigten Schlüsselplätze haben sich geändert. Prüfen Sie die Zuordnung erneut."
+                : "Speichern und prüfen Sie das Projekt. SieEncode prüft dabei den Zugriff auf die genauen Versionen. Es wird keine Karte beschrieben.";
+            EditorKeyGuidance.Text = sourceConflict ? "Zwei Schlüsselquellen am selben Projektpfad. Speichern und Prüfen sind gesperrt." :
+                slotsMatch ? "Die Versionen sind im Projekt festgelegt." : "Die Schlüsselzuordnung ist unvollständig.";
+            EditorVaultStatus.Text = sourceConflict ? "Beide Dateien bleiben unverändert." :
+                $"{catalogBinding.Bindings.Length} Verweise auf Bibliotheksschlüssel. Kein separater Projekt-Vault.";
+            EditorGenerateKeysButton.IsEnabled = false;
             EditorUnlockVaultButton.IsEnabled = false;
             EditorSaveVaultButton.IsEnabled = false;
             EditorSaveVaultButton.Visibility = Visibility.Collapsed;
@@ -592,8 +644,12 @@ public partial class MainWindow
             EditorGroupRecoveryButton.Visibility = Visibility.Collapsed;
             EditorGroupProjectSetupPanel.Visibility = Visibility.Collapsed;
             EditorCreateGroupProjectButton.IsEnabled = false;
-            EditorBuildButton.IsEnabled = profileOk && definitionOk && slotsMatch;
-            HighlightEditorNextAction(EditorBuildButton.IsEnabled ? EditorBuildButton : null);
+            EditorBuildButton.IsEnabled = !sourceConflict && profileOk && definitionOk && slotsMatch;
+            var target = !profileOk ? EditorBindProfilesButton : !definitionOk ? null :
+                !slotsMatch ? EditorChooseLibraryButton : EditorBuildButton;
+            HighlightEditorNextAction(sourceConflict ? null : target);
+            GuideEditorTo(sourceConflict ? EditorKeySection : !profileOk ? EditorProfilesSection : !definitionOk ? InvalidProjectField() :
+                !slotsMatch ? EditorKeySection : EditorSaveSection);
             return;
         }
         var profilesOk = ProfileBindingService.Evaluate(editorProject, editorLibrary).All(status => status.IsMatch);
@@ -604,41 +660,42 @@ public partial class MainWindow
             !issue.Code.StartsWith("PRODUCTIVE_", StringComparison.Ordinal)).ToArray();
         var keyIssues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: true)
             .Where(issue => issue.Code.StartsWith("PRODUCTIVE", StringComparison.Ordinal)).ToArray();
-        var keysLoaded = keyIssues.Length == 0;
+        var keysLoaded = !locked && keyIssues.Length == 0;
+        var validTransport = !definitionIssues.Any(issue => issue.Code.StartsWith("TRANSPORT_", StringComparison.Ordinal));
         var backupRequired = editorProject.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase);
         var backupReady = !backupRequired || IsIndependentVaultBackupConfigured();
         var keysSafe = keysLoaded && editorKeysPersisted && editorVaultVerified && editorVaultVersion >= KeyVaultService.CurrentVersion && backupReady && !editorGroupRecovery;
         var saved = !string.IsNullOrWhiteSpace(editorSourcePath) && !editorDirty;
-        var vaultExists = !string.IsNullOrWhiteSpace(editorSourcePath) && File.Exists(ProjectKeyVault.GetPath(editorSourcePath));
         var existingDefinition = !string.IsNullOrWhiteSpace(editorSourcePath);
+        var newDraft = IsNewKeyDraft(vaultExists);
+        var migrationNeedsSave = editorVaultRevision.Exists && (editorDirty || editorVaultPayload is not null && !editorKeysPersisted);
+        var recipientVaultNeedsSave = editorVaultVersion >= KeyVaultService.CertificateVersion && !editorKeysPersisted && keysLoaded;
 
         // 1.0 creates a NEW group project from the current editable draft. This
         // option is not a migration step and cannot modify an existing group binding.
-        EditorGroupProjectSetupPanel.Visibility = IsEditorGroupVault ? Visibility.Collapsed : Visibility.Visible;
-        var mayChooseGroup = profilesOk && valuesOk && keysLoaded && !editorGroupRecovery;
-        EditorCreateGroupProjectButton.IsEnabled = mayChooseGroup;
+        var mayChooseGroup = profilesOk && valuesOk && keysLoaded && !editorGroupRecovery && !migrationNeedsSave;
+        EditorGroupProjectSetupPanel.Visibility = !IsEditorGroupVault && keysLoaded ? Visibility.Visible : Visibility.Collapsed;
+        EditorCreateGroupProjectButton.IsEnabled = !IsEditorGroupVault && mayChooseGroup;
         EditorGroupProjectSetupHint.Text = !profilesOk
             ? "Zuerst die Profilbindung prüfen und ausdrücklich übernehmen."
             : fieldIssues.Length > 0 || !valuesOk
                 ? "Zuerst die Pflichtfelder vollständig und korrekt ausfüllen."
-                : !keysLoaded
-                    ? "Zuerst die Kartenschlüssel erzeugen oder einen bereits gespeicherten Vault entsperren."
-                    : "Bereit zur bewussten Gruppenauswahl. Die Hauptverwaltung muss Ihre Person, die Gruppe und einen separaten Recovery-Zugang zuvor freigegeben haben. Eine neue Projektkopie wird erst nach Bestätigung angelegt.";
+            : migrationNeedsSave ? "Speichern Sie zuerst Ihre Änderungen am bisherigen Projekt und seinen Schlüsseln."
+            : "Für ein Team mit eigenen Projektschlüsseln eine Gruppe mit freigegebenem Recovery-Zugang wählen. Nach Bestätigung entsteht ein neues Projekt.";
 
-        EditorGenerateKeysButton.IsEnabled = true;
+        EditorGenerateKeysButton.IsEnabled = !editorGroupRecovery && !locked;
+        EditorManageVaultAccessButton.Visibility = keysLoaded && existingDefinition ? Visibility.Visible : Visibility.Collapsed;
         EditorUnlockVaultButton.IsEnabled = vaultExists;
         EditorGroupRecoveryButton.Visibility = IsEditorGroupVault ? Visibility.Visible : Visibility.Collapsed;
         EditorGroupRecoveryButton.IsEnabled = vaultExists && IsEditorGroupVault;
-        EditorSaveVaultButton.IsEnabled = keysLoaded && existingDefinition;
-        // Ordinary group-vault updates must be saveable without switching to expert mode.
-        // Other specialist vault actions keep the previous expert-mode requirement.
-        EditorSaveVaultButton.Visibility = settings.ExpertMode ||
-            (IsEditorGroupVault && keysLoaded && existingDefinition && !editorKeysPersisted)
+        EditorSaveVaultButton.IsEnabled = keysLoaded && validTransport && existingDefinition;
+        // Editing loaded keys must lead back to a safe save, even in standard mode.
+        EditorSaveVaultButton.Visibility = settings.ExpertMode || (recipientVaultNeedsSave && existingDefinition)
                 ? Visibility.Visible : Visibility.Collapsed;
         EditorSaveVaultButton.Content = editorVaultVersion >= KeyVaultService.CertificateVersion
             ? "Vault-Änderungen sicher speichern"
             : "Einzelbenutzer-Vault speichern";
-        EditorManageVaultAccessButton.IsEnabled = keysLoaded && existingDefinition;
+        EditorManageVaultAccessButton.IsEnabled = keysLoaded && validTransport && existingDefinition;
         EditorAuditVaultButton.IsEnabled = vaultExists;
         EditorAuditVaultButton.Content = IsEditorGroupVault ? editorGroupRecovery ? "Recovery-Zugang prüfen" : "Gruppen-Vault prüfen" : "Vault / Recovery prüfen";
         EditorManageVaultAccessButton.Content = IsEditorGroupVault ? "Gruppenempfänger abgleichen" : "Mehrbenutzerzugriff";
@@ -647,21 +704,26 @@ public partial class MainWindow
         EditorWorkflowValues.Text = fieldIssues.Length == 0 ? "✓ Pflichtfelder" : "! Pflichtfelder";
         EditorWorkflowKeys.Text = keysSafe
             ? editorVaultVersion >= KeyVaultService.CertificateVersion ? "✓ Vault geprüft + gesichert" : "✓ Vault v2 geprüft + gesichert"
-            : keysLoaded && editorVaultVersion == 1 ? "! Vault v1 aktualisieren" : keysLoaded ? "! Vault speichern" : vaultExists ? "! Vault entsperren" : existingDefinition ? "! Vault fehlt" : "! Schlüssel erzeugen";
+            : !validTransport && keysLoaded ? "! Grundschlüssel prüfen"
+            : keysLoaded && editorVaultVersion == 1 ? "! Vault v1 aktualisieren" : keysLoaded ? "! Vault speichern"
+            : vaultExists ? "! Vault entsperren" : newDraft ? "○ Quelle wählen" : "! Vault fehlt";
         EditorWorkflowSaved.Text = saved ? "✓ Gespeichert" : "! Noch nicht gespeichert";
         EditorNextStep.Text = !profilesOk ? "Nächster Schritt: geänderte Profilstände prüfen und bewusst übernehmen."
             : fieldIssues.Length > 0 ? "Nächster Schritt: " + string.Join(" ", fieldIssues.Take(3).Select(issue => issue.Message))
-            : !keysLoaded && vaultExists ? "Nächster Schritt: vorhandenen Schlüsselspeicher für diese Sitzung entsperren."
-            : !keysLoaded && existingDefinition ? "Nächster Schritt: Zu dieser bestehenden Definition fehlt der Vault. Vorhandene Build-Schlüssel sind nicht wiederherstellbar; neue Schlüssel nur für eine bewusst neue Schlüsselidentität erzeugen."
-            : !keysLoaded ? "Nächster Schritt: Kartenschlüssel erzeugen. Für ein Teamprojekt danach den Gruppen-Vault auswählen; für persönliche Projekte anschließend den Vault verschlüsselt speichern."
-            : !valuesOk ? "Nächster Schritt: Grundschlüssel prüfen. " + string.Join(" ", definitionIssues.Take(3).Select(issue => issue.Message))
+            : locked ? UnlockBeforeSaving
+            : !keysLoaded && !newDraft ? "Zu dieser bestehenden Definition fehlt der Vault. Prüfen Sie den ursprünglichen Speicherort. Neue Schlüssel stellen frühere Schlüssel nicht wieder her."
+            : !keysLoaded ? "Wählen Sie unter „Schlüssel“ die Bibliothek oder erzeugen Sie eigene Projektschlüssel."
+            : !validTransport ? "Grundschlüssel prüfen. Unter „Grundkeys bearbeiten · Experteneinstellung“ die Ausgangsschlüssel kontrollieren. Die Zielschlüssel ersetzen sie nicht."
+            : !valuesOk ? "Projektangaben prüfen. " + string.Join(" ", definitionIssues.Take(3).Select(issue => issue.Message))
             : editorVaultVersion == 1 ? "Nächster Schritt: alten Vault mit einer neuen starken Passphrase als Vault v2 speichern. Vorher bleibt der Neubau gesperrt."
             : editorGroupRecovery ? "Recovery-Sitzung: Änderungen bei Bedarf speichern. Vor einem Build über ‚Vault entsperren‘ mit normalem Gruppenzugang öffnen."
             : IsEditorGroupVault && !editorKeysPersisted && keysLoaded
                 ? "Nächster Schritt: geänderte Gruppenschlüssel mit „Vault-Änderungen sicher speichern“ sichern und von SieEncode erneut prüfen lassen. Die Gruppenmitgliedschaft wird dadurch nicht geändert."
+            : recipientVaultNeedsSave ? "Änderungen mit „Vault-Änderungen sicher speichern“ im vorhandenen Vault sichern."
             : !editorVaultVerified && !IsEditorGroupVault && !existingDefinition
-                ? "Nächster Schritt: Bei Teamnutzung „Gruppen-Vault für dieses Projekt einrichten“ wählen. Für ein persönliches Projekt zuerst zwischenspeichern und den Vault-Zugang einrichten."
-            : !editorVaultVerified ? "Nächster Schritt: Vault sicher speichern oder mit berechtigtem Zugang entsperren; SieEncode muss ihn erfolgreich wieder öffnen."
+            ? "Für eigene Schlüssel im Team „Gruppen-Vault für dieses Projekt einrichten“ wählen. Für einen persönlichen Vault zuerst „Zwischenspeichern“ wählen."
+            : !editorVaultVerified && !vaultExists ? "Über „Mehrbenutzerzugriff“ den persönlichen Zugang wählen und die Schlüssel im Vault sichern."
+            : !editorVaultVerified ? "Vault sicher speichern oder mit berechtigtem Zugang entsperren. SieEncode prüft das erneute Öffnen."
             : backupRequired && !backupReady ? "Nächster Schritt: Unter Einstellungen einen vom Projektordner unabhängigen Vault-Sicherungsort wählen. Mastering bleibt bis dahin gesperrt."
             : !editorKeysPersisted ? "Nächster Schritt: Mehrbenutzerzugriff einrichten und Recovery-Passphrase in KeePass ablegen."
             : editorVaultVersion >= KeyVaultService.CertificateVersion
@@ -674,16 +736,20 @@ public partial class MainWindow
         // that would suggest a destructive migration is the routine next step.
         Button? nextAction =
             !profilesOk ? (EditorBindProfilesButton.IsEnabled ? EditorBindProfilesButton : null) :
-            fieldIssues.Length > 0 || !valuesOk ? null :
-            !keysLoaded && vaultExists ? EditorUnlockVaultButton :
-            !keysLoaded && !existingDefinition ? EditorGenerateKeysButton :
+            fieldIssues.Length > 0 ? null :
+            locked ? EditorUnlockVaultButton :
+            !valuesOk ? null :
+            !keysLoaded && newDraft ? EditorChooseLibraryButton :
             !keysLoaded ? null :
             editorGroupRecovery ? EditorUnlockVaultButton :
-            !editorKeysPersisted && IsEditorGroupVault ? EditorSaveVaultButton :
+            recipientVaultNeedsSave ? EditorSaveVaultButton :
             !editorVaultVerified && vaultExists ? EditorUnlockVaultButton :
+            !editorKeysPersisted && !existingDefinition ? EditorSaveButton :
             !editorKeysPersisted && existingDefinition ? EditorManageVaultAccessButton :
             keysSafe ? EditorBuildButton : null;
         HighlightEditorNextAction(nextAction);
+        GuideEditorTo(!profilesOk ? EditorProfilesSection : fieldIssues.Length > 0 ? InvalidProjectField() :
+            keysSafe || nextAction == EditorSaveButton ? EditorSaveSection : EditorKeySection);
     }
 
     private void HighlightEditorNextAction(Button? nextAction)
@@ -692,8 +758,8 @@ public partial class MainWindow
         var primary = (Style)FindResource("PrimaryButton");
         var buttons = new[]
         {
-            EditorBindProfilesButton, EditorGenerateKeysButton, EditorUnlockVaultButton,
-            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorBuildButton
+            EditorBindProfilesButton, EditorChooseLibraryButton, EditorGenerateKeysButton, EditorUnlockVaultButton,
+            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorSaveButton, EditorBuildButton
         };
         foreach (var button in buttons)
             button.Style = ReferenceEquals(button, nextAction) && button.IsEnabled &&
@@ -737,15 +803,26 @@ public partial class MainWindow
         catch (Exception exception) { ShowError(exception); }
     }
 
+    private const string UnlockBeforeSaving =
+        "Wählen Sie „Vault entsperren“. Dort liegen auch die bisherigen Transportschlüssel. Danach können Sie das Projekt speichern.";
+
     private bool SaveEditorProject(bool saveAs)
     {
         if (saveAs && IsEditorGroupVault) return SaveEditorGroupCopy();
         if (editorProject is null || editorLibrary is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
+        if (editorProject.Project.KeyLibrary is null && !string.IsNullOrWhiteSpace(editorSourcePath))
+        {
+            if (!saveAs) RequireCurrentEditorFiles();
+            if (editorVaultRevision.Exists && editorVaultPayload is null)
+                throw new InvalidOperationException(UnlockBeforeSaving);
+        }
         CaptureEditorControls();
         ProjectDraftFactory.Synchronize(editorProject, editorLibrary);
         if (editorProject.Project.KeyLibrary is not null)
             ProjectKeyLibraryResolution.EnsureSafeStoredProject(editorProject);
         var issues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: false);
+        if (issues.Count > 0 && issues.All(issue => issue.Code.StartsWith("TRANSPORT_", StringComparison.Ordinal)))
+            throw new InvalidDataException("Die Ausgangsschlüssel der Karte fehlen oder sind ungültig. Bitte den zugehörigen Vault entsperren oder im Expertenmodus die Grundkeys prüfen. Neue Zielschlüssel ersetzen die Ausgangsschlüssel nicht.");
         if (issues.Count > 0) throw new InvalidDataException("Projektdefinition ist nicht speicherbar:\n" + string.Join("\n", issues.Select(issue => $"{issue.Code}: {issue.Message}")));
 
         var target = editorSourcePath;
@@ -774,45 +851,57 @@ public partial class MainWindow
                 throw new InvalidOperationException("Die Projektdefinition muss innerhalb des unter Einstellungen gewählten übergeordneten Projektordners gespeichert werden.");
         }
 
+        WriteEditorDefinition(target, saveAs);
+        return true;
+    }
+
+    private void WriteEditorDefinition(string target, bool saveAs)
+    {
+        if (editorProject is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
         var fullTarget = Path.GetFullPath(target);
-        var expectedRevision = string.Equals(fullTarget, editorSourcePath, StringComparison.OrdinalIgnoreCase)
-            ? editorProjectRevision
-            : ConcurrentFileWriter.Capture(fullTarget);
+        var sameTarget = string.Equals(fullTarget, editorSourcePath, StringComparison.OrdinalIgnoreCase);
+        var vaultPath = ProjectKeyVault.GetPath(fullTarget);
+        var expectedVault = sameTarget ? editorVaultRevision : FileRevision.Missing;
+        if (editorProject.Project.KeyLibrary is not null)
+        {
+            RequireNoProjectVault(fullTarget);
+            if (expectedVault.Exists)
+                throw new InvalidOperationException("Am Projektpfad lag ein separater Vault. Bitte die Schlüsselquelle prüfen.");
+        }
+        else if (ConcurrentFileWriter.Capture(vaultPath) != expectedVault)
+        {
+            if (sameTarget) throw new ConcurrentFileChangeException(vaultPath);
+            throw new InvalidOperationException("Am Ziel liegt bereits ein Projekt-Vault. Bitte einen eigenen Projektnamen wählen.");
+        }
+        var expectedRevision = sameTarget ? editorProjectRevision
+            : saveAs ? ConcurrentFileWriter.Capture(fullTarget) : FileRevision.Missing;
         editorProjectRevision = ProjectJson.Save(fullTarget, ProjectJson.WithoutAllSecrets(editorProject), expectedRevision);
-        editorSourcePath = Path.GetFullPath(target);
-        editorVaultRevision = ConcurrentFileWriter.Capture(ProjectKeyVault.GetPath(editorSourcePath));
+        if (!sameTarget && editorProject.Project.KeyLibrary is null)
+        {
+            // Save As writes only the definition, never the existing Vault or its verification.
+            editorKeysModified |= editorKeysPersisted || editorVaultVerified;
+            editorKeysPersisted = editorVaultVerified = false;
+            editorVaultVersion = 0;
+        }
+        editorSourcePath = fullTarget;
+        editorVaultRevision = expectedVault;
         EditorSourcePath.Text = editorSourcePath;
         SetEditorDirty(false);
+        if (ConcurrentFileWriter.Capture(vaultPath) != expectedVault)
+        {
+            EditorValidation.Text = "Projektdefinition gespeichert. Der Vault hat sich gleichzeitig geändert. Bitte den Stand neu öffnen.";
+            throw new ConcurrentFileChangeException(vaultPath);
+        }
         EditorValidation.Text = editorProject.Project.KeyLibrary is not null
             ? "Projektdefinition mit exakten Bibliotheksreferenzen gespeichert. Keine Schlüsselwerte und kein zweiter Projekt-Vault."
             : "Projektdefinition gespeichert und validiert. Sie enthält keine Schlüsselwerte. Änderungen an Schlüsseln müssen separat im Vault gespeichert werden.";
         RefreshProjects();
         var entry = projects.FirstOrDefault(item => string.Equals(item.SourcePath, editorSourcePath, StringComparison.OrdinalIgnoreCase));
         if (entry is not null) { SelectProject(entry); ProjectsGrid.SelectedItem = entry; }
-        EditorVaultStatus.Text = File.Exists(ProjectKeyVault.GetPath(editorSourcePath)) ? "Vault vorhanden: " + ProjectKeyVault.GetPath(editorSourcePath) : "Noch kein Vault vorhanden.";
-        SetStatus("Projekt am vorhandenen Pfad gespeichert: " + editorSourcePath);
+        if (editorProject.Project.KeyLibrary is null && !editorVaultRevision.Exists && HasUnsavedEditorKeys)
+            EditorVaultStatus.Text = "Projekt gespeichert. Die neuen Schlüssel sind noch ungesichert. Wählen Sie den Vault-Zugang.";
+        SetStatus("Projekt gespeichert: " + editorSourcePath);
         RefreshEditorWorkflow();
-        return true;
-    }
-
-    private void AssignEditorKeyLibrary()
-    {
-        if (editorProject is null || editorLibrary is null)
-            throw new InvalidOperationException("Kein Projekt geöffnet.");
-        if (!string.IsNullOrWhiteSpace(editorSourcePath) &&
-            File.Exists(ProjectKeyVault.GetPath(editorSourcePath)))
-            throw new InvalidOperationException("Dieser Projektpfad besitzt bereits einen unabhängigen Projekt-Vault. Ein Bibliotheksprojekt darf keinen zweiten dauerhaften Schlüsselspeicher haben. Bitte einen neuen, vaultfreien Projektentwurf verwenden.");
-
-        CaptureEditorControls();
-        var dialog = new KeyLibraryAssignmentWindow(this, editorProject, editorLibrary, localGroupTrustDirectory);
-        if (dialog.ShowDialog() != true || dialog.SelectedCatalog is null ||
-            dialog.SelectedBindings is null) return;
-
-        var bound = ProjectKeyLibraryResolution.Bind(editorProject, editorLibrary,
-            dialog.SelectedCatalog, dialog.SelectedCustomerId, dialog.SelectedBindings);
-        LoadEditor(bound, editorSourcePath);
-        SetEditorDirty(true);
-        SetStatus("Projekt mit exakt versionierten Schlüsselreferenzen verknüpft. Bitte speichern; kein Projekt-Vault wird erzeugt.");
     }
 
     private void GenerateProductiveKeys_Click(object sender, RoutedEventArgs e)
@@ -820,14 +909,17 @@ public partial class MainWindow
         try
         {
             if (editorProject is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
-            if (editorProject.Project.KeyLibrary is not null || KeyLibraryAssignmentWindow.HasLocalVaults(localGroupTrustDirectory))
-            {
-                AssignEditorKeyLibrary();
+            if (editorProject.Project.KeyLibrary is not null || editorGroupRecovery)
+                throw new InvalidOperationException("Für diese Schlüsselquelle ist die Erzeugung eigener Schlüssel gesperrt.");
+            if (editorVaultRevision.Exists && editorVaultPayload is null)
+                throw new InvalidOperationException(UnlockBeforeSaving);
+            var vaultExists = !string.IsNullOrWhiteSpace(editorSourcePath) && File.Exists(ProjectKeyVault.GetPath(editorSourcePath));
+            if (IsNewKeyDraft(vaultExists) && HasUnsavedEditorKeys &&
+                MessageBox.Show(this, "Die neuen Zielschlüssel ersetzen die ungesicherten Zielschlüssel dieses Entwurfs. Fortfahren?",
+                    "Zielschlüssel ersetzen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
-            }
-            if (!string.IsNullOrWhiteSpace(editorSourcePath))
+            if (!IsNewKeyDraft(vaultExists))
             {
-                var vaultExists = File.Exists(ProjectKeyVault.GetPath(editorSourcePath));
                 var warning = vaultExists
                     ? "Für dieses bestehende Projekt ist ein Vault vorhanden. Neue Schlüssel ersetzen die aktuell geladenen Werte; beim späteren Speichern würde der Vault überschrieben. Nur fortfahren, wenn bewusst eine neue Schlüsselidentität eingeführt werden soll."
                     : "Für dieses bestehende Projekt fehlt der ursprüngliche Vault. Vorhandene Builds und bereits kodierte Karten können alte, nur noch in den rfPrj-Artefakten vorhandene Schlüssel verwenden. Neue Schlüssel stellen diese alten Schlüssel nicht wieder her und erzeugen eine neue Schlüsselidentität.";
@@ -845,16 +937,22 @@ public partial class MainWindow
             }
             foreach (var field in editorProductiveKeys) field.Value = KeyVaultService.GenerateKey(field.KeyType);
             CaptureEditorControls();
+            editorKeysModified = true;
             editorKeysPersisted = false;
             editorVaultVerified = false;
-            EditorVaultStatus.Text = "Neue kryptografisch zufällige Keys sind nur in dieser Sitzung geladen. Bitte jetzt verschlüsselt speichern.";
+            EditorVaultStatus.Text = "Die neuen Zielschlüssel sind nur in dieser Sitzung vorhanden. Bitte im Vault sichern.";
             SetEditorDirty(true);
-            SetStatus("Produktivkeys kryptografisch erzeugt; noch nicht im Vault gespeichert.");
+            SetStatus("Zielschlüssel erzeugt. Die bisherigen Transportschlüssel bleiben unverändert.");
         }
         catch (Exception exception) { ShowError(exception); }
     }
 
-    private void UnlockVault_Click(object sender, RoutedEventArgs e)
+    private void UnlockVault_Click(object sender, RoutedEventArgs e) =>
+        UnlockEditorVault(() => MessageBox.Show(this,
+            "Beim Entsperren werden die noch ungesicherten Schlüsseländerungen durch den Vault-Inhalt ersetzt. Änderungen verwerfen?",
+            "Vault erneut öffnen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+
+    private void UnlockEditorVault(Func<bool> confirmOverwrite)
     {
         try
         {
@@ -863,7 +961,8 @@ public partial class MainWindow
                 throw new InvalidOperationException("Bibliotheksgebundene Projekte dürfen keinen unabhängigen Projekt-Vault entsperren.");
             var path = ProjectKeyVault.GetPath(editorSourcePath);
             if (!File.Exists(path)) throw new FileNotFoundException("Kein Key-Vault für dieses Projekt gefunden.", path);
-            if (ConcurrentFileWriter.Capture(path) != editorVaultRevision) throw new ConcurrentFileChangeException(path);
+            RequireCurrentEditorFiles();
+            if (HasUnsavedEditorKeys && !confirmOverwrite()) return;
             var document = JsonSerializer.Deserialize<KeyVaultDocument>(File.ReadAllText(path), ProjectJson.Options) ?? throw new InvalidDataException("Key-Vault ist leer.");
             ProjectKeyVaultPayload payload;
             var windowsIdentity = false;
@@ -894,10 +993,11 @@ public partial class MainWindow
                 if (passphrase is null) return;
                 payload = ProjectKeyVault.Load(path, passphrase);
             }
-            if (ConcurrentFileWriter.Capture(path) != editorVaultRevision) throw new ConcurrentFileChangeException(path);
+            RequireCurrentEditorFiles();
             editorVaultPayload = payload;
             editorProject = ProjectKeyVault.Apply(editorProject!, payload);
             VerifyLoadedVaultPayload(payload);
+            editorKeysModified = false;
             editorKeysPersisted = true;
             editorVaultVerified = true;
             editorVaultVersion = ReadVaultVersion(editorSourcePath);
@@ -977,6 +1077,11 @@ public partial class MainWindow
         return result;
     }
 
+    private static bool IsVaultInputIssue(ValidationIssue issue) =>
+        issue.Code.StartsWith("TRANSPORT_", StringComparison.Ordinal) ||
+        issue.Code.StartsWith("PRODUCTIVE", StringComparison.Ordinal) ||
+        issue.Code.StartsWith("PROJECT_", StringComparison.Ordinal);
+
     private void SaveVault_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -987,8 +1092,9 @@ public partial class MainWindow
             if (string.IsNullOrWhiteSpace(editorSourcePath) && !SaveEditorProject(saveAs: false)) return;
             CaptureEditorControls();
             var issues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: true)
-                .Where(issue => issue.Code.StartsWith("PRODUCTIVE", StringComparison.Ordinal) || issue.Code.StartsWith("PROJECT_", StringComparison.Ordinal)).ToArray();
+                .Where(IsVaultInputIssue).ToArray();
             if (issues.Length > 0) throw new InvalidDataException("Produktivdaten sind nicht vollständig:\n" + string.Join("\n", issues.Select(issue => $"{issue.Code}: {issue.Message}")));
+            RequireCurrentEditorFiles();
             var path = ProjectKeyVault.GetPath(editorSourcePath);
             if (IsEditorGroupVault)
             {
@@ -1018,9 +1124,11 @@ public partial class MainWindow
             {
                 var passphrase = PasswordPrompt.Show(this, "Keys verschlüsselt speichern", "Neue Passphrase für diesen portablen Projekt-Key-Vault festlegen.", confirm: true);
                 if (passphrase is null) return;
+                RequireCurrentEditorFiles();
                 editorVaultRevision = ProjectKeyVault.Save(path, CreateVaultPayload(), passphrase, editorVaultRevision);
                 VerifyLoadedVaultPayload(ProjectKeyVault.Load(path, passphrase));
             }
+            editorKeysModified = false;
             editorKeysPersisted = true;
             editorVaultVerified = true;
             if (editorVaultVersion >= KeyVaultService.CertificateVersion)
@@ -1046,11 +1154,12 @@ public partial class MainWindow
         {
             if (editorProject?.Project.KeyLibrary is not null)
                 throw new InvalidOperationException("Die Schlüsselzugriffsrechte des Bibliotheksprojekts werden in der zentralen Schlüsselverwaltung festgelegt, nicht im Projekt-Vault.");
+            RequireCurrentEditorFiles();
             if (IsEditorGroupVault) { ReconcileEditorGroupVault(); return; }
             if (editorProject is null || editorLibrary is null || string.IsNullOrWhiteSpace(editorSourcePath)) throw new InvalidOperationException("Projekt bitte zuerst speichern und Schlüssel laden.");
             CaptureEditorControls();
             var issues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: true)
-                .Where(issue => issue.Code.StartsWith("PRODUCTIVE", StringComparison.Ordinal) || issue.Code.StartsWith("PROJECT_", StringComparison.Ordinal)).ToArray();
+                .Where(IsVaultInputIssue).ToArray();
             if (issues.Length > 0) throw new InvalidDataException("Produktivdaten sind nicht vollständig:\n" + string.Join("\n", issues.Select(issue => $"{issue.Code}: {issue.Message}")));
             var path = ProjectKeyVault.GetPath(editorSourcePath);
             KeyVaultDocument? existing = null;
@@ -1061,9 +1170,14 @@ public partial class MainWindow
             var dialog = new VaultAccessWindow(this, existing, identityProvider: loadEditorVaultIdentities);
             if (dialog.ShowDialog() != true) return;
             var recipients = dialog.TakeRecipients();
-            try { editorVaultRevision = ProjectKeyVault.SaveForRecipients(path, CreateVaultPayload(), dialog.RecoveryPassphrase, recipients, editorVaultRevision); }
+            try
+            {
+                RequireCurrentEditorFiles();
+                editorVaultRevision = ProjectKeyVault.SaveForRecipients(path, CreateVaultPayload(), dialog.RecoveryPassphrase, recipients, editorVaultRevision);
+            }
             finally { foreach (var recipient in recipients) recipient.Certificate.Dispose(); }
             VerifyLoadedVaultPayload(ProjectKeyVault.Load(path, dialog.RecoveryPassphrase));
+            editorKeysModified = false;
             editorKeysPersisted = true; editorVaultVerified = true; editorVaultVersion = KeyVaultService.CertificateVersion;
             var backup = CreateVerifiedVaultBackupIfConfigured();
             EditorVaultStatus.Text = $"Mehrbenutzer-Vault sicher gespeichert · {existing?.Recipients.Count ?? 0} bisherige / {recipients.Count} aktuelle Empfänger · tägliches Entsperren über Windows-Identität.";
@@ -1109,6 +1223,32 @@ public partial class MainWindow
         catch (Exception exception) { ShowError(exception); }
     }
 
+    private void CheckBoundEditorProject(ProjectKeyLibrarySelection binding)
+    {
+        if (editorLibrary is null || editorProject?.Project.KeyLibrary != binding)
+            throw new InvalidOperationException("Projekt oder Bibliothekszuordnung hat sich geändert.");
+        RequireLibraryDraft();
+        CaptureEditorControls();
+        if (string.IsNullOrWhiteSpace(editorSourcePath) || editorDirty)
+            if (!SaveEditorProject(saveAs: false)) return;
+        using var lease = CentralGroupPolicyWorkflow.Acquire(binding.LibraryId);
+        var resolved = ResolveLibraryProject(editorSourcePath, editorLibrary, binding.LibraryId);
+        if (resolved.Basis.SourceFile != editorProjectRevision)
+            throw new ConcurrentFileChangeException(editorSourcePath);
+        RequireNoProjectVault(editorSourcePath);
+        var libraryShells = TaskShellLibrary.Load(Path.Combine(AppContext.BaseDirectory, "assets", "task-shells"));
+        using var validationSession = new SecureOperationalSessionService().Materialize(
+            resolved.Hydrated, editorLibrary, libraryShells, editorSourcePath, Version);
+        RequireNoProjectVault(editorSourcePath);
+        if (ConcurrentFileWriter.Capture(resolved.Basis.SourcePath) != resolved.Basis.SourceFile ||
+            ConcurrentFileWriter.Capture(resolved.Basis.VaultPath) != resolved.Basis.Library.VaultFile ||
+            ProjectLibraryTrust(binding.LibraryId).LoadOffline().Checkpoint != resolved.Basis.Library.Policy)
+            throw new InvalidOperationException("Projekt oder Bibliothek während der Prüfung geändert.");
+        EditorValidation.Text = $"SICHERER BIBLIOTHEKSBUILD OK · {validationSession.Build.Preflight.Projects.Count} temporäre RFiDGear-Projekte · " + resolved.SyncStatus;
+        SetStatus("Bibliotheksprojekt sicher geprüft. Kein permanenter Build und kein separater Projekt-Vault. Keine Kartenaktion ausgeführt.");
+        RefreshProjects();
+    }
+
     private void BuildProject_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -1116,27 +1256,14 @@ public partial class MainWindow
             if (editorProject is null || editorLibrary is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
             if (editorProject.Project.KeyLibrary is { } binding)
             {
-                CaptureEditorControls();
-                if (string.IsNullOrWhiteSpace(editorSourcePath) || editorDirty)
-                    if (!SaveEditorProject(saveAs: false)) return;
-                using var lease = CentralGroupPolicyWorkflow.Acquire(binding.LibraryId);
-                var resolved = ResolveLibraryProject(editorSourcePath, editorLibrary, binding.LibraryId);
-                var libraryShells = TaskShellLibrary.Load(Path.Combine(AppContext.BaseDirectory, "assets", "task-shells"));
-                using var validationSession = new SecureOperationalSessionService().Materialize(
-                    resolved.Hydrated, editorLibrary, libraryShells, editorSourcePath, Version);
-                if (ConcurrentFileWriter.Capture(resolved.Basis.SourcePath) != resolved.Basis.SourceFile ||
-                    ConcurrentFileWriter.Capture(resolved.Basis.VaultPath) != resolved.Basis.Library.VaultFile ||
-                    ProjectLibraryTrust(binding.LibraryId).LoadOffline().Checkpoint != resolved.Basis.Library.Policy)
-                    throw new InvalidOperationException("Projekt oder Bibliothek während der Prüfung geändert.");
-                EditorValidation.Text = $"SICHERER BIBLIOTHEKSBUILD OK · {validationSession.Build.Preflight.Projects.Count} temporäre RFiDGear-Projekte · " + resolved.SyncStatus;
-                SetStatus("Bibliotheksprojekt sicher geprüft. Kein permanenter Build und kein separater Projekt-Vault. Keine Kartenaktion ausgeführt.");
-                RefreshProjects();
+                CheckBoundEditorProject(binding);
                 return;
             }
             CaptureEditorControls();
             if (string.IsNullOrWhiteSpace(editorSourcePath) || editorDirty)
                 if (!SaveEditorProject(saveAs: false)) return;
             CaptureEditorControls();
+            RequireCurrentEditorFiles();
             if (!editorVaultVerified) throw new InvalidOperationException("Build gesperrt: Der aktuelle Vault wurde in dieser Sitzung noch nicht erfolgreich wieder geöffnet.");
             if (IsEditorGroupVault) VerifyEditorGroupBuildAccess();
             if (editorProject.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase) && !IsIndependentVaultBackupConfigured())
@@ -1193,7 +1320,7 @@ public partial class MainWindow
             e.Cancel = true;
             return;
         }
-        if (editorDirty && !CanReplaceEditor()) { e.Cancel = true; return; }
+        if (!CanReplaceEditor()) { e.Cancel = true; return; }
         if (preparedSession is not null)
         {
             try
@@ -1232,8 +1359,11 @@ public partial class MainWindow
 
     private bool CanReplaceEditor()
     {
-        if (!editorDirty) return true;
-        return MessageBox.Show(this, "Ungespeicherte Änderungen verwerfen? Produktive Schlüssel, die nicht im Vault gespeichert wurden, gehen für diese Sitzung verloren.", "Projekt schließen", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        if (!editorDirty && !HasUnsavedEditorKeys) return true;
+        var message = HasUnsavedEditorKeys
+            ? "Die Schlüsseländerungen sind noch nicht im Vault gesichert. Auch eine gespeicherte Projektdatei enthält diese Werte nicht. Änderungen verwerfen?"
+            : "Ungespeicherte Änderungen am Projekt verwerfen?";
+        return MessageBox.Show(this, message, "Projekt schließen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
     private void ClearEditor()
@@ -1241,6 +1371,8 @@ public partial class MainWindow
         suppressEditorChanges = true;
         try
         {
+            editorKeysModified = false;
+            EditorTransportPiccKey.Text = "";
             EditorProductivePiccKey.Text = "";
             foreach (var field in editorProductiveKeys) field.Value = "";
             editorValues.Clear(); editorTransportKeys.Clear(); editorProductiveKeys.Clear(); editorInitialKeySets.Clear();
@@ -1313,7 +1445,8 @@ public class EditorTextField : INotifyPropertyChanged
 
 public sealed class EditorKeyField : EditorTextField
 {
-    public EditorKeyField(string aid, int index, string keyType, string label, string value, Action changed) : base(aid + "|" + index, label, value, "", changed)
+    public EditorKeyField(string aid, int index, string keyType, string label, string value, Action changed, string hint = "")
+        : base(aid + "|" + index, label, value, hint, changed)
     { Aid = aid; Index = index; KeyType = keyType; }
     public string Aid { get; }
     public int Index { get; }

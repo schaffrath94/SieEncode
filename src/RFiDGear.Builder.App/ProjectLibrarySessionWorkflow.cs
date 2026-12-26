@@ -10,23 +10,20 @@ internal sealed record LibraryStationBasis(string SourcePath, FileRevision Sourc
 public partial class MainWindow
 {
     private LibraryStationBasis? libraryStationBasis;
+    private Func<KeyLibraryAssignmentWindow.VaultChoice[]>? projectLibrarySources;
+    private KeyLibraryAssignmentWindow.VaultChoice[] ProjectLibrarySources() =>
+        projectLibrarySources?.Invoke() ?? KeyLibraryAssignmentWindow.DiscoverAvailableVaults(localGroupTrustDirectory);
 
     private OfflineGroupTrustStore ProjectLibraryTrust(Guid id) => new(
         Path.Combine(localGroupTrustDirectory, id.ToString("N") + ".trust.bin"),
         id, new WindowsGroupTrustProtection(id));
 
-    // Caller holds the library lease through temporary materialization.
-    private (ProjectDefinition Hydrated, LibraryStationBasis Basis, string SyncStatus)
-        ResolveLibraryProject(string sourcePath, ProfileLibrary profiles, Guid expectedLibrary)
+    // The project stores a library ID, not a local path. Check at assignment time
+    // that the station can unambiguously reopen the very same group and file.
+    internal static KeyLibraryAssignmentWindow.VaultChoice ResolveProjectSource(Guid expectedLibrary,
+        IEnumerable<KeyLibraryAssignmentWindow.VaultChoice> sources)
     {
-        var sourceFile = ConcurrentFileWriter.Capture(sourcePath);
-        var project = ProjectJson.Load(sourcePath);
-        if (project.Project.KeyLibrary?.LibraryId != expectedLibrary ||
-            ConcurrentFileWriter.Capture(sourcePath) != sourceFile)
-            throw new ConcurrentFileChangeException(sourcePath);
-        var trust = ProjectLibraryTrust(expectedLibrary);
-        var choices = KeyLibraryAssignmentWindow.DiscoverAvailableVaults(localGroupTrustDirectory)
-            .Where(c => c.LibraryId == expectedLibrary).ToArray();
+        var choices = sources.Where(c => c.LibraryId == expectedLibrary && !c.RegistrationOnly).ToArray();
         var endpoint = CentralGroupPolicyWorkflow.Endpoint(expectedLibrary);
         if (endpoint is not null)
         {
@@ -35,10 +32,27 @@ public partial class MainWindow
             var group = cursor.ReadReconciledHead()?.GroupId;
             if (!string.IsNullOrEmpty(group)) choices = choices.Where(c => c.GroupId == group).ToArray();
         }
-        if (choices.Length != 1)
-            throw new InvalidOperationException("Genau eine eindeutig zugeordnete Bibliotheksgruppe erforderlich. Keine Zusammenführung unterschiedlicher Vaults.");
-        var choice = choices[0];
-        var identities = WindowsVaultIdentityService.List();
+        return choices.Length switch
+        {
+            1 => choices[0],
+            0 => throw new InvalidOperationException("Die Bibliotheksgruppe ist lokal nicht mehr verfügbar. Bitte den Gruppenstand prüfen."),
+            _ => throw new InvalidOperationException("Mehrere Gruppen für dieselbe Bibliothek gefunden. Die Verwaltung muss die eindeutige Quelle klären.")
+        };
+    }
+
+    // Caller holds the library lease through temporary materialization.
+    private (ProjectDefinition Hydrated, LibraryStationBasis Basis, string SyncStatus)
+        ResolveLibraryProject(string sourcePath, ProfileLibrary profiles, Guid expectedLibrary)
+    {
+        RequireNoProjectVault(sourcePath);
+        var sourceFile = ConcurrentFileWriter.Capture(sourcePath);
+        var project = ProjectJson.Load(sourcePath);
+        if (project.Project.KeyLibrary?.LibraryId != expectedLibrary ||
+            ConcurrentFileWriter.Capture(sourcePath) != sourceFile)
+            throw new ConcurrentFileChangeException(sourcePath);
+        var trust = ProjectLibraryTrust(expectedLibrary);
+        var choice = ResolveProjectSource(expectedLibrary, ProjectLibrarySources());
+        var identities = listPersonalIdentities();
         try
         {
             // The existing station entry points are synchronous. Run the
@@ -65,6 +79,7 @@ public partial class MainWindow
                 {
                     var resolved = ProjectKeyLibrarySession.Resolve(project, profiles, choice.Path,
                         trust, choice.GroupId, identity.Certificate, DateTimeOffset.UtcNow);
+                    RequireNoProjectVault(sourcePath);
                     if (ConcurrentFileWriter.Capture(sourcePath) != sourceFile)
                         throw new ConcurrentFileChangeException(sourcePath);
                     return (resolved.Hydrated, new(Path.GetFullPath(sourcePath), sourceFile,
@@ -106,7 +121,7 @@ public partial class MainWindow
             CentralGroupPolicyWorkflow.RequireNoPending(basis.Library.LibraryId);
             if (ConcurrentFileWriter.Capture(basis.SourcePath) != basis.SourceFile)
                 throw new ConcurrentFileChangeException(basis.SourcePath);
-            var identities = WindowsVaultIdentityService.List();
+            var identities = listPersonalIdentities();
             try
             {
                 var identity = identities.SingleOrDefault(i => i.Fingerprint == basis.Library.DeviceFingerprint)

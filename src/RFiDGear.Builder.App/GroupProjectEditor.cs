@@ -56,7 +56,7 @@ public partial class MainWindow
 
     private void LoadCreatedGroupProject(GroupProjectCreationResult result)
     {
-        LoadEditor(ProjectJson.Load(result.ProjectPath), result.ProjectPath);
+        LoadStoredEditor(result.ProjectPath);
         RefreshProjects();
         var entry = projects.FirstOrDefault(item => string.Equals(item.SourcePath, editorSourcePath, StringComparison.OrdinalIgnoreCase));
         if (entry is not null) { SelectProject(entry); ProjectsGrid.SelectedItem = entry; }

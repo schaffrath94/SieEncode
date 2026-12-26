@@ -123,6 +123,8 @@ public partial class MainWindow
         VerifyAutomationContract(checks);
         VerifyDesignContract(checks);
         VerifyProjectUxHierarchyContract(checks);
+        ProfileEditorWindow.VerifyDigitRecipe(profileStore);
+        checks.Add("Profileditor · ASCII-Füllziffer als Einzelziffer und HEX-Byte, Übernahme und Bytevorschau ohne Speichern.");
         VerifyStationOperatorUiContract(checks);
         VerifyCardInspectionPresentationContract(checks);
         VerifyOperatingModeContract(checks);
@@ -495,8 +497,8 @@ public partial class MainWindow
         var primaryStyle = TryFindResource("PrimaryButton");
         var editorMainActions = new[]
         {
-            EditorBindProfilesButton, EditorGenerateKeysButton, EditorUnlockVaultButton,
-            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorBuildButton
+            EditorBindProfilesButton, EditorGenerateKeysButton, EditorChooseLibraryButton, EditorUnlockVaultButton,
+            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorSaveButton, EditorBuildButton
         };
         if (editorMainActions.Count(button => Equals(button.Style, primaryStyle)) > 1)
             throw new InvalidOperationException("Projekteditor zeigt mehrere konkurrierende Hauptaktionen.");
@@ -508,9 +510,9 @@ public partial class MainWindow
         if (!DescendantsAndSelf(PageEditor).Contains(EditorCreateGroupProjectButton) ||
             !DescendantsAndSelf(EditorGroupProjectSetupPanel).Contains(EditorCreateGroupProjectButton))
             throw new InvalidOperationException("Gruppen-Vault für neue 1.0-Projekte im Editor nicht erreichbar.");
-        if (editorProject is not null &&
-            EditorGroupProjectSetupPanel.Visibility != (IsEditorGroupVault ? Visibility.Collapsed : Visibility.Visible))
-            throw new InvalidOperationException("Projekt-Gruppenzuordnung wird nach Erstellung erneut angeboten.");
+        if (editorProject is not null && (IsEditorGroupVault || editorProject.Project.KeyLibrary is not null) &&
+            (EditorGroupProjectSetupPanel.Visibility != Visibility.Collapsed || EditorCreateGroupProjectButton.IsEnabled))
+            throw new InvalidOperationException("Gruppen-Vault trotz festgelegter Schlüsselquelle angeboten.");
         checks.Add("1.0-Projektbedienung: keine unveröffentlichten Legacy-Importe im Normalweg; neue Gruppen-Vault-Einrichtung direkt im Editor. Haupt- und Löschaktionen getrennt; Schlüsselverwaltung eingeklappt, höchstens eine hervorgehobene Editoraktion.");
     }
 
