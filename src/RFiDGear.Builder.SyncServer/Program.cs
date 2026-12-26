@@ -113,6 +113,15 @@ SignedCentralKeyLibraryActivation ReadApproval()
     return approval;
 }
 
+// The service owns one file-backed library. Even a download commits a replay
+// nonce. Serialize the local store operations under the existing server lease,
+// never the network reads, response delivery or TLS handshake itself.
+var stateGate = new object();
+bool Authorized(X509Certificate2 certificate)
+{
+    lock (stateGate) return store.IsAuthorizedTlsMember(certificate, DateTimeOffset.UtcNow);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
@@ -134,8 +143,7 @@ builder.WebHost.ConfigureKestrel(server =>
             // certificate enrollment in the signed people/device directory.
             // TLS still proves possession of the client certificate private key.
             https.ClientCertificateValidation = (clientCertificate, _, _) =>
-                clientCertificate is not null &&
-                store.IsAuthorizedTlsMember(clientCertificate, DateTimeOffset.UtcNow);
+                clientCertificate is not null && Authorized(clientCertificate);
         });
 });
 var app = builder.Build();
@@ -143,8 +151,7 @@ var app = builder.Build();
 app.Use(async (context, next) =>
 {
     var certificate = context.Connection.ClientCertificate;
-    if (!context.Request.IsHttps || certificate is null ||
-        !store.IsAuthorizedTlsMember(certificate, DateTimeOffset.UtcNow))
+    if (!context.Request.IsHttps || certificate is null || !Authorized(certificate))
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return;
@@ -153,10 +160,13 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/v1/libraries/{id:guid}/head", (Guid id) =>
+app.MapGet("/v1/libraries/{id:guid}/head", (Guid id, HttpRequest request) =>
 {
     if (id != libraryId) return Results.NotFound();
-    return Run(() => WireResponse(store.ReadHead()));
+    var certificate = request.HttpContext.Connection.ClientCertificate;
+    if (certificate is null) return Results.Unauthorized();
+    return Run(() => store.IsAuthorizedTlsMember(certificate, DateTimeOffset.UtcNow)
+        ? WireResponse(store.ReadHead()) : Results.Unauthorized());
 });
 
 app.MapPost("/v1/libraries/{id:guid}/upload", async (Guid id, HttpRequest request) =>
@@ -252,9 +262,9 @@ static X509Certificate2 LoadTlsCertificate(string password)
     finally { CryptographicOperations.ZeroMemory(bytes); }
 }
 
-static IResult Run(Func<IResult> handler)
+IResult Run(Func<IResult> handler)
 {
-    try { return handler(); }
+    try { lock (stateGate) return handler(); }
     catch (ConcurrentFileChangeException)
     {
         return Results.Problem(statusCode: StatusCodes.Status409Conflict,

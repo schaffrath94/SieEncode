@@ -87,6 +87,17 @@ internal static class KeyLibraryHttpsIntegrationTests
             if (empty.CentralRevision != 0 || empty.LibraryId != library) throw new Exception("Unexpected initial state.");
             using var wrongPin = new KeyLibraryHttpsTransport(original.Uri, library, new string('0', 64), first);
             await RejectAsync<HttpRequestException>(() => wrongPin.ReadHeadAsync(token));
+            using var recoveryOnly = new KeyLibraryHttpsTransport(original.Uri, library, tlsPin, recovery);
+            await RejectAsync<HttpRequestException>(() => recoveryOnly.ReadHeadAsync(token));
+            using var anonymous = new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+                    cert is not null && CertificateVaultService.Fingerprint(cert) == tlsPin
+            });
+            await RejectAsync<HttpRequestException>(() => anonymous.GetAsync(
+                new Uri(original.Uri, $"v1/libraries/{library}/head"), token));
+            if (await a.ReadHeadAsync(token) != empty) throw new Exception("Unauthenticated initial state changed.");
             var transfer = Transfer(enrollment, empty, catalog);
             await RejectAsync<CryptographicException>(() => b.UploadAsync(transfer, token));
             if (await a.ReadHeadAsync(token) != empty) throw new Exception("Partial access changed the initial central state.");
@@ -99,6 +110,17 @@ internal static class KeyLibraryHttpsIntegrationTests
             if (snapshot.Head != firstHead || !snapshot.Transfer.EncryptedVault.SequenceEqual(transfer.EncryptedVault))
                 throw new Exception("Inconsistent authenticated snapshot.");
             await RejectAsync<CryptographicException>(() => a.DownloadAsync(proof, token));
+            // Both members are authorized for the same head. Distinct signed
+            // nonces must not contend as if one client had edited the catalog.
+            var requests = Enumerable.Range(0, 4).Select(index =>
+                (Transport: index % 2 == 0 ? a : b,
+                 Proof: KeyLibraryDownloadAuthorization.Sign(firstHead, index % 2 == 0 ? first : other,
+                    DateTimeOffset.UtcNow))).ToArray();
+            var replies = await Task.WhenAll(requests.Select(q => q.Transport.DownloadAsync(q.Proof, token)));
+            if (replies.Any(r => !r.EncryptedVault.SequenceEqual(transfer.EncryptedVault)))
+                throw new Exception("Parallel members received different central snapshots.");
+            foreach (var request in requests)
+                await RejectAsync<CryptographicException>(() => request.Transport.DownloadAsync(request.Proof, token));
             await local.ReceiveAsync(a, first, firstHead, 2, token);
             await limited.ReceiveAsync(b, other, firstHead, 1, token);
             Console.WriteLine("PASS mTLS, pin, CAS, device binding, replay, two scoped offline libraries");
@@ -111,7 +133,19 @@ internal static class KeyLibraryHttpsIntegrationTests
             var nextCatalog = KeyLibraryEditing.AddCustomer(catalog, "Synthetic C").Next;
             var nextTransfer = Transfer(enrollment, firstHead, nextCatalog);
             await RejectAsync<CryptographicException>(() => b.UploadAsync(nextTransfer, token));
-            var advanced = await a.UploadAsync(nextTransfer, token);
+            async Task<CentralKeyLibraryHead?> TryCommitAsync(SignedKeyLibrarySync signed)
+            {
+                try { return await a.UploadAsync(signed, token); }
+                catch (ConcurrentFileChangeException) { return null; }
+            }
+            var differentCiphertext = Transfer(enrollment, firstHead, nextCatalog);
+            var commits = await Task.WhenAll(TryCommitAsync(nextTransfer), TryCommitAsync(differentCiphertext));
+            var advanced = commits.Single(h => h is not null)!;
+            if (advanced.CentralRevision != firstHead.CentralRevision + 1 || advanced != await a.ReadHeadAsync(token) ||
+                advanced.CiphertextSha256 != KeyLibrarySyncTransport.CiphertextSha256(
+                    (commits[0] is not null ? nextTransfer : differentCiphertext).EncryptedVault))
+                throw new Exception("Concurrent CAS did not select exactly one signed snapshot.");
+            Console.WriteLine("PASS parallel authorized reads, replay denial and exactly one competing writer");
             await limited.ReceiveAsync(b, other, advanced, 1, token);
             var revoked = Enroll(policy with { Revision = 2, People = [memberA], Groups = [new(Group, "Keys", ["first"])] });
             var change = new SignedKeyLibraryPolicyTransition(revoked, Transfer(revoked, advanced, nextCatalog));
