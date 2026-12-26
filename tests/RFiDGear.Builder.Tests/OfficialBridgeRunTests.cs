@@ -123,8 +123,10 @@ internal static class OfficialBridgeRunTests
             Require(!vault.Supply(first with { ApplicationId = "040506" }, key, false));
             Require(!vault.Supply(first with { Algorithm = "DF_KEY_DES" }, key, false));
             Require(vault.Supply(first, key, false));
-            Array.Clear(key);
-            Require(!vault.Supply(second, key, true) && vault.RefusedAfterUpdate);
+            Require(!vault.Supply(first with { Reference = "other" }, key, false) && key.All(b => b == 0));
+            Require(!vault.Supply(first with { TaskType = "ChangeFileSettings" }, key, false));
+            Require(vault.Supply(first, key, false));
+            Require(!vault.Supply(second, key, true) && vault.RefusedAfterUpdate && key.All(b => b == 0));
             Require(!vault.Supply(first, key, false) && key.All(b => b == 0));
         }
         finally
@@ -201,6 +203,15 @@ internal static class OfficialBridgeRunTests
             Require(!missing.TryConfirmRequest(Session, Digest, Json(incomplete), _ => true));
         }
 
+        // An approved automatic run can be "own" for the host. It still cannot be
+        // authorized as a single startRun using a matching card or reference.
+        var automatic = Admit();
+        var autoRequest = Callback(automatic);
+        autoRequest["source"] = "autoMode";
+        autoRequest.Remove("requestId");
+        autoRequest.Remove("projectRevision");
+        Require(!automatic.TryConfirmRequest(Session, Digest, Json(autoRequest), _ => throw new Exception("Unexpected access.")));
+
         var early = Prepare();
         Require(!early.TryConfirmRequest(Session, Digest, Json(Callback(early)), _ => true));
         var order = Admit();
@@ -242,6 +253,7 @@ internal static class OfficialBridgeRunTests
         foreach (var change in new Action<JsonObject>[]
         {
             x => x["state"] = "running", x => x["state"] = "unknown", x => x["state"] = "interruptedByRestart",
+            x => x.Remove("result"), x => x["result"] = null, x => x["result"]!["source"] = "autoMode",
             x => x["result"]!["status"] = "completedWithIntentionalFailures",
             x => x["result"]!["failureReason"] = "bridgeFault", x => x["result"]!["source"] = "gui",
             x => x["result"]!["requestId"] = "other", x => x["result"]!["runId"] = "other",

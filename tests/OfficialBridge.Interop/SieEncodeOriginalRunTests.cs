@@ -57,13 +57,25 @@ public sealed partial class SieEncodeOriginalTests
             var db = new DatabaseReaderWriter(new ProjectManager(root.FullName));
             using var host = new HeadlessExtensionHost(db, execution, "Lab");
             var suffix = Guid.NewGuid().ToString("N");
-            using var service = new ExternalControlService(host, action => { action(); return Task.CompletedTask; },
+            ExternalControlService CreateBridge() => new(host, action => { action(); return Task.CompletedTask; },
                 () => false, "1.0", "SieEncode.OriginalLab." + suffix, keyProvider: provider,
                 journalDirectory: Path.Combine(root.FullName, "journal"));
-            Assert.True(service.Start());
-            service.MarkStartupComplete();
-
-            await RunStudioClientAsync(suffix, scenario);
+            using (var service = CreateBridge())
+            {
+                Assert.True(service.Start());
+                service.MarkStartupComplete();
+                await RunStudioClientAsync(suffix, scenario, root.FullName);
+                if (scenario == "interrupted")
+                    await RunStudioClientAsync(suffix, "afterClientExit", root.FullName);
+            }
+            if (scenario == "interrupted")
+            {
+                // A fresh service recovers the journal, not the in-memory task evidence.
+                using var restarted = CreateBridge();
+                Assert.True(restarted.Start());
+                restarted.MarkStartupComplete();
+                await RunStudioClientAsync(suffix, "afterBridgeRestart", root.FullName);
+            }
 
             Assert.Equal(3, host.Project.TaskCount);
             Assert.Same(reader, ReaderDevice.Instance);

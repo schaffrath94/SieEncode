@@ -90,7 +90,8 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
 
     internal bool Supply(OfficialBridgeCheck check, byte[] destination, bool revoke)
     {
-        if (check.Algorithm != "DF_KEY_AES" || check.ApplicationId != "010203" ||
+        CryptographicOperations.ZeroMemory(destination);
+        if (!Plan.Checks.Contains(check) || check.Algorithm != "DF_KEY_AES" || check.ApplicationId != "010203" ||
             destination.Length != selected.Length || RefusedAfterUpdate) return false;
         if (revoke)
         {

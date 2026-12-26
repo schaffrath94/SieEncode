@@ -33,7 +33,8 @@ internal static class OfficialBridgeLab
     internal static async Task<int> RunAsync(string suffix, string peer, string scenario)
     {
         if (!Guid.TryParseExact(suffix, "N", out _) ||
-            scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or "interrupted")) return 2;
+            scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+                "interrupted" or "afterClientExit" or "afterBridgeRestart")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-");
         var key = RandomNumberGenerator.GetBytes(16);
@@ -41,6 +42,20 @@ internal static class OfficialBridgeLab
         try
         {
             string pipe = "SieEncode.OriginalLab." + suffix;
+            string receipt = Path.Combine(folder.FullName, "request.json");
+            if (scenario is "interrupted" or "afterClientExit" or "afterBridgeRestart")
+            {
+                var lab = folder.Parent ?? throw new InvalidDataException();
+                Require(lab.Name.StartsWith("SieEncode-Original-Read-", StringComparison.Ordinal) && lab.LinkTarget is null);
+                receipt = Path.Combine(lab.FullName, suffix + ".request.json");
+                if (scenario != "interrupted")
+                {
+                    current = "receipt";
+                    await CheckAfterExitAsync(pipe, peer, receipt, scenario == "afterBridgeRestart", limit.Token);
+                    Console.WriteLine("PASS isolated read-only check");
+                    return 0;
+                }
+            }
             using var vault = scenario is "library" or "revoked" ? new OfficialBridgeVaultLab(folder.FullName) : null;
             var plan = vault?.Plan ?? Project();
             string path = Path.Combine(folder.FullName, "check.rfPrj");
@@ -55,7 +70,6 @@ internal static class OfficialBridgeLab
             }
 
             // The local receipt precedes startRun. Only opaque correlation fields, no key, UID, or path.
-            string receipt = Path.Combine(folder.FullName, "request.json");
             var digest = Digest();
             var run = await OfficialBridgeInspector.WithPeerAsync(pipe, peer, async (channel, token) =>
             {
@@ -109,7 +123,6 @@ internal static class OfficialBridgeLab
                     job.TryConfirmRequest(session, Digest(), query, check =>
                     {
                         if (vault is null) return scenario != "denied";
-                        CryptographicOperations.ZeroMemory(key);
                         return vault.Supply(check, key, scenario == "revoked" && job.ConfirmedRequests == 1);
                     }), key);
 
@@ -140,7 +153,7 @@ internal static class OfficialBridgeLab
                 return job;
             }, limit.Token);
 
-            if (scenario is "reconnect" or "interrupted")
+            if (scenario == "reconnect")
             {
                 current = "resume";
                 var saved = JsonSerializer.Deserialize<Receipt>(File.ReadAllBytes(receipt)) ?? throw new InvalidDataException();
@@ -152,12 +165,9 @@ internal static class OfficialBridgeLab
                         session.Status.RequiredCapabilitiesObserved);
                     var rpc = new Client(channel, session, token);
                     var lookup = await rpc.LookupAsync(saved.RequestId, null, null);
-                    if (scenario == "interrupted") RequireKeyRefusal(lookup);
                     return OfficialBridgeReadback.Evaluate(run, session.Instance, Digest(), lookup);
                 }, limit.Token);
-                Require(scenario == "interrupted"
-                    ? result is BridgeCheckVerdict.KeyUnavailable or BridgeCheckVerdict.Unconfirmed
-                    : result == BridgeCheckVerdict.Matched);
+                Require(result == BridgeCheckVerdict.Matched);
             }
             Console.WriteLine("PASS isolated read-only check");
             return 0;
@@ -175,6 +185,40 @@ internal static class OfficialBridgeLab
     }
 
     private sealed record Receipt(string RequestId, string Instance, string Revision, string ArchiveSha256);
+
+    // A new .NET 8 client has only the prior receipt. It cannot grant keys, reload
+    // the project, repeat the run or establish a successful outcome.
+    [SupportedOSPlatform("windows")]
+    private static async Task CheckAfterExitAsync(string pipe, string peer, string path, bool restarted, CancellationToken token)
+    {
+        Require(new FileInfo(path) is { LinkTarget: null, Length: > 0 and <= 4096 });
+        var saved = JsonSerializer.Deserialize<Receipt>(File.ReadAllBytes(path)) ?? throw new InvalidDataException();
+        Require(Guid.TryParseExact(saved.RequestId, "N", out _) && !string.IsNullOrWhiteSpace(saved.Instance) &&
+            !string.IsNullOrWhiteSpace(saved.Revision) && saved.ArchiveSha256.Length == 64 && saved.ArchiveSha256.All(Uri.IsHexDigit));
+
+        await OfficialBridgeInspector.WithPeerAsync(pipe, peer, async (channel, ct) =>
+        {
+            var session = await OfficialBridgeProtocol.OpenAsync(channel, ct);
+            Require((session.Instance != saved.Instance) == restarted && session.Status.RequiredCapabilitiesObserved);
+            var rpc = new Client(channel, session, ct);
+            var lookup = await rpc.LookupAsync(saved.RequestId, null, null);
+            if (restarted)
+            {
+                // "completed" from the journal carries no task outcomes.
+                Require(!lookup.TryGetProperty("result", out var missing) || missing.ValueKind == JsonValueKind.Null);
+            }
+            else
+            {
+                var result = lookup.GetProperty("result");
+                Require(result.GetProperty("requestId").GetString() == saved.RequestId &&
+                    result.GetProperty("projectRevision").GetString() == saved.Revision &&
+                    result.GetProperty("source").GetString() == "bridge" && result.GetProperty("cardUid").GetString() == Card &&
+                    result.GetProperty("failedTasks").GetInt32() > 0 && result.GetProperty("status").GetString() == "failure");
+                RequireKeyRefusal(lookup);
+            }
+            return true;
+        }, token);
+    }
 
     private static void RequireKeyRefusal(JsonElement lookup)
     {
@@ -227,7 +271,7 @@ internal static class OfficialBridgeLab
                     }
                     else
                     {
-                        Require(method == "getRunResult");
+                        Require(method == "getRunResult" && approve is not null);
                         await AnswerAsync(body, approve, key);
                     }
                     continue;

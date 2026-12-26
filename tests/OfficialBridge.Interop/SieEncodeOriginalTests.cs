@@ -47,7 +47,7 @@ public sealed partial class SieEncodeOriginalTests
         Assert.Equal(1, System.Threading.Volatile.Read(ref statusCount));
     }
 
-    private static async Task RunStudioClientAsync(string name, string? scenario = null)
+    private static async Task RunStudioClientAsync(string name, string? scenario = null, string? isolatedTemp = null)
     {
         var start = new System.Diagnostics.ProcessStartInfo
         {
@@ -59,6 +59,7 @@ public sealed partial class SieEncodeOriginalTests
         start.ArgumentList.Add(name);
         start.ArgumentList.Add(Environment.ProcessPath ?? throw new InvalidOperationException());
         if (scenario is not null) start.ArgumentList.Add(scenario);
+        if (isolatedTemp is not null) start.Environment["TEMP"] = start.Environment["TMP"] = isolatedTemp;
         using var child = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException();
         using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(45));
         try
