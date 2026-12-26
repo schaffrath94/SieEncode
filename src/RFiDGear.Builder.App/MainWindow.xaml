@@ -70,7 +70,7 @@
                   <Border Height="1" Background="#E1E8E9" Margin="0,14,0,14"/>
                   <TextBlock Text="Schlüsselstatus" FontWeight="SemiBold"/>
                   <TextBlock x:Name="HomePilotVaultState" Text="Projekt auswählen" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,8"/>
-                  <Button x:Name="HomeVaultButton" Content="Projekt und Vault prüfen" Tag="Editor" Click="Navigate_Click" HorizontalAlignment="Left" IsEnabled="False"/>
+                  <Button x:Name="HomeVaultButton" Content="Projekt und Vault prüfen" Tag="Editor" Click="HomeAccess_Click" HorizontalAlignment="Left" IsEnabled="False"/>
                 </StackPanel>
               </GroupBox>
               <GroupBox Grid.Column="1" Header="Systemstatus">
@@ -82,7 +82,7 @@
                   <TextBlock x:Name="HomePilotSetupState" Text="Wird geprüft …" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,12"/>
                   <TextBlock Text="RFiDGear Runtime" FontWeight="SemiBold"/>
                   <TextBlock x:Name="HomeRFiDGearState" Text="Nicht geprüft" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,12"/>
-                  <Button Content="Einstellungen und Integration" Tag="Settings" Click="Navigate_Click" HorizontalAlignment="Left"/>
+                  <Button Content="Einstellungen und Integration" Tag="Settings" Click="OpenWorkplace_Click" HorizontalAlignment="Left"/>
                 </StackPanel>
               </GroupBox>
             </Grid>
@@ -479,82 +479,159 @@
           <GroupBox Grid.Row="4" Header="Umgebungstest"><StackPanel><Border x:Name="EnvironmentResultBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="10"><TextBlock x:Name="EnvironmentResult" Text="Noch kein Umgebungstest ausgeführt." TextWrapping="Wrap" FontWeight="SemiBold"/></Border><TextBlock x:Name="EnvironmentReportPath" Text="Bericht: –" FontFamily="Consolas" Foreground="#526B70" TextWrapping="Wrap" Margin="4,7"/><WrapPanel><Button Content="Umgebung jetzt prüfen" Click="RunEnvironmentCheck_Click" Style="{StaticResource PrimaryButton}"/><Button x:Name="EnvironmentOpenReportButton" Content="Textbericht öffnen" Click="OpenEnvironmentReport_Click" IsEnabled="False"/><Button x:Name="EnvironmentOpenFolderButton" Content="Berichtsordner öffnen" Click="OpenEnvironmentFolder_Click" IsEnabled="False"/></WrapPanel></StackPanel></GroupBox>
         </Grid>
 
-        <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-          <StackPanel><TextBlock Text="Diese Einstellungen liegen dauerhaft im Benutzerprofil und bleiben bei neuen Builder-Versionen erhalten." Foreground="#526B70" Margin="0,5,0,16"/>
-            <Expander Header="Einrichtungshilfe · nur beim ersten Start" IsExpanded="False"><StackPanel>
-              <TextBlock Text="1 · Gemeinsame Ordner wählen" FontWeight="SemiBold"/>
-              <TextBlock Text="Projekt- und Profilbibliothek unten auswählen. Im Team auf allen Rechnern dieselben gemeinsamen Ordner verwenden. Danach Einstellungen speichern." TextWrapping="Wrap" Margin="0,3,0,10"/>
-              <TextBlock Text="2 · Eigenen Vault-Zugang einrichten" FontWeight="SemiBold"/>
-              <TextBlock Text="Unter „1 · Mein persönlicher Vault-Zugang“ die vorhandene Identität weiterverwenden oder bei Bedarf einmalig anlegen. Öffentliche Einladung nur für Teamzugriff an die Hauptverwaltung geben. Den Fingerabdruck über einen zweiten Weg bestätigen lassen. Ein persönlicher Zugang allein bedeutet noch keine Projektfreigabe." TextWrapping="Wrap" Margin="0,3,0,10"/>
-              <TextBlock Text="3 · Bei Teamprojekten: signierten Gruppenstand übernehmen" FontWeight="SemiBold"/>
-              <TextBlock Text="Unter „2 · Teamzugriff und Offline-Gruppen“ die öffentliche Registrierung der Hauptverwaltung ausdrücklich importieren. Spätere Änderungen separat aktualisieren; andere Offline-Rechner werden dadurch nicht automatisch freigegeben." TextWrapping="Wrap" Margin="0,3,0,10"/>
-              <TextBlock Text="4 · Leser auf diesem Rechner auswählen" FontWeight="SemiBold"/>
-              <TextBlock Text="Leser anschließen und unten die Reader-Einstellungen öffnen. In RFiDGear den zum Gerät passenden Anbieter und gegebenenfalls Port wählen, dort speichern und RFiDGear schließen. Anschließend hier Leserkonfiguration neu prüfen. Diese Einstellung gilt lokal, nicht für alle Kollegen." TextWrapping="Wrap" Margin="0,3,0,10"/>
-              <TextBlock Text="5 · Mit einem Testprojekt beginnen" FontWeight="SemiBold"/>
-              <TextBlock Text="Ein neues Projekt anlegen, Profil und Kartenwerte wählen und sichere Kartenschlüssel erzeugen. Wenn Kollegen mitarbeiten sollen, im Abschnitt „Schlüsselzugriff und Vault“ die Funktion „Gruppen-Vault für dieses Projekt einrichten“ wählen. Bibliothek und Gruppe auswählen; SieEncode prüft Mitgliedschaft und den separaten Recovery-Zugang. Anschließend eine freigegebene Testkarte unter „Karten untersuchen“ nur lesend prüfen." TextWrapping="Wrap" Margin="0,3,0,3"/>
-            </StackPanel></Expander>
-            <GroupBox Header="Projektbibliothek"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Übergeordneter Ordner" VerticalAlignment="Center"/><TextBox x:Name="ProjectsDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProjects_Click"/></Grid></GroupBox>
-            <GroupBox Header="Gemeinsame Profilbibliothek"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Profilordner" VerticalAlignment="Center"/><TextBox x:Name="ProfilesDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProfiles_Click"/></Grid></GroupBox>
-
-            <GroupBox Header="1 · Mein persönlicher Vault-Zugang"><StackPanel>
-              <Border x:Name="VaultSetupStatusBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,8"><StackPanel><TextBlock x:Name="VaultSetupStatusTitle" Text="Persönlicher Zugang wird geprüft …" FontWeight="SemiBold"/><TextBlock x:Name="VaultSetupStatusText" Text="Ein persönlicher Zugang gehört zu diesem Windows-Benutzer, nicht zu einem einzelnen Projekt." Foreground="#526B70" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></Border>
-              <TextBlock Text="Den vorhandenen Zugang weiterverwenden. Nur wenn keiner vorhanden ist, einmalig neu anlegen. Für Teamprojekte die öffentliche Einladung nur bei Bedarf an die Hauptverwaltung weitergeben. Ein persönlicher Schlüssel erteilt noch keine Gruppen- oder Projektberechtigungen." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
-              <TextBlock Text="Merken: 1. Persönlicher Zugang = mein Schlüssel. 2. Gruppe = Freigabe durch die Verwaltung. 3. Projekt-Vault = verschlüsselte Kartenschlüssel eines Projekts." Foreground="#174F55" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,5"/>
-              <WrapPanel>
-                <Button Content="So funktioniert der Vault (1.0)" Tag="docs/VAULT-EINFACH-1.0.md" Click="OpenHelpDocument_Click"/>
-                <Button Content="Anleitung zur Schlüsselbibliothek" Tag="docs/SCHLUESSELBIBLIOTHEK-1.0.md" Click="OpenHelpDocument_Click"/>
-              </WrapPanel>
-              <Button x:Name="InitializeTeamVaultButton" Content="Persönlichen Zugang einrichten" Click="InitializeTeamVault_Click" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"/>
-              <Expander x:Name="VaultUnreleasedCompatibility" Header="Interne Kompatibilitätswerkzeuge · nicht Bestandteil von 1.0" IsExpanded="False" Visibility="Collapsed" Margin="0,8,0,0">
-                <StackPanel Margin="8,4,0,4">
-                  <TextBlock Text="Die frühere Empfängerliste gilt nur für bestehende Team-Vault-Verfahren. Sie ist unabhängig von modernen Offline-Gruppen und ändert keine bereits verschlüsselten Projekt-Vaults." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
-                  <Button x:Name="ManageTeamVaultButton" Content="Bisherige Team-Vaults verwalten" Click="ManageTeamVault_Click" HorizontalAlignment="Left"/>
-                </StackPanel>
-              </Expander>
-            </StackPanel></GroupBox>
-            <GroupBox Header="2 · Teamzugriff und Offline-Gruppen"><StackPanel>
-              <TextBlock Text="Für den Zugang zu einem Gruppenprojekt brauchen Sie zusätzlich einen von der Hauptverwaltung freigegebenen, signierten Gruppenstand. Die öffentliche Registrierung allein ist kein Nachweis, dass Sie dieses Projekt öffnen dürfen." TextWrapping="Wrap" Margin="0,0,0,8"/>
-              <Border Background="#F1F5F6" BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8"><StackPanel>
-                <TextBlock Text="Mein lokaler Gruppenstand" FontWeight="SemiBold"/>
-                <TextBlock x:Name="VaultGroupStatus" Text="Lokale Registrierung wird geprüft …" Foreground="#526B70" TextWrapping="Wrap" Margin="0,4,0,0"/>
-              </StackPanel></Border>
-              <TextBlock Text="Als Teammitglied: Einladung und Fingerabdruck mit der Hauptverwaltung abgleichen, dann die signierte Gruppenregistrierung importieren. Bei späteren Änderungen den neuen signierten Stand übernehmen. Kein privater Schlüssel wird dabei weitergegeben." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
-              <WrapPanel>
-                <Button x:Name="VaultRegisterGroupButton" Content="Ersten Gruppenstand registrieren" Click="RegisterOfflineGroupAdministration_Click"/>
-                <Button x:Name="VaultUpdateGroupButton" Content="Aktualisierten Gruppenstand importieren" Click="UpdateOfflineGroups_Click"/>
-              </WrapPanel>
-              <Expander Header="Weitere unabhängige Gruppenbibliothek hinzufügen" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
-                <TextBlock Text="Nur wenn Sie zusätzlich zu bereits registrierten Bibliotheken einer anderen unabhängigen Verwaltung angehören. Nicht für normale Gruppen- oder Personenänderungen." TextWrapping="Wrap" Foreground="#526B70"/>
-                <Button Content="Weitere Bibliothek registrieren" Click="RegisterOfflineGroupAdministration_Click" HorizontalAlignment="Left"/>
-              </StackPanel></Expander>
-              <Expander Header="Ich verwalte Personen und Gruppen · Hauptverwaltung" IsExpanded="False" Margin="0,9,0,0"><StackPanel Margin="8,4,0,4">
-                <TextBlock Text="Nur auf dem Windows-Benutzer mit dem privaten Hauptverwaltungsschlüssel. Einladung des Kollegen prüfen, Person/Gruppe freigeben, Änderung signieren und den neuen öffentlichen Stand exportieren. Der Kollege muss ihn selbst importieren." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
-                <Button Content="Schlüssel, Kunden und Gruppen verwalten" Click="ManageOfflineGroups_Click" HorizontalAlignment="Left"/>
-              </StackPanel></Expander>
-              <Expander Header="Ich bearbeite Gruppen mit einer Vollmacht" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
-                <TextBlock Text="Nur wenn die Hauptverwaltung Ihnen ausdrücklich eine aktive Vollmacht für bestimmte Gruppen erteilt hat. Gruppenmitgliedschaft allein gibt keine Verwaltungsrechte." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
-                <Button Content="Meinen Gruppenverwaltungsplatz öffnen" Click="OpenGroupDelegate_Click" HorizontalAlignment="Left"/>
-              </StackPanel></Expander>
-              <Expander Header="Recovery und Wechsel der Hauptverwaltung · Spezialfälle" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
-                <TextBlock Text="Recovery-Schlüssel nur getrennt und geschützt verwahren. Ein Verwaltungswechsel erfordert die ausdrückliche Autorisierung und anschließend den öffentlichen Import an jedem Offline-Arbeitsplatz." TextWrapping="Wrap" Foreground="#8A5A00" Margin="0,0,0,6"/>
-                <WrapPanel><Button Content="Separate Recovery-Identität einrichten" Click="OpenGroupRecoverySetup_Click"/><Button Content="Verwaltungsnachfolge vorbereiten" Click="OpenGroupSuccessorSetup_Click"/><Button Content="Bestätigten Verwaltungswechsel importieren" Click="ImportAdministratorTransition_Click"/></WrapPanel>
-              </StackPanel></Expander>
-              <Expander Header="Abnahmetest · erst zum gemeinsamen Meilenstein" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
-                <Button Content="Kurzen Vault-Abnahmetest öffnen" Tag="docs/VAULT-TEST-EINFACH-2026-11-21.md" Click="OpenHelpDocument_Click" HorizontalAlignment="Left"/>
-              </StackPanel></Expander>
-              <TextBlock Text="Wichtig für 1.0: Der signierte Gruppenstand verteilt Berechtigungen, aber bereits erzeugte Gruppen-Vaults müssen nach Mitgliederänderungen im Projekteditor ausdrücklich neu verschlüsselt werden. Auf bereits kopierte Offline-Dateien wirkt kein Fernentzug." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,8,0,0"/>
-            </StackPanel></GroupBox>
-            <Expander Header="Sicherungsordner für Projekt-Vaults · bei Mastering erforderlich" IsExpanded="False" Margin="0,8,0,8">
-              <StackPanel Margin="8,6,8,8">
-                <TextBlock Text="Das ist der Speicherort für zusätzliche verschlüsselte Projektsicherungen. Nicht mit der separaten Recovery-Identität der Teamverwaltung verwechseln. SieEncode verlangt für Mastering einen Ort außerhalb der Projektbibliothek." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,5"/>
-                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Sicherungsordner" VerticalAlignment="Center"/><TextBox x:Name="VaultBackupDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ändern" Click="BrowseVaultBackup_Click"/></Grid>
+        <TabControl x:Name="PageSettings" Visibility="Collapsed" BorderBrush="{StaticResource BorderBrush}" Padding="12">
+          <TabControl.Resources>
+            <Style TargetType="TabItem">
+              <Setter Property="Padding" Value="16,9"/>
+            </Style>
+            <Style x:Key="SetupNote" TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+              <Setter Property="TextWrapping" Value="Wrap"/>
+              <Setter Property="Margin" Value="4,4,4,8"/>
+            </Style>
+          </TabControl.Resources>
+          <TabItem x:Name="PersonalAccessTab" Header="Mein Zugang" AutomationProperties.AutomationId="Settings.PersonalAccess">
+            <ScrollViewer x:Name="AccessScroll" VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="4,6,12,8">
+                <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,12">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="RefreshAccessButton" Content="Status neu prüfen"
+                            Style="{StaticResource CompactButton}" Click="RefreshAccess_Click" VerticalAlignment="Center"/>
+                    <StackPanel>
+                      <TextBlock x:Name="AccessHeading" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                      <TextBlock x:Name="AccessNextStep" TextWrapping="Wrap" Margin="0,5,12,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <GroupBox Header="1 · Mein persönlicher Vault-Zugang">
+                    <StackPanel>
+                      <Border x:Name="VaultSetupStatusBorder" Padding="10" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
+                        <StackPanel>
+                          <TextBlock x:Name="VaultSetupStatusTitle" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                          <TextBlock x:Name="VaultSetupStatusText" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                      </Border>
+                      <Button x:Name="InitializeTeamVaultButton" Content="Persönlichen Zugang einrichten" Click="InitializeTeamVault_Click" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"/>
+                      <Expander x:Name="VaultUnreleasedCompatibility" Header="Interne Kompatibilitätswerkzeuge · nicht Bestandteil von 1.0" IsExpanded="False" Visibility="Collapsed" Margin="0,8,0,0">
+                        <StackPanel Margin="8,4,0,4">
+                          <TextBlock Text="Die frühere Empfängerliste gilt nur für bestehende Team-Vault-Verfahren. Sie ist unabhängig von modernen Offline-Gruppen und ändert keine bereits verschlüsselten Projekt-Vaults." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
+                          <Button x:Name="ManageTeamVaultButton" Content="Bisherige Team-Vaults verwalten" Click="ManageTeamVault_Click" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                      </Expander>
+                    </StackPanel>
+                  </GroupBox>
+                  <GroupBox Grid.Column="2" Header="2 · Teamzugriff und Offline-Gruppen">
+                    <StackPanel>
+                      <TextBlock x:Name="VaultGroupStatus" TextWrapping="Wrap" Margin="4,0,4,8"/>
+                      <WrapPanel>
+                        <Button x:Name="VaultRegisterGroupButton" Content="Ersten Gruppenstand registrieren" Click="RegisterOfflineGroupAdministration_Click"/>
+                        <Button x:Name="VaultUpdateGroupButton" Content="Aktualisierten Gruppenstand importieren" Click="UpdateOfflineGroups_Click"/>
+                      </WrapPanel>
+                      <Expander x:Name="AdditionalLibrary" Header="Weitere unabhängige Gruppenbibliothek hinzufügen" Margin="4,6,0,0">
+                        <StackPanel Margin="8,4,0,4">
+                          <TextBlock Style="{StaticResource SetupNote}" Text="Nur für ein weiteres Team mit eigener Verwaltung. Für eine neue Gruppe im selben Team genügt der aktualisierte Gruppenstand."/>
+                          <Button Content="Weitere Bibliothek registrieren" Click="RegisterOfflineGroupAdministration_Click" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                      </Expander>
+                    </StackPanel>
+                  </GroupBox>
+                </Grid>
+                <TextBlock x:Name="AccessProblem" Foreground="Firebrick" TextWrapping="Wrap" Margin="4,4,4,8"
+                           AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+                <Expander x:Name="MembershipDetails" Header="Meine Geräte und Gruppen" Margin="4,6,4,10" Visibility="Collapsed">
+                  <ItemsControl x:Name="MembershipRows">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Style="{StaticResource SubtleCardBorder}" Margin="0,4">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding GroupList}" TextWrapping="Wrap" FontSize="15" Margin="0,4"/>
+                            <TextBlock Text="{Binding CustomerScope}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,2"/>
+                            <TextBlock Text="{Binding Identity}" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"/>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
+                <WrapPanel Margin="0,6,0,2">
+                  <Button x:Name="AccessProjectsButton" Content="Zu meinen Projekten" Tag="Projects" Click="Navigate_Click"/>
+                  <Button x:Name="AccessLibraryButton" Content="Schlüsselbibliothek öffnen" Click="OpenKeyLibraryBrowse_Click"/>
+                  <Button x:Name="AccessWorkplaceButton" Content="Ordner und Leser einrichten" Click="OpenWorkplace_Click"/>
+                </WrapPanel>
+                <Expander Header="Anleitungen für meinen Arbeitsplatz" Margin="4,8">
+                  <WrapPanel>
+                    <Button Content="Anleitung zur Schlüsselbibliothek" Tag="docs/SCHLUESSELBIBLIOTHEK-1.0.md" Click="OpenHelpDocument_Click"/>
+                    <Button Content="So funktioniert der Vault (1.0)" Tag="docs/VAULT-EINFACH-1.0.md" Click="OpenHelpDocument_Click"/>
+                  </WrapPanel>
+                </Expander>
               </StackPanel>
-            </Expander>
-            <GroupBox Header="RFiDGear-Integration"><StackPanel><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Runtime" VerticalAlignment="Center"/><TextBox x:Name="RFiDGearExecutableText" Grid.Column="1"/><Button Grid.Column="2" Content="Datei wählen" Click="BrowseRFiDGear_Click"/><TextBlock x:Name="RFiDGearVersionText" Grid.Column="1" Grid.Row="1" Foreground="#526B70" Margin="7,2"/><TextBlock x:Name="RFiDGearReaderText" Grid.Column="1" Grid.Row="2" Foreground="#526B70" Margin="7,2" TextWrapping="Wrap"/><TextBlock x:Name="RFiDGearEvidenceText" Grid.Column="1" Grid.Row="3" Grid.ColumnSpan="2" Foreground="#607D86" Margin="7,2" TextWrapping="Wrap"/></Grid><WrapPanel><Button x:Name="UseBundledRuntimeButton" Content="Gebündelte SieEncode Runtime verwenden" Click="UseBundledRuntime_Click" ToolTip="Übernimmt die mit diesem Installer gelieferte Runtime. Anschließend Einstellungen speichern."/></WrapPanel><Expander x:Name="SettingsCapabilityDetails" Header="Technische Fähigkeitsmatrix · Experten" Margin="4,8,4,0"><StackPanel><TextBlock Text="Funktionen werden nur bei positivem Binärnachweis freigegeben; die Versionsnummer allein genügt nicht." Margin="4,6,4,5" TextWrapping="Wrap"/><DataGrid x:Name="RFiDGearCapabilitiesGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="270"><DataGrid.Columns><DataGridTextColumn Header="Fähigkeit" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Nachweis" Binding="{Binding Evidence}" Width="3*"/></DataGrid.Columns></DataGrid></StackPanel></Expander></StackPanel></GroupBox>
-            <WrapPanel><Button x:Name="OpenRFiDGearSettingsButton" Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/><Button Content="Leserkonfiguration neu prüfen" Click="RefreshReaderSetup_Click" ToolTip="Liest die gespeicherte Leserkonfiguration erneut. Keine Verbindung zum Leser und keine Kartenaufgabe."/><Button Content="Einstellungen speichern" Click="SaveSettings_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Projektbibliothek neu laden" Click="RefreshProjects_Click"/></WrapPanel>
-            <TextBlock x:Name="SettingsPathText" Foreground="#607D86" FontFamily="Consolas" Margin="4,12" TextWrapping="Wrap"/>
-          </StackPanel>
-        </ScrollViewer>
+            </ScrollViewer>
+          </TabItem>
+          <TabItem x:Name="WorkplaceTab" Header="Ordner und Leser" AutomationProperties.AutomationId="Settings.Workplace">
+            <DockPanel Margin="4,6,8,2">
+              <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button Content="Einstellungen speichern" Click="SaveSettings_Click" Style="{StaticResource PrimaryButton}"/>
+                <Button Content="Projektbibliothek neu laden" Click="RefreshProjects_Click"/>
+              </WrapPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,8,0">
+                  <TextBlock Style="{StaticResource SetupNote}" Text="Wählen Sie die gemeinsamen Ordner Ihres Teams. Die Einstellungen gelten für Ihr Windows-Konto. Speichern Sie Änderungen unten, bevor Sie ein Projekt öffnen."/>
+                                    <TextBlock x:Name="ProjectFolderProblem" Visibility="Collapsed" TextWrapping="Wrap" Foreground="Firebrick" Margin="4,0,4,8"
+                                               Text="Der gespeicherte Projektordner ist nicht erreichbar. Verbindung prüfen und „Projektbibliothek neu laden“ wählen oder unter „Ordner und Leser“ den Pfad ändern und speichern."/>
+                  <GroupBox Header="Projektbibliothek"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Übergeordneter Ordner" VerticalAlignment="Center"/><TextBox x:Name="ProjectsDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProjects_Click"/></Grid></GroupBox>
+                  <GroupBox Header="Gemeinsame Profilbibliothek"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Profilordner" VerticalAlignment="Center"/><TextBox x:Name="ProfilesDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProfiles_Click"/></Grid></GroupBox>
+                  <Expander Header="Sicherungsordner für Projekt-Vaults · bei Mastering erforderlich" IsExpanded="False" Margin="0,8,0,8">
+                    <StackPanel Margin="8,6,8,8">
+                      <TextBlock Text="Das ist der Speicherort für zusätzliche verschlüsselte Projektsicherungen. Nicht mit der separaten Recovery-Identität der Teamverwaltung verwechseln. SieEncode verlangt für Mastering einen Ort außerhalb der Projektbibliothek." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,5"/>
+                      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Sicherungsordner" VerticalAlignment="Center"/><TextBox x:Name="VaultBackupDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ändern" Click="BrowseVaultBackup_Click"/></Grid>
+                    </StackPanel>
+                  </Expander>
+                  <GroupBox Header="Leser an diesem Arbeitsplatz">
+                    <StackPanel>
+                      <TextBlock Style="{StaticResource SetupNote}" Text="Leser anschließen. In RFiDGear den passenden Anbieter und bei Bedarf den Port wählen, speichern und das Programm schließen. Anschließend die Konfiguration hier neu prüfen."/>
+                      <WrapPanel><Button x:Name="OpenRFiDGearSettingsButton" Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/><Button Content="Leserkonfiguration neu prüfen" Click="RefreshReaderSetup_Click" ToolTip="Liest die gespeicherte Leserkonfiguration erneut. Keine Verbindung zum Leser und keine Kartenaufgabe."/></WrapPanel>
+                      <TextBlock x:Name="RFiDGearReaderText" Foreground="{StaticResource MutedTextBrush}" Margin="6,6" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </GroupBox>
+                  <GroupBox Header="RFiDGear-Integration"><StackPanel><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Runtime" VerticalAlignment="Center"/><TextBox x:Name="RFiDGearExecutableText" Grid.Column="1"/><Button Grid.Column="2" Content="Datei wählen" Click="BrowseRFiDGear_Click"/><TextBlock x:Name="RFiDGearVersionText" Grid.Column="1" Grid.Row="1" Foreground="#526B70" Margin="7,2"/><TextBlock x:Name="RFiDGearEvidenceText" Grid.Column="1" Grid.Row="2" Grid.ColumnSpan="2" Foreground="#607D86" Margin="7,2" TextWrapping="Wrap"/></Grid><WrapPanel><Button x:Name="UseBundledRuntimeButton" Content="Gebündelte SieEncode Runtime verwenden" Click="UseBundledRuntime_Click" ToolTip="Übernimmt die mit diesem Installer gelieferte Runtime. Anschließend Einstellungen speichern."/></WrapPanel><Expander x:Name="SettingsCapabilityDetails" Header="Technische Fähigkeitsmatrix · Experten" Margin="4,8,4,0"><StackPanel><TextBlock Text="Funktionen werden nur bei positivem Binärnachweis freigegeben; die Versionsnummer allein genügt nicht." Margin="4,6,4,5" TextWrapping="Wrap"/><DataGrid x:Name="RFiDGearCapabilitiesGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="270"><DataGrid.Columns><DataGridTextColumn Header="Fähigkeit" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Nachweis" Binding="{Binding Evidence}" Width="3*"/></DataGrid.Columns></DataGrid></StackPanel></Expander></StackPanel></GroupBox>
+                  <TextBlock x:Name="SettingsPathText" Foreground="#607D86" FontFamily="Consolas" Margin="4,12" TextWrapping="Wrap"/>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </TabItem>
+          <TabItem x:Name="TeamManagementTab" Header="Verwaltung und Recovery" AutomationProperties.AutomationId="Settings.Administration">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="6,8,12,8">
+                <TextBlock FontSize="18" FontWeight="SemiBold" Text="Aufgaben für Verantwortliche"/>
+                <TextBlock Style="{StaticResource SetupNote}" Text="Als Teammitglied richten Sie den eigenen Zugang unter „Mein Zugang“ ein. Hier verwalten Sie Berechtigungen, beantragen eine Vollmacht oder bereiten eine Wiederherstellung vor."/>
+                <Expander Header="Ich verwalte Personen und Gruppen · Hauptverwaltung" IsExpanded="False" Margin="0,9,0,0"><StackPanel Margin="8,4,0,4">
+                  <TextBlock Text="Nur auf dem Windows-Benutzer mit dem privaten Hauptverwaltungsschlüssel. Einladung des Kollegen prüfen, Person/Gruppe freigeben, Änderung signieren und den neuen öffentlichen Stand exportieren. Der Kollege muss ihn selbst importieren." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
+                  <Button Content="Schlüssel, Kunden und Gruppen verwalten" Click="ManageOfflineGroups_Click" HorizontalAlignment="Left"/>
+                </StackPanel></Expander>
+                <Expander Header="Ich bearbeite Gruppen mit einer Vollmacht" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
+                  <TextBlock Text="Hier können Sie eine Vollmacht anfordern. Erst nach Freigabe und Import des neuen Gruppenstands dürfen Sie Änderungen für die zugewiesenen Gruppen vorschlagen." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
+                  <Button Content="Meinen Gruppenverwaltungsplatz öffnen" Click="OpenGroupDelegate_Click" HorizontalAlignment="Left"/>
+                </StackPanel></Expander>
+                <Expander Header="Recovery und Wechsel der Hauptverwaltung · Spezialfälle" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
+                  <TextBlock Text="Recovery-Schlüssel nur getrennt und geschützt verwahren. Ein Verwaltungswechsel erfordert die ausdrückliche Autorisierung und anschließend den öffentlichen Import an jedem Offline-Arbeitsplatz." TextWrapping="Wrap" Foreground="#8A5A00" Margin="0,0,0,6"/>
+                  <WrapPanel><Button Content="Separate Recovery-Identität einrichten" Click="OpenGroupRecoverySetup_Click"/><Button Content="Verwaltungsnachfolge vorbereiten" Click="OpenGroupSuccessorSetup_Click"/><Button Content="Bestätigten Verwaltungswechsel importieren" Click="ImportAdministratorTransition_Click"/></WrapPanel>
+                </StackPanel></Expander>
+                <Expander Header="Abnahmetest · erst zum gemeinsamen Meilenstein" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
+                  <Button Content="Kurzen Vault-Abnahmetest öffnen" Tag="docs/VAULT-TEST-EINFACH-2026-11-21.md" Click="OpenHelpDocument_Click" HorizontalAlignment="Left"/>
+                </StackPanel></Expander>
+                <TextBlock Style="{StaticResource SetupNote}" Text="Nach einer Rechteänderung den neuen Gruppenstand verteilen. Betroffene Projekt-Vaults gesondert abgleichen. Bereits verteilte Offline-Kopien können zugänglich bleiben."/>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
       </Grid>
       <Border Grid.Row="3" Background="#E8EFF0" BorderBrush="#CED9DB" BorderThickness="0,1,0,0"><TextBlock x:Name="StatusText" Text="Bereit" VerticalAlignment="Center" Margin="14,0" Foreground="#38585E" TextTrimming="CharacterEllipsis"/></Border>
     </Grid>

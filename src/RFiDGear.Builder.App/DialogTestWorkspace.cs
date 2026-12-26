@@ -47,7 +47,7 @@ internal static class DialogTestWorkspace
         var bases = Path.Combine(settings.Profiles.Directory, "base");
         Directory.CreateDirectory(bases);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "assets/test-fixtures/Synthetic-AES-Mixed.base.json"), Path.Combine(bases, "Synthetic-AES-Mixed.base.json"), true);
-        var owner = new MainWindow("Home", store, TrustDirectory);
+        var owner = new MainWindow("Home", store, TrustDirectory, identityProvider: () => []);
         owner.Title = "SieEncode · SYNTHETIC DIALOG TEST";
         if (phase == "seed") { owner.Show(); Seed(owner); owner.Close(); Application.Current.Shutdown(0); return; }
         if (phase.StartsWith("verify-", StringComparison.Ordinal))

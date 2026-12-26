@@ -107,9 +107,12 @@ public partial class App : Application
         new MainWindow(startupPage).Show();
     }
 
-    private static MainWindow CreateIsolatedTestWindow(string startupPage)
+    private static MainWindow CreateIsolatedTestWindow(string startupPage) =>
+        CreateIsolatedTestWindow(startupPage, Path.Combine(Path.GetTempPath(), "SieEncode", "startup-test-" + Guid.NewGuid().ToString("N")), () => []);
+
+    internal static MainWindow CreateIsolatedTestWindow(string startupPage, string root,
+        Func<IReadOnlyList<WindowsVaultIdentity>> identityProvider)
     {
-        var root = Path.Combine(Path.GetTempPath(), "SieEncode", "startup-test-" + Guid.NewGuid().ToString("N"));
         var store = new BuilderSettingsStore(Path.Combine(root, "studio.settings.json"));
         var settings = new BuilderSettings();
         settings.Projects.Directory = Path.Combine(root, "projects");
@@ -121,6 +124,6 @@ public partial class App : Application
         Directory.CreateDirectory(baseProfiles);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "assets", "test-fixtures", "Synthetic-AES-Mixed.base.json"),
             Path.Combine(baseProfiles, "Synthetic-AES-Mixed.base.json"));
-        return new MainWindow(startupPage, store, Path.Combine(root, "group-trust"));
+        return new MainWindow(startupPage, store, Path.Combine(root, "group-trust"), identityProvider);
     }
 }

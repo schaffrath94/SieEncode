@@ -470,5 +470,6 @@ public partial class MainWindow
         Check(bound.Project.KeyLibrary!.Bindings.Single(b => b.Slot == ProjectKeyLibraryResolution.ProductivePicc).CustomerId == south,
             "Kunde des Zielschlüssels ging beim Übernehmen verloren.");
         checks.Add("Schlüsselbibliothek · Projektzuordnung mit zwei Kunden, entferntem Gerät, erneuter Auswahl und schlüsselfreier Projektbindung.");
+        VerifyPersonalAccess(directory, administration.ExportPublic(), first, second, recovery, bound, checks);
     }
 }

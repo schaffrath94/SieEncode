@@ -27,7 +27,10 @@ internal sealed class GroupPolicyUpdateWindow : Window
         var error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
         footer.Children.Add(confirmation); footer.Children.Add(error);
         var actions = new WrapPanel();
-        var accept = new Button { Content = "Geprüften Stand übernehmen" };
+        var accept = new Button { Content = "Geprüften Stand übernehmen", IsEnabled = false };
+        accept.SetResourceReference(StyleProperty, "PrimaryButton");
+        confirmation.Checked += (_, _) => accept.IsEnabled = true;
+        confirmation.Unchecked += (_, _) => accept.IsEnabled = false;
         accept.Click += (_, _) =>
         {
             try { Accept(confirmation.IsChecked == true); DialogResult = true; }

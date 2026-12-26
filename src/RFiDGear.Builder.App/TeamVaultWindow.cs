@@ -11,8 +11,16 @@ namespace RFiDGear.Builder.App;
 
 internal sealed class TeamVaultWindow : Window
 {
-    private readonly TeamVaultRecipientStore store;
+    private readonly TeamVaultRecipientStore? store;
+    private readonly LocalGroupMembership[] memberships;
+    internal bool InvitationSaved => exportedIdentityFingerprint is not null;
+    private readonly TextBox publicFingerprint = new()
+    {
+        Name = "PublicDeviceFingerprint", IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+        FontFamily = new FontFamily("Consolas"), Margin = new Thickness(4, 6, 4, 2)
+    };
     private readonly bool identityOnly;
+    private bool identityReadFailed;
     private readonly TextBlock identityExportStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray };
     private readonly Func<IReadOnlyList<WindowsVaultIdentity>> loadIdentities;
     private readonly ObservableCollection<VaultRecipientChoice> recipients = [];
@@ -27,12 +35,13 @@ internal sealed class TeamVaultWindow : Window
     private readonly TextBlock actionError = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick };
     private readonly TextBlock identityFingerprint = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, FontFamily = new FontFamily("Consolas"), FontSize = 11 };
 
-    public TeamVaultWindow(Window owner, string projectsDirectory, bool initialSetup = false, Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null)
+    public TeamVaultWindow(Window owner, string projectsDirectory, bool initialSetup = false,
+        Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null, LocalGroupMembership[]? memberships = null)
     {
         Owner = owner;
         identityOnly = initialSetup;
         loadIdentities = identityProvider ?? WindowsVaultIdentityService.List;
-        store = new TeamVaultRecipientStore(projectsDirectory);
+        this.memberships = memberships ?? [];
         Title = initialSetup ? "Meinen persönlichen Vault-Zugang einrichten" : "Bisherige Team-Vaults verwalten";
         Width = 780; MaxHeight = 760; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ResizeMode = ResizeMode.CanResizeWithGrip;
@@ -40,22 +49,23 @@ internal sealed class TeamVaultWindow : Window
         identityList.SelectionChanged += (_, _) => UpdateStatus();
         recipientList.SelectionChanged += (_, _) => UpdateStatus();
         ReloadIdentities();
-        if (!identityOnly)
+        if (identityOnly)
         {
-            foreach (var invitation in store.Load().Recipients)
-            {
-                var imported = CertificateVaultService.ImportInvitation(invitation);
-                AddRecipient(imported.Certificate, imported.DisplayName);
-            }
+            BuildPersonalAccess();
+            return;
+        }
+        store = new TeamVaultRecipientStore(projectsDirectory);
+        foreach (var invitation in store.Load().Recipients)
+        {
+            var imported = CertificateVaultService.ImportInvitation(invitation);
+            AddRecipient(imported.Certificate, imported.DisplayName);
         }
 
         var root = new StackPanel { Margin = new Thickness(22) };
-        root.Children.Add(new TextBlock { Text = initialSetup ? "Mein persönlicher Zugang" : "Bisherige Team-Vaults", FontSize = 23, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(26, 91, 98)) });
-        root.Children.Add(new TextBlock { Text = initialSetup
-            ? "Ein vorhandener Zugang kann für weitere Projekte und Tests wiederverwendet werden. Nur wenn noch keiner vorhanden ist, einmalig einen neuen anlegen. Für Teamprojekte bei Bedarf eine öffentliche Einladung weitergeben – die Gruppenrechte vergibt anschließend die Hauptverwaltung."
-            : "Nur für bisherige Team-Vaults: lokale Empfängerliste für neue Vaults verwalten. Offline-Gruppen und deren Vollmachten werden separat verwaltet. Bestehende Vaults bleiben unverändert.",
+        root.Children.Add(new TextBlock { Text = "Bisherige Team-Vaults", FontSize = 23, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(26, 91, 98)) });
+        root.Children.Add(new TextBlock { Text = "Nur für bisherige Team-Vaults. Die lokale Empfängerliste und die Offline-Gruppen werden separat verwaltet. Bestehende Vaults bleiben unverändert.",
             TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 6, 0, 14) });
-        if (!initialSetup) root.Children.Add(new Expander
+        root.Children.Add(new Expander
         {
             Header = "Erweitert: bisherige Team-Vaults und Empfängerliste",
             Margin = new Thickness(0, 0, 0, 12),
@@ -70,27 +80,16 @@ internal sealed class TeamVaultWindow : Window
             }
         });
 
-        if (initialSetup)
-            root.Children.Add(new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(240, 246, 247)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(183, 204, 207)),
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10),
-                Child = personalNextStep
-            });
-
         var identityContent = new StackPanel();
         identityContent.Children.Add(new TextBlock { Text = "Mein Zugang auf diesem Windows-Benutzer", FontWeight = FontWeights.SemiBold });
         identityContent.Children.Add(identityList); identityContent.Children.Add(identityFingerprint);
         var own = new WrapPanel();
         createIdentityAction = ActionButton("Neue persönliche Identität anlegen", CreateIdentity, identities.Count == 0);
         own.Children.Add(createIdentityAction);
-        if (!initialSetup) own.Children.Add(ActionButton("Eigene Identität zum Team hinzufügen", AddSelectedIdentity));
+        own.Children.Add(ActionButton("Eigene Identität zum Team hinzufügen", AddSelectedIdentity));
         identityContent.Children.Add(own);
-        root.Children.Add(Step("1", "Meinen vorhandenen Zugang auswählen", initialSetup
-            ? "Bei genau einem Zugang wird dieser vorausgewählt. Bei mehreren Zugängen bewusst auswählen und den Fingerabdruck abgleichen. Nicht für jeden Test einen neuen Schlüssel erzeugen."
-            : "Vorhandenen persönlichen Zugang für bisherige Team-Vaults in die Teamliste aufnehmen. Gruppenmitgliedschaften vergibt separat die Hauptverwaltung.", identityContent));
+        root.Children.Add(Step("1", "Meinen vorhandenen Zugang auswählen",
+            "Vorhandenen persönlichen Zugang für bisherige Team-Vaults in die Teamliste aufnehmen. Gruppenmitgliedschaften vergibt separat die Hauptverwaltung.", identityContent));
 
         var exportContent = new StackPanel();
         exportContent.Children.Add(new TextBlock { Text = "Exportieren Sie die öffentliche Einladung und geben Sie sie an den Hauptverwalter Ihrer Gruppen bzw. den Verantwortlichen der bisherigen Teamliste. Fingerabdruck unabhängig abgleichen. Die Datei enthält keinen privaten Schlüssel.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray });
@@ -106,23 +105,62 @@ internal sealed class TeamVaultWindow : Window
         team.Children.Add(ActionButton("Einladungen mehrerer Nutzer importieren", ImportInvitation));
         team.Children.Add(ActionButton("Ausgewähltes Mitglied entfernen", RemoveRecipient));
         importContent.Children.Add(team);
-        if (!initialSetup) root.Children.Add(Step("3", "Verantwortlicher: Einladungen einsammeln", "Nur für bisherige Team-Vaults. Die Liste ist kein Nachweis für Zugriff auf ein bestehendes Projekt.", importContent));
+        root.Children.Add(Step("3", "Verantwortlicher: Einladungen einsammeln", "Nur für bisherige Team-Vaults. Die Liste ist kein Nachweis für Zugriff auf ein bestehendes Projekt.", importContent));
 
         var statusBorder = new Border { Background = new SolidColorBrush(Color.FromRgb(240, 246, 247)), BorderBrush = new SolidColorBrush(Color.FromRgb(183, 204, 207)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10), Child = setupStatus };
         var saveContent = new StackPanel(); saveContent.Children.Add(statusBorder);
         saveContent.Children.Add(new TextBlock { Text = "Speichern ändert nur die Teamliste. Bestehende Vaults separat im Projekt freigeben. Entfernte Empfänger können alte Vaultkopien weiterhin öffnen – auch nach einer Änderung der aktuellen Empfängerliste.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkGoldenrod, Margin = new Thickness(0, 7, 0, 0) });
-        if (!initialSetup) root.Children.Add(Step("4", "Gemeinsame Liste speichern", $"Speicherort: {store.Path}", saveContent));
+        root.Children.Add(Step("4", "Gemeinsame Liste speichern", $"Speicherort: {store.Path}", saveContent));
 
         root.Children.Add(actionError);
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        if (initialSetup) footer.Children.Add(ActionButton("Schließen", (_, _) => DialogResult = false));
-        else
-        {
-            footer.Children.Add(ActionButton("Abbrechen", (_, _) => DialogResult = false));
-            footer.Children.Add(ActionButton("Einrichtung speichern", Save, true));
-        }
+        footer.Children.Add(ActionButton("Abbrechen", (_, _) => DialogResult = false));
+        footer.Children.Add(ActionButton("Einrichtung speichern", Save, true));
         root.Children.Add(footer);
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
+        MainWindow.InitializeAutomationContract(this, "TeamVault");
+        UpdateStatus();
+    }
+
+    private void BuildPersonalAccess()
+    {
+        Width = Math.Min(665, SystemParameters.WorkArea.Width);
+        MaxHeight = Math.Min(670, SystemParameters.WorkArea.Height);
+        Background = (Brush)FindResource("PageBrush");
+        identityList.DisplayMemberPath = nameof(WindowsVaultIdentity.ChoiceLabel);
+        identityList.Name = "PersonalIdentity";
+        var root = new DockPanel { Margin = new Thickness(18, 14, 18, 14) };
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock { Text = "Mein persönlicher Zugang", FontSize = 21, FontWeight = FontWeights.SemiBold });
+        var next = new Border { Child = personalNextStep, Margin = new Thickness(0, 10, 0, 12) };
+        next.SetResourceReference(StyleProperty, "InfoBanner");
+        body.Children.Add(next);
+        createIdentityAction = ActionButton("Neue persönliche Identität anlegen", CreateIdentity, primary: true);
+        createIdentityAction.HorizontalAlignment = HorizontalAlignment.Left;
+        body.Children.Add(createIdentityAction);
+        body.Children.Add(identityList);
+        body.Children.Add(identityFingerprint);
+        body.Children.Add(publicFingerprint);
+        body.Children.Add(new TextBlock { Text = "Einladung für mein Team", FontWeight = FontWeights.SemiBold,
+            FontSize = 16, Margin = new Thickness(4, 14, 4, 4) });
+        body.Children.Add(new TextBlock
+        {
+            Text = "Die öffentliche Datei enthält keinen privaten Schlüssel. Senden Sie sie an die Hauptverwaltung und gleichen Sie den vollständigen Fingerabdruck über einen zweiten Weg ab.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 2, 4, 8)
+        });
+        exportIdentityAction = ActionButton("Öffentliche Einladung exportieren", ExportIdentity);
+        exportIdentityAction.HorizontalAlignment = HorizontalAlignment.Left;
+        body.Children.Add(exportIdentityAction);
+        body.Children.Add(identityExportStatus);
+        var bottom = new StackPanel();
+        bottom.Children.Add(new ScrollViewer { Content = actionError, MaxHeight = 82, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var close = ActionButton("Schließen", (_, _) => DialogResult = false);
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        bottom.Children.Add(close);
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        root.Children.Add(bottom);
+        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Content = root;
         MainWindow.InitializeAutomationContract(this, "TeamVault");
         UpdateStatus();
     }
@@ -167,7 +205,17 @@ internal sealed class TeamVaultWindow : Window
         var previous = identities.ToArray();
         identities.Clear();
         foreach (var row in previous) row.Certificate.Dispose();
-        foreach (var row in loadIdentities()) identities.Add(row);
+        try
+        {
+            foreach (var row in loadIdentities()) identities.Add(row);
+            identityReadFailed = false;
+        }
+        catch
+        {
+            identityReadFailed = true;
+            UpdateStatus();
+            throw;
+        }
         identityList.ItemsSource = identities;
         var existingChoice = fingerprint is null ? null : identities.FirstOrDefault(row =>
             string.Equals(row.Fingerprint, fingerprint, StringComparison.OrdinalIgnoreCase));
@@ -179,6 +227,7 @@ internal sealed class TeamVaultWindow : Window
     {
         var name = TextEntryPrompt.Show(this, "Neue SieEncode-Identität", "Eindeutiger Anzeigename, zum Beispiel Vorname Nachname oder Kodierstation 01", Environment.UserName);
         if (name is null) return;
+        if (identityOnly) ReloadIdentities();
         if (identityOnly && identities.Count > 0)
             throw new InvalidOperationException("Ein persönlicher Zugang ist bereits vorhanden. Diesen weiterverwenden; bei mehreren Zugängen den richtigen bewusst auswählen.");
         using var created = WindowsVaultIdentityService.Create(name).Certificate;
@@ -199,12 +248,16 @@ internal sealed class TeamVaultWindow : Window
     private void ExportIdentity(object sender, RoutedEventArgs e)
     {
         if (identityList.SelectedItem is not WindowsVaultIdentity identity) { MessageBox.Show(this, "Bitte zuerst eine eigene Identität anlegen oder auswählen.", Title); return; }
+        if (identityOnly && !PersonalAccessOverview.IsCurrent(identity, DateTimeOffset.UtcNow))
+            throw new InvalidOperationException("Dieser persönliche Zugang ist nicht gültig. Bitte vor dem Export mit der Hauptverwaltung klären.");
         var dialog = new SaveFileDialog { Title = "Öffentliche SieEncode-Einladung exportieren", Filter = "SieEncode-Empfängereinladung (*.recipient.json)|*.recipient.json", FileName = SafeFileName(identity.DisplayName) + ".recipient.json", AddExtension = true };
         if (dialog.ShowDialog(this) == true)
         {
             WindowsVaultIdentityService.ExportInvitation(identity, dialog.FileName);
             exportedIdentityFingerprint = identity.Fingerprint;
-            identityExportStatus.Text = "Öffentliche Einladung gespeichert. Datei an die Hauptverwaltung übergeben und Fingerabdruck unabhängig, etwa telefonisch, bestätigen. Kein privater Schlüssel übertragen und noch keine Gruppenrechte erteilt.";
+            identityExportStatus.Text = identityOnly
+                ? "Einladung gespeichert. Übernehmen Sie anschließend den signierten Gruppenstand der Hauptverwaltung."
+                : "Öffentliche Einladung gespeichert.";
             UpdateStatus();
         }
     }
@@ -231,6 +284,7 @@ internal sealed class TeamVaultWindow : Window
 
     private void Save(object sender, RoutedEventArgs e)
     {
+        if (store is null) throw new InvalidOperationException("Im persönlichen Zugang gibt es keine Teamliste.");
         if (identities.Count == 0) { MessageBox.Show(this, "Auf diesem Arbeitsplatz fehlt noch eine eigene Windows-Identität.", Title); return; }
         if (!recipients.Any(row => identities.Any(identity => string.Equals(identity.Fingerprint, row.Fingerprint, StringComparison.OrdinalIgnoreCase))))
         { MessageBox.Show(this, "Die eigene Windows-Identität muss in der Teamliste enthalten sein.", Title); return; }
@@ -251,24 +305,37 @@ internal sealed class TeamVaultWindow : Window
                 ? "Mehrere persönliche Zugänge vorhanden. Bitte bewusst auswählen; keiner wurde automatisch übernommen."
                 : "Noch keine lokale Identität vorhanden."
             : identityOnly
-                ? $"Ausgewählt: {selected.DisplayName}\nFingerabdruck zum unabhängigen Abgleich: {selected.Fingerprint}"
+                ? $"Zugang · {selected.DisplayName}\nVollständiger SHA-256-Fingerabdruck"
                 : $"Fingerabdruck: {selected.Fingerprint}\n" + (selectedInTeam
                     ? "Ausgewählter Zugang ist in dieser bisherigen Teamliste enthalten (Änderungen noch speichern)."
                     : "Ausgewählter Zugang fehlt in dieser bisherigen Teamliste. Bei Bedarf unten hinzufügen.");
 
+        var expired = identityOnly && selected is not null && !PersonalAccessOverview.IsCurrent(selected, DateTimeOffset.UtcNow);
         if (createIdentityAction is not null)
-            createIdentityAction.IsEnabled = identities.Count == 0;
+            createIdentityAction.IsEnabled = !identityReadFailed && identities.Count == 0;
         if (exportIdentityAction is not null)
-            exportIdentityAction.IsEnabled = selected is not null;
+            exportIdentityAction.IsEnabled = !identityReadFailed && selected is not null && !expired;
 
         if (identityOnly)
-            personalNextStep.Text = identities.Count == 0
-                ? "Schritt 1 · Persönlichen Zugang einmalig anlegen. Erst danach kann eine öffentliche Einladung exportiert werden."
+        {
+            if (createIdentityAction is not null)
+                createIdentityAction.Visibility = !identityReadFailed && identities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            identityList.Visibility = identities.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            identityFingerprint.Visibility = identities.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            publicFingerprint.Text = selected?.Fingerprint ?? "";
+            publicFingerprint.Visibility = selected is null ? Visibility.Collapsed : Visibility.Visible;
+            var groups = memberships.Where(m => m.Fingerprint == selected?.Fingerprint).Select(m =>
+                $"{m.Person} · {m.Device} · {m.GroupList}").ToArray();
+            personalNextStep.Text = identityReadFailed ? "Zugänge nicht lesbar. Bitte nach Klärung erneut öffnen."
+                : expired ? "Dieser Zugang ist nicht gültig. Bitte mit der Hauptverwaltung klären."
+                : identities.Count == 0
+                ? "Legen Sie einmalig einen persönlichen Zugang für dieses Windows-Konto an."
                 : selected is null
-                    ? "Schritt 1 · Mehrere bestehende Zugänge: den richtigen ausdrücklich auswählen. Kein neuer Schlüssel notwendig."
-                    : string.Equals(exportedIdentityFingerprint, selected.Fingerprint, StringComparison.OrdinalIgnoreCase)
-                        ? "Einladung exportiert. Bei Teamzugriff: Datei übergeben und Fingerabdruck separat bestätigen lassen. Anschließend den freigegebenen Gruppenstand ausdrücklich importieren. Noch kein Gruppenzugriff erteilt."
-                        : "Persönlicher Zugang vorhanden. Ohne Teamfreigabe hier fertig. Für Gruppenprojekte nur bei Bedarf öffentliche Einladung an die Hauptverwaltung weitergeben.";
+                    ? "Mehrere Zugänge gefunden. Wählen Sie den passenden anhand des Fingerabdrucks."
+                    : groups.Length > 0
+                        ? "Lokale Zuordnung für diesen Zugang\n" + string.Join("\n", groups)
+                        : "Für eigene Projekte ist der Zugang eingerichtet. Für Teamzugriff können Sie eine öffentliche Einladung exportieren.";
+        }
 
         var own = recipients.Any(row => identities.Any(identity =>
             string.Equals(identity.Fingerprint, row.Fingerprint, StringComparison.OrdinalIgnoreCase)));

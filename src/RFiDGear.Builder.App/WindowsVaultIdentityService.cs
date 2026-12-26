@@ -6,7 +6,11 @@ using RFiDGear.Builder.Core;
 
 namespace RFiDGear.Builder.App;
 
-internal sealed record WindowsVaultIdentity(string DisplayName, string Fingerprint, X509Certificate2 Certificate);
+internal sealed record WindowsVaultIdentity(string DisplayName, string Fingerprint, X509Certificate2 Certificate)
+{
+    public string ChoiceLabel => Fingerprint.Length > 16
+        ? $"{DisplayName} · {Fingerprint[..8]}…{Fingerprint[^8..]}" : $"{DisplayName} · {Fingerprint}";
+}
 
 internal static class WindowsVaultIdentityService
 {

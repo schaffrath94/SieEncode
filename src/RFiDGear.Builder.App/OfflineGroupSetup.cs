@@ -15,12 +15,8 @@ public partial class MainWindow
         {
             var window = new KeyLibraryBrowseWindow(this, localGroupTrustDirectory);
             window.ShowDialog();
-            if (window.SetupRequested)
-            {
-                Navigate("Settings");
-                PageSettings.UpdateLayout();
-                VaultSetupStatusBorder.BringIntoView();
-            }
+            if (window.SetupRequested) ShowPersonalAccess();
+            else UpdateVaultSetupStatus();
         }
         catch (Exception exception) { ShowError(exception); }
     }

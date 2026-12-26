@@ -77,8 +77,10 @@ public partial class MainWindow : Window
     {
     }
 
-    internal MainWindow(string startupPage, BuilderSettingsStore startupSettingsStore, string? groupTrustDirectory = null)
+    internal MainWindow(string startupPage, BuilderSettingsStore startupSettingsStore, string? groupTrustDirectory = null,
+        Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null)
     {
+        listPersonalIdentities = identityProvider ?? WindowsVaultIdentityService.List;
         localGroupTrustDirectory = Path.GetFullPath(groupTrustDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SieEncode", "GroupTrust"));
         this.startupPage = startupPage;
         InitializeComponent();
@@ -193,19 +195,26 @@ public partial class MainWindow : Window
             ApplyOperatingMode();
             profileStore = CreateProfileStore(settings);
             ConfigureBundledRuntimeWhenUnset();
-            projectsDirectory = settingsStore.ResolveProjectsDirectory(AppContext.BaseDirectory, settings);
+            projectsDirectory = ProjectPaths.ResolveLibrary(settings.Projects.Directory, AppContext.BaseDirectory);
+            try { Directory.CreateDirectory(projectsDirectory); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A disconnected share must not prevent registration or silently switch libraries.
+                // RefreshProjects reports the unavailable path and can retry when it is back.
+            }
             ProjectsDirectoryText.Text = projectsDirectory;
             ProfilesDirectoryText.Text = settingsStore.ResolveProfilesDirectory(settings);
             Directory.CreateDirectory(settings.VaultBackup.Directory);
             VaultBackupDirectoryText.Text = settings.VaultBackup.Directory;
-            UpdateVaultSetupStatus();
+            if (startupPage != "Settings") UpdateVaultSetupStatus();
             RFiDGearExecutableText.Text = settings.RFiDGear.ExecutablePath;
             SettingsPathText.Text = "Einstellungsdatei: " + settingsStore.SettingsPath;
             RefreshProjects();
             LoadProfiles();
             UpdateRFiDGearVersion();
             Navigate(startupPage, addHistory: false);
-            SetStatus("Bereit · Einstellungen und Projektpfade wurden aus dem Benutzerprofil geladen.");
+            SetStatus(ProjectFolderProblem.Visibility == Visibility.Visible ? ProjectFolderProblem.Text :
+                "Bereit · Einstellungen und Projektpfade wurden aus dem Benutzerprofil geladen.");
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -290,7 +299,12 @@ public partial class MainWindow : Window
         Breadcrumb.Text = "SieEncode / " + PageTitle.Text + (PageTitle.Text == title ? "" : " / " + title);
         BackButton.IsEnabled = navigation.CanGoBack;
         RefreshWorkspaceNavigation();
-        if (page == "Settings") UpdateVaultSetupStatus();
+        if (page == "Settings")
+        {
+            PageSettings.SelectedItem = PersonalAccessTab;
+            AccessScroll.ScrollToTop();
+            UpdateVaultSetupStatus();
+        }
     }
 
     // Presentation is derived only from a read-only, authoritatively recognized
@@ -421,7 +435,12 @@ public partial class MainWindow : Window
 
     private void RefreshProjects_Click(object sender, RoutedEventArgs e)
     {
-        try { RefreshProjects(); SetStatus($"Projektbibliothek aktualisiert: {projects.Count} Projekt(e)."); }
+        try
+        {
+            RefreshProjects();
+            SetStatus(ProjectFolderProblem.Visibility == Visibility.Visible ? ProjectFolderProblem.Text :
+                $"Projektbibliothek aktualisiert: {projects.Count} Projekt(e).");
+        }
         catch (Exception exception) { ShowError(exception); }
     }
 
@@ -439,10 +458,21 @@ public partial class MainWindow : Window
     private void RefreshProjects()
     {
         projects.Clear();
-        foreach (var entry in catalog.Scan(projectsDirectory)) projects.Add(entry);
-        ProjectLibraryLabel.Text = "Übergeordneter Projektordner: " + projectsDirectory;
-        HomeLibraryPath.Text = projectsDirectory;
-        HomeProjectCount.Text = projects.Count == 1 ? "1 Projekt" : $"{projects.Count} Projekte";
+        var available = Directory.Exists(projectsDirectory);
+        if (available)
+        {
+            try { foreach (var entry in catalog.Scan(projectsDirectory)) projects.Add(entry); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                projects.Clear();
+                available = false;
+            }
+        }
+        ProjectFolderProblem.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
+        ProjectLibraryLabel.Text = (available ? "Übergeordneter Projektordner: " : "Ordner nicht erreichbar: ") + projectsDirectory;
+        HomeLibraryPath.Text = available ? projectsDirectory : ProjectFolderProblem.Text;
+        HomeProjectCount.Text = !available ? "Ordner nicht erreichbar" :
+            projects.Count == 1 ? "1 Projekt" : $"{projects.Count} Projekte";
         if (DiffLeftProject.SelectedItem is null && projects.Count > 0) DiffLeftProject.SelectedIndex = 0;
         if (DiffRightProject.SelectedItem is null && projects.Count > 0) DiffRightProject.SelectedIndex = projects.Count > 1 ? 1 : 0;
         if (selectedProject is not null)
@@ -497,7 +527,7 @@ public partial class MainWindow : Window
         selectedProject = null;
         ProjectsGrid.SelectedItem = null;
         HomeVaultButton.Tag = "Settings";
-        HomeVaultButton.Content = "Persönlichen Vault-Zugang einrichten";
+        HomeVaultButton.Content = homeAccessAction;
         HomeVaultButton.IsEnabled = true;
         ProjectEditButton.IsEnabled = false;
         ProjectValidationButton.IsEnabled = false;
@@ -526,8 +556,16 @@ public partial class MainWindow : Window
             ProjectSelectionInfo.Text =
                 $"{entry.Name} · {entry.Kind} · {entry.Build} · {entry.BaseProfile}" +
                 (entry.Customers == "–" ? " · ohne Zusatzprofil" : " + " + entry.Customers) +
-                $" · Projektordner: {entry.ProjectDirectory}" +
+                $" · {entry.KeyState} · Projektordner: {entry.ProjectDirectory}" +
                 (entry.CanOpenStation ? " · Kodierstation verfügbar" : " · Kodierstation gesperrt");
+            return;
+        }
+
+        if (entry.HasLibraryBinding)
+        {
+            ProjectSelectionInfo.Text = entry.CanOpenStation
+                ? $"{entry.Name} · Schlüssel aus der Bibliothek. „Zur Kodierstation“ prüft den persönlichen Zugang und die festgelegten Versionen."
+                : $"{entry.Name} · Schlüssel aus der Bibliothek. Über „Projekt bearbeiten“ die Zuordnung und den Projektstand prüfen.";
             return;
         }
 
@@ -561,6 +599,8 @@ public partial class MainWindow : Window
             $"Projekt: {selectedProject.Name}\nNutzung: {selectedProject.Kind}\nNeubau / Schlüssel: {selectedProject.KeyState}\nBuild: {selectedProject.Build}\nMasterprofil: {selectedProject.BaseProfile}\nKundenprofile: {selectedProject.Customers}\n\nQuelle: {selectedProject.SourcePath}\nProjektordner: {selectedProject.ProjectDirectory}\n\n" +
             (selectedProject.ArtifactOnly
                 ? "Nur Bauartefakte vorhanden. Bearbeiten öffnet sie nach vollständiger Profil-/Layoutprüfung als neuen, ungespeicherten und keyfreien Mastering-Entwurf; das Artefakt bleibt unverändert."
+                : selectedProject.HasLibraryBinding
+                    ? "Die Schlüssel stammen aus der Bibliothek. Der Zugriff auf die festgelegten Versionen wird für den jeweiligen Einsatz geprüft."
                 : selectedProject.HasOperationalBuild && !selectedProject.HasVault
                     ? "Der vorhandene Build kann weiterverwendet werden. Ohne ursprünglichen Vault sind Bearbeiten und reproduzierbarer Neubau nicht möglich."
                     : "Bearbeitbare Projektkonfiguration vorhanden."),
@@ -2266,95 +2306,17 @@ public partial class MainWindow : Window
     {
         try
         {
-            var directory = string.IsNullOrWhiteSpace(ProjectsDirectoryText.Text)
-                ? projectsDirectory
-                : Path.GetFullPath(ProjectsDirectoryText.Text.Trim());
-            Directory.CreateDirectory(directory);
-            var dialog = new TeamVaultWindow(this, directory, initialSetup);
-            if (dialog.ShowDialog() == true)
+            // The personal certificate and its public invitation need no project folder.
+            var directory = initialSetup ? "" :
+                string.IsNullOrWhiteSpace(ProjectsDirectoryText.Text) ? projectsDirectory :
+                Path.GetFullPath(ProjectsDirectoryText.Text.Trim());
+            if (!initialSetup) Directory.CreateDirectory(directory);
+            var dialog = new TeamVaultWindow(this, directory, initialSetup, listPersonalIdentities, displayedMemberships);
+            if (dialog.ShowDialog() == true && !initialSetup)
                 SetStatus("Zentrale Team-Empfängerliste gespeichert: " + new TeamVaultRecipientStore(directory).Path);
-            UpdateVaultSetupStatus();
+            UpdateVaultSetupStatus(dialog.InvitationSaved);
         }
         catch (Exception exception) { ShowError(exception); }
-    }
-
-    // Display the *personal certificate* separately from legacy team templates and
-    // offline group permissions. Neither a local key nor a trust file grants access
-    // to a particular project. No team list is opened during this status check.
-    private static (string Title, string Detail) DescribePersonalVaultSetup(int count)
-        => count switch
-        {
-            0 => ("Persönlicher Zugang fehlt",
-                "Auf diesem Windows-Benutzer ist noch kein persönlicher SieEncode-Zugang eingerichtet. Diesen einmalig anlegen; es wird kein Team-Vault verändert."),
-            1 => ("Persönlicher Zugang vorhanden",
-                "Ein persönlicher Zugang wurde auf diesem Windows-Benutzer gefunden. Für weitere Projekte und Tests weiterverwenden. Gruppen- oder Projektberechtigungen sind dadurch noch nicht bestätigt."),
-            _ => ("Mehrere persönliche Zugänge vorhanden",
-                "Auf diesem Windows-Benutzer liegen mehrere Identitäten. Beim Öffnen bewusst die passende anhand des Fingerabdrucks auswählen. Keinen zusätzlichen Schlüssel nur zum Testen erzeugen. Die Zuordnung zu einem Projekt muss gesondert geprüft werden.")
-        };
-
-    private void UpdateVaultSetupStatus()
-    {
-        try
-        {
-            var identities = WindowsVaultIdentityService.List();
-            try
-            {
-                var count = identities.Count;
-                var state = DescribePersonalVaultSetup(count);
-                VaultSetupStatusTitle.Text = state.Title;
-                VaultSetupStatusText.Text = state.Detail;
-                VaultSetupStatusBorder.Background = count == 1
-                    ? System.Windows.Media.Brushes.Honeydew
-                    : System.Windows.Media.Brushes.LemonChiffon;
-                VaultSetupStatusBorder.BorderBrush = count == 1
-                    ? System.Windows.Media.Brushes.SeaGreen
-                    : System.Windows.Media.Brushes.DarkGoldenrod;
-                InitializeTeamVaultButton.Content = count == 0
-                    ? "Persönlichen Zugang einrichten"
-                    : "Eigenen Zugang ansehen / Einladung exportieren";
-            }
-            finally { foreach (var identity in identities) identity.Certificate.Dispose(); }
-        }
-        catch (Exception exception)
-        {
-            VaultSetupStatusTitle.Text = "Persönliche Zugänge derzeit nicht prüfbar";
-            VaultSetupStatusText.Text = "Der Zertifikatsstatus konnte nicht gelesen werden: " + exception.Message +
-                " Keine neue Identität als Ersatz anlegen, bevor der vorhandene Schlüsselbestand geklärt ist.";
-            VaultSetupStatusBorder.Background = System.Windows.Media.Brushes.MistyRose;
-            VaultSetupStatusBorder.BorderBrush = System.Windows.Media.Brushes.Firebrick;
-        }
-
-        try
-        {
-            var groupCount = Directory.Exists(localGroupTrustDirectory)
-                ? Directory.EnumerateFiles(localGroupTrustDirectory, "*.trust.bin", SearchOption.TopDirectoryOnly)
-                    .Count(path => Guid.TryParseExact(Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(path)), "N", out _))
-                : 0;
-            VaultGroupStatus.Text = groupCount == 0
-                ? "Noch kein öffentlicher Gruppenstand auf diesem Windows-Benutzer gefunden. Für Teamzugriff zuerst die signierte Registrierung der Hauptverwaltung übernehmen und den Fingerabdruck unabhängig prüfen."
-                : groupCount == 1
-                    ? "Eine lokale Gruppenregistrierungsdatei vorhanden. Aktuelle Freigaben gelten erst nach ausdrücklich übernommenem signierten Gruppenstand. Datei vorhanden bedeutet noch nicht, dass diese Bibliothek und ihr Projektzugriff tatsächlich geprüft und freigegeben sind."
-                    : $"{groupCount} lokale Gruppenregistrierungsdateien vorhanden. Die richtige Bibliothek wählen und signiert aktualisieren. Dateianzahl belegt weder aktuelle Gültigkeit noch eigene Zugriffsrechte.";
-            // Mark only the next *import* action as primary, never auto-import or
-            // interpret local files as a verified permission.
-            VaultRegisterGroupButton.Visibility = groupCount == 0 ? Visibility.Visible : Visibility.Collapsed;
-            VaultUpdateGroupButton.Visibility = groupCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-            VaultRegisterGroupButton.Style = groupCount == 0
-                ? (Style)FindResource("PrimaryButton")
-                : (Style)FindResource(typeof(Button));
-            VaultUpdateGroupButton.Style = groupCount > 0
-                ? (Style)FindResource("PrimaryButton")
-                : (Style)FindResource(typeof(Button));
-        }
-        catch (Exception exception)
-        {
-            VaultGroupStatus.Text = "Lokaler Gruppenstatus derzeit nicht lesbar: " + exception.Message +
-                ". Vor einer Freigabe die vertrauenswürdige Gruppenregistrierung prüfen.";
-            VaultRegisterGroupButton.Visibility = Visibility.Visible;
-            VaultUpdateGroupButton.Visibility = Visibility.Visible;
-            VaultRegisterGroupButton.Style = (Style)FindResource(typeof(Button));
-            VaultUpdateGroupButton.Style = (Style)FindResource(typeof(Button));
-        }
     }
 
     private void BrowseRFiDGear_Click(object sender, RoutedEventArgs e)
@@ -2431,7 +2393,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            settings = new BuilderSettings
+            var candidate = new BuilderSettings
             {
                 ExpertMode = ExpertModeToggle.IsChecked == true,
                 Projects = new ProjectsSettings { Directory = ProjectsDirectoryText.Text.Trim() },
@@ -2439,7 +2401,8 @@ public partial class MainWindow : Window
                 VaultBackup = new VaultBackupSettings { Directory = VaultBackupDirectoryText.Text.Trim() },
                 RFiDGear = new RFiDGearSettings { ExecutablePath = RFiDGearExecutableText.Text.Trim() }
             };
-            settingsStore.Save(settings);
+            settingsStore.Save(candidate);
+            settings = candidate;
             projectsDirectory = settingsStore.ResolveProjectsDirectory(AppContext.BaseDirectory, settings);
             profileStore = CreateProfileStore(settings);
             ProjectsDirectoryText.Text = projectsDirectory;
@@ -2532,14 +2495,16 @@ public partial class MainWindow : Window
         // Reuse the existing vault button for first-use help, rather than adding
         // more competing start buttons on the home page.
         HomeVaultButton.Tag = selectedProject is null ? "Settings" : "Editor";
-        HomeVaultButton.Content = selectedProject is null
-            ? "Persönlichen Vault-Zugang einrichten"
-            : "Projekt und Vault prüfen";
+        HomeVaultButton.Content = selectedProject is null ? homeAccessAction :
+            selectedProject.HasLibraryBinding ? "Bibliotheksprojekt öffnen" :
+            selectedProject.ArtifactOnly ? "Als Entwurf öffnen" : "Projekt und Vault prüfen";
         HomeVaultButton.IsEnabled = true;
         HomePilotVaultState.Text = selectedProject is null
-            ? "Noch kein Projekt gewählt. Falls dies der erste Start ist: persönlichen Zugang unter Einstellungen einrichten. Für Teamprojekte zusätzlich die Freigabe der Hauptverwaltung importieren."
+            ? homeAccessHint
             : selectedProject.ArtifactOnly
                 ? "Nur gebautes Projekt vorhanden. Bearbeiten prüft, ob eine sichere neue Projektdefinition möglich ist."
+                : selectedProject.HasLibraryBinding
+                    ? "Schlüssel aus der Bibliothek. Zuordnung im Projekt prüfen. Ein zusätzlicher Projekt-Vault ist nicht erforderlich."
             : selectedProject.HasVault
                 ? "Vault vorhanden · Produktivkeys verschlüsselt gesichert"
                 : selectedProject.HasOperationalBuild

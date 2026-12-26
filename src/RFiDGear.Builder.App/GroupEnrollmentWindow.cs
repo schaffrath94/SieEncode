@@ -12,8 +12,11 @@ internal sealed class GroupEnrollmentWindow : Window
     private readonly GroupEnrollmentPackage package;
     private readonly string localPath;
     private readonly KeyLibraryConnectionFields connection = new();
-    private readonly TextBox fingerprint = new() { MinWidth = 420 };
-    private readonly CheckBox confirmed = new() { Content = "Bibliotheks-ID und Verwaltungsschlüssel unabhängig mit dem Verantwortlichen abgeglichen." };
+    private readonly TextBox fingerprint = new() { Name = "AdministratorFingerprint", FontFamily = new FontFamily("Consolas"),
+        TextWrapping = TextWrapping.Wrap, MaxHeight = 86, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly CheckBox confirmed = new() { Name = "ConfirmAuthority", Content = new TextBlock {
+        Text = "Bibliotheks-ID und Verwaltungsschlüssel unabhängig mit dem Verantwortlichen abgeglichen.",
+        TextWrapping = TextWrapping.Wrap } };
     private readonly TextBlock error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
 
     public GroupEnrollmentWindow(Window owner, GroupEnrollmentPackage candidate, string localTrustDirectory)
@@ -22,26 +25,47 @@ internal sealed class GroupEnrollmentWindow : Window
         package = GroupEnrollmentPackages.Read(GroupEnrollmentPackages.Write(candidate));
         var verified = GroupEnrollmentPackages.Validate(package);
         localPath = Path.Combine(Path.GetFullPath(localTrustDirectory), package.LibraryId.ToString("N") + ".trust.bin");
-        Owner = owner; Title = "Offline-Gruppenverwaltung registrieren"; Width = 780; MaxHeight = 760;
+        Owner = owner; Title = "Offline-Gruppenverwaltung registrieren"; Width = 740; MinWidth = 510;
+        MaxHeight = Math.Min(710, SystemParameters.WorkArea.Height);
         SizeToContent = SizeToContent.Height; WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var root = new StackPanel { Margin = new Thickness(22) };
-        root.Children.Add(new TextBlock { Text = "Verwaltung einmalig bestätigen", FontSize = 22, FontWeight = FontWeights.SemiBold });
-        root.Children.Add(Note("Die Datei enthält öffentliche Verwaltungsdaten. Eine gültige Signatur allein beweist nicht, dass diese Verwaltung zu Ihrem Team gehört. Lassen Sie sich Bibliotheks-ID und Fingerabdruck unabhängig vom Dateiübertragungsweg bestätigen."));
-        root.Children.Add(Note($"Bibliotheks-ID: {package.LibraryId:D}\nRichtlinienstand: {verified.Policy.Revision}\nGruppen: {verified.Policy.Groups.Length}"));
-        root.Children.Add(Note("Unabhängig erhaltenen SHA-256-Fingerabdruck hier eingeben (64 Hex-Zeichen):"));
-        root.Children.Add(fingerprint);
-        root.Children.Add(confirmed);
-        root.Children.Add(Note("Der Vertrauensstand wird nur für diesen Windows-Benutzer lokal geschützt gespeichert. Vorhandene Registrierungen werden nicht überschrieben. Dies erteilt noch keinen Zugriff auf Projekt-Vaults. Gruppenbasierter Projektzugriff befindet sich in Entwicklung."));
+        Background = (Brush)FindResource("PageBrush");
+        var root = new DockPanel { Margin = new Thickness(20) };
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock { Text = "Ersten Gruppenstand bestätigen", FontSize = 21, FontWeight = FontWeights.SemiBold });
+        body.Children.Add(Note("Lassen Sie sich Bibliotheks-ID und Fingerabdruck über einen zweiten Weg bestätigen, zum Beispiel telefonisch. Die Signatur der Datei allein belegt die Zugehörigkeit zu Ihrem Team nicht."));
+        body.Children.Add(new TextBlock { Text = "1 · Bibliotheks-ID vergleichen", FontWeight = FontWeights.SemiBold });
+        body.Children.Add(Note($"{package.LibraryId:D}   ·   Stand {verified.Policy.Revision}   ·   Gruppen: {verified.Policy.Groups.Length}"));
+        body.Children.Add(new TextBlock { Text = "2 · Fingerabdruck der Hauptverwaltung einfügen", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(fingerprint);
+        var hint = Note("");
+        body.Children.Add(hint);
+        body.Children.Add(confirmed);
+        body.Children.Add(Note("Gilt für dieses Windows-Konto. Die Registrierung ersetzt keinen vorhandenen Stand. Ob Ihr Gerät zu den Gruppen gehört, sehen Sie anschließend unter „Mein Zugang“. Der Projektzugriff wird separat geprüft."));
         var central = new StackPanel();
         central.Children.Add(Note("Optional. Wenn die bestätigten Angaben fehlen, lassen Sie beide Felder leer. Sie können die Verbindung später in der Schlüsselbibliothek einrichten."));
         central.Children.Add(connection);
-        root.Children.Add(new Expander { Header = "Zentrale Schlüsselbibliothek · einmalige Verbindung",
+        body.Children.Add(new Expander { Header = "Zentrale Schlüsselbibliothek · einmalige Verbindung",
             Content = central, IsExpanded = false });
-        root.Children.Add(error);
+        var bottom = new StackPanel();
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        bottom.Children.Add(new ScrollViewer { Content = error, MaxHeight = 90, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = new Button { Content = "Abbrechen", IsCancel = true };
-        cancel.Click += (_, _) => DialogResult = false;
         var save = new Button { Content = "Verwaltung registrieren" };
+        save.SetResourceReference(StyleProperty, "PrimaryButton");
+        void CheckInput()
+        {
+            var value = Normalize(fingerprint.Text);
+            var complete = value.Length == 64 && value.All(char.IsAsciiHexDigit);
+            hint.Text = complete ? "Format vollständig. Bitte den unabhängigen Abgleich bestätigen." :
+                "Erwartet werden 64 Hex-Zeichen (SHA-256). Leerzeichen sind erlaubt.";
+            confirmed.IsEnabled = complete;
+            save.IsEnabled = complete && confirmed.IsChecked == true;
+        }
+        fingerprint.TextChanged += (_, _) => { confirmed.IsChecked = false; error.Text = ""; CheckInput(); };
+        confirmed.Checked += (_, _) => CheckInput();
+        confirmed.Unchecked += (_, _) => CheckInput();
+        CheckInput();
         save.Click += (_, _) =>
         {
             try
@@ -68,18 +92,21 @@ internal sealed class GroupEnrollmentWindow : Window
             catch (Exception exception) when (exception is IOException or InvalidDataException or CryptographicException or ArgumentException or UnauthorizedAccessException or InvalidOperationException)
             { error.Text = exception.Message; }
         };
-        footer.Children.Add(cancel); footer.Children.Add(save); root.Children.Add(footer);
-        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        footer.Children.Add(cancel); footer.Children.Add(save);
+        bottom.Children.Add(footer); root.Children.Add(bottom);
+        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Content = root;
         MainWindow.InitializeAutomationContract(this, "GroupEnrollment");
     }
 
     internal void Register(string independentlyConfirmedFingerprint, bool identityConfirmed)
     {
         if (!identityConfirmed) throw new InvalidDataException("Bitte Bibliotheks-ID und Schlüssel zuerst unabhängig bestätigen.");
-        var normalized = string.Concat(independentlyConfirmedFingerprint.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+        var normalized = Normalize(independentlyConfirmedFingerprint);
         new OfflineGroupTrustStore(localPath, package.LibraryId, new WindowsGroupTrustProtection(package.LibraryId))
             .Enroll(package.AdministratorPublicKey, normalized, package.Policy);
     }
 
+    private static string Normalize(string value) => string.Concat(value.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
     private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
 }
