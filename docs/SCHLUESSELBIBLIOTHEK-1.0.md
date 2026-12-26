@@ -45,9 +45,29 @@ Nur wer das Team verwaltet, wählt „Hauptverwaltung öffnen“.
    Zugang wählen. „Aktualisieren“ prüft den verfügbaren Bestand. Erst bei
    sichtbarem Katalog ist der lokale Zugriff nachgewiesen.
 
-Ist noch kein Bestand auf diesem Rechner vorhanden und keine Zentrale
-eingerichtet, muss die Hauptverwaltung die Bereitstellung klären. Keine
-privaten Sicherungen, Zertifikate oder Passphrasen an Kollegen senden.
+### Ich habe die Verbindung bei der Registrierung ausgelassen
+
+1. Links „Schlüsselbibliothek“ öffnen. Eine Gruppe mit dem Zusatz
+   „nur registriert“ hat noch keinen Katalog auf diesem Rechner. Die
+   Hauptverwaltung kann Ihnen sagen, welche Gruppe die Bibliothek enthält.
+   Wählen Sie die passende Gruppe und gegebenenfalls Ihr persönliches Gerät.
+2. „Zentralverbindung einrichten oder ändern“ wählen. Die Angaben gelten
+   für alle Gruppen dieser Bibliothek in Ihrem Windows-Profil. Nur die
+   HTTPS-Adresse und den SHA-256-Fingerabdruck des **Serverzertifikats**
+   eingeben. Der Fingerabdruck der Gruppenverwaltung gehört zur Registrierung.
+3. Beide Angaben über einen zweiten vertrauenswürdigen Weg prüfen.
+   „HTTPS-Adresse und Serverzertifikat unabhängig bestätigt.“ markieren.
+   Jede Änderung einer der Angaben erfordert eine neue Bestätigung.
+4. „Bestätigte Zentralverbindung speichern“ wählen. Bibliotheks-ID, Adresse
+   und Fingerabdruck nochmals prüfen und nur bei Übereinstimmung bestätigen.
+   SieEncode versucht den Abruf. Bei einem Konflikt „Aktualisieren“ wählen
+   und die zuletzt gespeicherten Angaben mit der Hauptverwaltung prüfen.
+
+Bis zum ersten bestätigten Abruf steht noch kein lokaler Katalog für das
+Projekt bereit. Wenn die Zentrale noch nicht bereitgestellt ist, können Sie
+abbrechen und später weitermachen. Ihre Registrierung bleibt erhalten.
+Keine neue Identität anlegen. Keine privaten Sicherungen, Zertifikate oder
+Passphrasen an Kollegen senden.
 
 ## Ich suche einen Schlüssel
 

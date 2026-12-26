@@ -23,11 +23,18 @@ internal static class KeyLibrarySyncEndpointTests
                 DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2));
         try
         {
-            if (store.Load() is not null)
+            if (store.Load(out var initial) is not null || initial != FileRevision.Missing)
                 throw new Exception("Nonexistent sync setting was treated as configured.");
             var version = store.Save(endpoint);
-            if (!version.Exists || store.Load() != endpoint)
+            if (!version.Exists || store.Load(out var opened) != endpoint || opened != version)
                 throw new Exception("Confirmed HTTPS endpoint was not persisted for this library.");
+            var replacement = endpoint with { HttpsOrigin = "https://localhost:7444/" };
+            Reject<ConcurrentFileChangeException>(() => store.Save(replacement));
+            var changed = store.Save(replacement, opened);
+            Reject<ConcurrentFileChangeException>(() => store.Save(endpoint, opened));
+            if (store.Load(out var latest) != replacement || latest != changed)
+                throw new Exception("A stale connection dialog replaced the concurrent server selection.");
+            store.Save(endpoint, changed);
             var raw = File.ReadAllText(file);
             if (raw.Contains(endpoint.HttpsOrigin, StringComparison.Ordinal) ||
                 raw.Contains(pin, StringComparison.Ordinal))

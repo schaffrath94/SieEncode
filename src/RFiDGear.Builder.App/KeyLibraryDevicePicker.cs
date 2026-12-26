@@ -14,6 +14,7 @@ internal sealed class KeyLibraryDevicePicker : ComboBox
     private bool loading;
     internal event Action? DeviceChanged;
     internal KeyLibraryDisclosureAccess? Access => (SelectedItem as Device)?.Access;
+    internal GroupPolicyCheckpoint? Checkpoint { get; private set; }
     internal string? SelectedLabel => (SelectedItem as Device)?.Label;
 
     internal KeyLibraryDevicePicker()
@@ -45,7 +46,7 @@ internal sealed class KeyLibraryDevicePicker : ComboBox
     internal void ClearDevices()
     {
         loading = true;
-        try { ItemsSource = null; Visibility = Visibility.Collapsed; }
+        try { Checkpoint = null; ItemsSource = null; Visibility = Visibility.Collapsed; }
         finally { loading = false; }
     }
 
@@ -66,6 +67,7 @@ internal sealed class KeyLibraryDevicePicker : ComboBox
         loading = true;
         try
         {
+            Checkpoint = policy.Checkpoint;
             ItemsSource = devices;
             SelectedItem = preferredFingerprint is null && devices.Count == 1
                 ? devices[0] : devices.SingleOrDefault(d => d.Access.DeviceFingerprint == preferredFingerprint);

@@ -27,6 +27,8 @@ internal sealed class KeyLibraryBrowseWindow : Window
     private readonly Button manage = new() { Content = "Kunden und Schlüssel verwalten" };
     private readonly Button setup = new() { Content = "Zugang einrichten" };
     private readonly Button team = new() { Content = "Hauptverwaltung öffnen" };
+    private readonly Button connect = new() { Content = "Zentralverbindung einrichten oder ändern", HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly ScrollViewer connectionSteps;
     private readonly DockPanel sourceBar;
     private readonly ScrollViewer firstUse;
     private readonly StackPanel teamSteps = new();
@@ -38,6 +40,7 @@ internal sealed class KeyLibraryBrowseWindow : Window
     private bool changingSources;
     private bool canManage;
     private bool noPersonalDevice;
+    private bool offerConnection;
     internal bool SetupRequested { get; private set; }
 
     internal KeyLibraryBrowseWindow(Window owner, string localTrustDirectory,
@@ -45,7 +48,7 @@ internal sealed class KeyLibraryBrowseWindow : Window
     {
         Owner = owner;
         trustDirectory = Path.GetFullPath(localTrustDirectory);
-        discover = discoverSources ?? (() => KeyLibraryAssignmentWindow.DiscoverAvailableVaults(trustDirectory));
+        discover = discoverSources ?? (() => KeyLibraryAssignmentWindow.DiscoverAvailableVaults(trustDirectory, includeUnconfigured: true));
         listIdentities = identities ?? WindowsVaultIdentityService.List;
         Title = "SieEncode · Schlüsselbibliothek";
         Width = Math.Min(1040, SystemParameters.WorkArea.Width);
@@ -106,7 +109,12 @@ internal sealed class KeyLibraryBrowseWindow : Window
         teamSteps.Children.Add(team);
         steps.Children.Add(teamSteps);
         firstUse = new ScrollViewer { Content = steps, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        root.Children.Add(new Grid { Children = { firstUse, table } });
+        var instructions = new StackPanel { MaxWidth = 625, Margin = new Thickness(16, 8, 16, 8) };
+        instructions.Children.Add(Step("Wie bekomme ich den Schlüsselbestand?", heading: true));
+        instructions.Children.Add(Step("Fragen Sie die Hauptverwaltung nach der richtigen Bibliotheksgruppe, der HTTPS-Adresse und dem Fingerabdruck des Serverzertifikats. Sie brauchen keine neue Identität und keine private Sicherung."));
+        instructions.Children.Add(connect);
+        connectionSteps = new ScrollViewer { Content = instructions, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        root.Children.Add(new Grid { Children = { firstUse, connectionSteps, table } });
         Content = root;
 
         PreviewKeyDown += (_, e) =>
@@ -122,6 +130,21 @@ internal sealed class KeyLibraryBrowseWindow : Window
         };
         device.DeviceChanged += async () => await LoadAsync(device.Access?.DeviceFingerprint);
         refresh.Click += async (_, _) => await RefreshSourcesAsync();
+        connect.Click += async (_, _) =>
+        {
+            if (busy || !offerConnection || sources.SelectedItem is not Choice choice) return;
+            try
+            {
+                if (choice.ConfigureCentral(this, trustDirectory, device, listIdentities))
+                    await RefreshSourcesAsync();
+            }
+            catch (Exception ex)
+            {
+                ResetCatalog();
+                syncStatus.Text = "Verbindung nicht gespeichert. Bitte „Aktualisieren“ wählen.";
+                ShowError(ex.Message);
+            }
+        };
         manage.Click += async (_, _) => await OpenManagementAsync();
         team.Click += async (_, _) => await OpenManagementAsync(teamSetup: true);
         setup.Click += (_, _) => { if (!busy) { SetupRequested = true; Close(); } };
@@ -188,7 +211,7 @@ internal sealed class KeyLibraryBrowseWindow : Window
     {
         catalog = null; checkpoint = null; file = null; access = null;
         canManage = sources.SelectedItem is Choice choice && choice.HasLocalAdministration(trustDirectory);
-        noPersonalDevice = false;
+        noPersonalDevice = offerConnection = false;
         device.ClearDevices();
         permissions.Text = "";
         status.Text = "";
@@ -226,7 +249,13 @@ internal sealed class KeyLibraryBrowseWindow : Window
             var view = await choice.OpenAsync(trustDirectory, device, listIdentities, preferredDevice);
             if (view is null)
             {
-                syncStatus.Text = "Bitte den persönlichen Zugang wählen. Es gelten nur die Freigaben dieses Geräts.";
+                offerConnection = choice.RegistrationOnly && device.Access is not null;
+                if (offerConnection)
+                {
+                    permissions.Text = "Persönlicher Zugang registriert · kein lokaler Katalog";
+                    syncStatus.Text = "Die Zentralverbindung fehlt. Prüfen Sie vor der Einrichtung die gewählte Gruppe.";
+                }
+                else syncStatus.Text = "Bitte den persönlichen Zugang wählen. Es gelten nur die Freigaben dieses Geräts.";
                 return;
             }
             catalog = view.Catalog;
@@ -244,6 +273,7 @@ internal sealed class KeyLibraryBrowseWindow : Window
             permissions.Text = "";
             syncStatus.Text = "Bibliothek nicht geöffnet.";
             noPersonalDevice = device.Items.Count == 0;
+            offerConnection = device.Access is not null && !File.Exists(choice.Path);
             ShowError(ex.Message);
         }
         finally { busy = false; UpdateActions(); }
@@ -256,6 +286,8 @@ internal sealed class KeyLibraryBrowseWindow : Window
         sourceBar.Visibility = sources.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         manage.Visibility = canManage ? Visibility.Visible : Visibility.Collapsed;
         manage.IsEnabled = setup.IsEnabled = team.IsEnabled = !busy;
+        connectionSteps.Visibility = connect.Visibility = offerConnection ? Visibility.Visible : Visibility.Collapsed;
+        connect.IsEnabled = offerConnection && !busy;
         firstUse.Visibility = setup.Visibility = !busy && catalog is null &&
             (sources.Items.Count == 0 || noPersonalDevice)
             ? Visibility.Visible : Visibility.Collapsed;
@@ -295,8 +327,9 @@ internal sealed class KeyLibraryBrowseWindow : Window
                     choice.LibraryId, choice.GroupId, choice.Path, trust, identity, actor, expectedPolicy,
                     revision, expectedFile, selected, copying);
                 var value = ReadAndRecord(false);
-                new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy,
-                    () => ReadAndRecord(true)).ShowDialog();
+                var view = new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy, () => ReadAndRecord(true));
+                view.ShowDialog();
+                view.RequireValidAccess();
                 status.Foreground = Brushes.DarkSlateGray;
                 status.Text = await KeyLibraryAuditWorkflow.TryFlushAsync(choice.LibraryId, identity);
             }

@@ -11,9 +11,7 @@ internal sealed class GroupEnrollmentWindow : Window
 {
     private readonly GroupEnrollmentPackage package;
     private readonly string localPath;
-    private readonly TextBox centralOrigin = new() { MinWidth = 350 };
-    private readonly TextBox centralPin = new() { MinWidth = 350, CharacterCasing = CharacterCasing.Upper };
-    private readonly CheckBox centralConfirmed = new() { Content = "HTTPS-Adresse und Serverzertifikat unabhängig bestätigt." };
+    private readonly KeyLibraryConnectionFields connection = new();
     private readonly TextBox fingerprint = new() { MinWidth = 420 };
     private readonly CheckBox confirmed = new() { Content = "Bibliotheks-ID und Verwaltungsschlüssel unabhängig mit dem Verantwortlichen abgeglichen." };
     private readonly TextBlock error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
@@ -35,12 +33,8 @@ internal sealed class GroupEnrollmentWindow : Window
         root.Children.Add(confirmed);
         root.Children.Add(Note("Der Vertrauensstand wird nur für diesen Windows-Benutzer lokal geschützt gespeichert. Vorhandene Registrierungen werden nicht überschrieben. Dies erteilt noch keinen Zugriff auf Projekt-Vaults. Gruppenbasierter Projektzugriff befindet sich in Entwicklung."));
         var central = new StackPanel();
-        central.Children.Add(Note("Optional · für zentrale Schlüsselbibliothek. Nur bei tatsächlich eingerichteter Zentrale ausfüllen; sonst bleibt die Registrierung offline."));
-        central.Children.Add(Note("HTTPS-Adresse"));
-        central.Children.Add(centralOrigin);
-        central.Children.Add(Note("SHA-256-Fingerabdruck des Serverzertifikats"));
-        central.Children.Add(centralPin);
-        central.Children.Add(centralConfirmed);
+        central.Children.Add(Note("Optional. Wenn die bestätigten Angaben fehlen, lassen Sie beide Felder leer. Sie können die Verbindung später in der Schlüsselbibliothek einrichten."));
+        central.Children.Add(connection);
         root.Children.Add(new Expander { Header = "Zentrale Schlüsselbibliothek · einmalige Verbindung",
             Content = central, IsExpanded = false });
         root.Children.Add(error);
@@ -52,7 +46,7 @@ internal sealed class GroupEnrollmentWindow : Window
         {
             try
             {
-                var endpoint = ReadOptionalEndpoint();
+                var endpoint = connection.Read(package.LibraryId, optional: true);
                 using var lease = CentralGroupPolicyWorkflow.Acquire(package.LibraryId);
                 CentralGroupPolicyWorkflow.RequireNoPending(package.LibraryId);
                 Register(fingerprint.Text, confirmed.IsChecked == true);
@@ -77,16 +71,6 @@ internal sealed class GroupEnrollmentWindow : Window
         footer.Children.Add(cancel); footer.Children.Add(save); root.Children.Add(footer);
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         MainWindow.InitializeAutomationContract(this, "GroupEnrollment");
-    }
-
-    private KeyLibrarySyncEndpoint? ReadOptionalEndpoint()
-    {
-        if (string.IsNullOrWhiteSpace(centralOrigin.Text) && string.IsNullOrWhiteSpace(centralPin.Text))
-            return null;
-        if (centralConfirmed.IsChecked != true)
-            throw new InvalidDataException("HTTPS-Adresse und Serverzertifikat unabhängig bestätigen.");
-        return KeyLibrarySyncEndpointStore.Validate(new(package.LibraryId, centralOrigin.Text.Trim(),
-            string.Concat(centralPin.Text.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant()));
     }
 
     internal void Register(string independentlyConfirmedFingerprint, bool identityConfirmed)

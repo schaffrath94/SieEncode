@@ -51,14 +51,18 @@ public sealed class KeyLibrarySyncEndpointStore(
         return settings;
     }
 
-    public KeyLibrarySyncEndpoint? Load()
+    public KeyLibrarySyncEndpoint? Load() => Load(out _);
+
+    public KeyLibrarySyncEndpoint? Load(out FileRevision revision)
     {
+        revision = FileRevision.Missing;
         if (!LocalSyncStateFile.IsPresent(path)) return null;
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length is <= 0 or > MaxBytes)
             throw new InvalidDataException("Geschützte Zentralverbindung hat ungültige Dateigröße.");
         var bytes = new byte[(int)file.Length];
         file.ReadExactly(bytes);
+        revision = new(true, Convert.ToHexString(SHA256.HashData(bytes)));
         var plaintext = protection.Unprotect(bytes);
         try
         {
@@ -75,13 +79,18 @@ public sealed class KeyLibrarySyncEndpointStore(
         finally { CryptographicOperations.ZeroMemory(plaintext); }
     }
 
-    /// <summary>Caller must independently confirm the server certificate first.</summary>
-    public FileRevision Save(KeyLibrarySyncEndpoint settings)
+    /// <summary>First registration must never replace a concurrent or existing pin.</summary>
+    public FileRevision Save(KeyLibrarySyncEndpoint settings) => Save(settings, FileRevision.Missing);
+
+    /// <summary>Confirm the certificate independently and bind the edit to the protected bytes originally read.</summary>
+    public FileRevision Save(KeyLibrarySyncEndpoint settings, FileRevision expected)
     {
+        ArgumentNullException.ThrowIfNull(expected);
         Validate(settings);
         if (settings.LibraryId != libraryId)
             throw new CryptographicException("Zentralverbindung gehört nicht zu dieser Bibliothek.");
-        var expected = LocalSyncStateFile.IsPresent(path) ? ConcurrentFileWriter.Capture(path) : FileRevision.Missing;
+        if (LocalSyncStateFile.IsPresent(path) != expected.Exists)
+            throw new ConcurrentFileChangeException(path);
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(settings, Options);
         try
         {

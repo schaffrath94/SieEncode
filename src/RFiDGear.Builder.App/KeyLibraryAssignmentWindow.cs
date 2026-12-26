@@ -18,8 +18,9 @@ internal sealed class KeyLibraryAssignmentWindow : Window
     internal sealed record VaultChoice(Guid LibraryId, string GroupId, string Path)
     {
         public string? GroupName { get; init; }
-        public string Label => GroupName is null ? $"{GroupId} · {LibraryId:D}"
-            : $"{GroupName} · {LibraryId:D} · {GroupId}";
+        public bool RegistrationOnly { get; init; }
+        public string Label => (GroupName is null ? $"{GroupId} · {LibraryId:D}"
+            : $"{GroupName} · {LibraryId:D} · {GroupId}") + (RegistrationOnly ? " · nur registriert" : "");
 
         internal bool HasLocalAdministration(string directory) => File.Exists(System.IO.Path.Combine(
             directory, "Administrations", LibraryId.ToString("N") + ".admin.bin"));
@@ -27,6 +28,38 @@ internal sealed class KeyLibraryAssignmentWindow : Window
         internal OfflineGroupTrustStore Trust(string directory) => new(
             System.IO.Path.Combine(directory, LibraryId.ToString("N") + ".trust.bin"),
             LibraryId, new WindowsGroupTrustProtection(LibraryId));
+
+        internal bool ConfigureCentral(Window owner, string directory, KeyLibraryDevicePicker picker,
+            Func<IReadOnlyList<WindowsVaultIdentity>> listIdentities)
+        {
+            using var lease = CentralGroupPolicyWorkflow.Acquire(LibraryId);
+            var expectedAccess = picker.Access ?? throw new InvalidOperationException("Bitte den persönlichen Zugang wählen.");
+            var expectedPolicy = picker.Checkpoint;
+            void RequireSameAccess()
+            {
+                CentralGroupPolicyWorkflow.RequireNoPending(LibraryId);
+                var policy = Trust(directory).LoadOffline();
+                var identities = listIdentities();
+                try
+                {
+                    var certificate = picker.RequireSelected(identities.Select(i => i.Certificate));
+                    if (policy.Checkpoint != expectedPolicy ||
+                        KeyLibraryDisclosure.RequireMember(policy, GroupId, certificate, DateTimeOffset.UtcNow) != expectedAccess)
+                        throw new CryptographicException("Freigabe geändert. Bitte die Bibliothek aktualisieren.");
+                }
+                finally { foreach (var identity in identities) identity.Certificate.Dispose(); }
+            }
+
+            RequireSameAccess();
+            var store = new KeyLibrarySyncEndpointStore(KeyLibrarySyncEndpointStore.DefaultPath(LibraryId),
+                LibraryId, new WindowsGroupTrustProtection(LibraryId, syncState: true));
+            var current = store.Load(out var opened);
+            var proposed = KeyLibraryConnectionFields.Prompt(owner, LibraryId, Label, current);
+            if (proposed is null) return false;
+            RequireSameAccess();
+            store.Save(proposed, opened);
+            return true;
+        }
 
         // Browsing and project assignment must use the same selected device for
         // synchronization and decryption. Return metadata only, never the payload.
@@ -46,6 +79,11 @@ internal sealed class KeyLibraryAssignmentWindow : Window
                 if (picker.Items.Count == 0)
                     throw new CryptographicException("Kein aktives persönliches Gerät für diese Gruppe. Bitte die Freigabe mit der Hauptverwaltung prüfen.");
                 if (picker.Access is not { } selected) return null;
+                if (RegistrationOnly)
+                {
+                    CentralGroupPolicyWorkflow.RequireNoPending(LibraryId);
+                    return null;
+                }
                 var certificate = picker.RequireSelected(certificates);
                 var result = await CentralGroupPolicyWorkflow.RefreshMemberAsync(LibraryId,
                     GroupId, trust, [certificate], allowPolicyAdoption: !HasLocalAdministration(directory));
@@ -96,7 +134,7 @@ internal sealed class KeyLibraryAssignmentWindow : Window
     private GroupPolicyCheckpoint? catalogPolicy;
     private string? catalogDevice;
     private bool syncing;
-    private readonly Button configureCentral = new() { Content = "Zentralverbindung einmalig einrichten", Margin = new Thickness(0, 4, 0, 4) };
+    private readonly Button configureCentral = new() { Content = "Zentralverbindung einmalig einrichten", IsEnabled = false, Margin = new Thickness(0, 4, 0, 4) };
     private readonly TextBlock syncInfo = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray };
 
     internal KeyLibrarySnapshot? SelectedCatalog { get; private set; }
@@ -163,22 +201,41 @@ internal sealed class KeyLibraryAssignmentWindow : Window
         (localTrustDirectory is null ? DiscoverLocalVaults() :
             DiscoverAvailableVaults(localTrustDirectory)).Length > 0;
 
-    internal static VaultChoice[] DiscoverAvailableVaults(string localTrustDirectory)
+    internal static VaultChoice[] DiscoverAvailableVaults(string localTrustDirectory, bool includeUnconfigured = false) =>
+        IncludeRegistrations(localTrustDirectory, DiscoverLocalVaults(), WindowsVaultIdentityService.List, includeUnconfigured);
+
+    // Registration alone is a starting point for the browser. It must not
+    // change the project editor, station source selection or unlock path.
+    internal static VaultChoice[] IncludeRegistrations(string localTrustDirectory, IEnumerable<VaultChoice> local,
+        Func<IReadOnlyList<WindowsVaultIdentity>> listIdentities, bool includeUnconfigured)
     {
-        var choices = DiscoverLocalVaults().ToList();
+        var choices = local.ToList();
         if (!Directory.Exists(localTrustDirectory)) return choices.ToArray();
-        var identities = WindowsVaultIdentityService.List();
+        var identities = listIdentities();
         try
         {
-            var fingerprints = identities.Select(i => i.Fingerprint).ToHashSet(StringComparer.Ordinal);
+            bool HasAccess(VerifiedGroupPolicy policy, string group)
+            {
+                foreach (var identity in identities)
+                {
+                    try
+                    {
+                        KeyLibraryDisclosure.RequireMember(policy, group, identity.Certificate, DateTimeOffset.UtcNow);
+                        return true;
+                    }
+                    catch (CryptographicException) { }
+                }
+                return false;
+            }
             foreach (var file in Directory.EnumerateFiles(localTrustDirectory, "*.trust.bin"))
             {
                 var name = Path.GetFileName(file)[..^".trust.bin".Length];
                 if (!Guid.TryParseExact(name, "N", out var id)) continue;
                 try
                 {
-                    var policy = new OfflineGroupTrustStore(file, id,
-                        new WindowsGroupTrustProtection(id)).LoadOffline().Policy;
+                    var verified = new OfflineGroupTrustStore(file, id,
+                        new WindowsGroupTrustProtection(id)).LoadOffline();
+                    var policy = verified.Policy;
                     if (policy.Version != 2) continue;
                     // Label local sources only from the verified directory. A name
                     // never replaces either stable identifier for lookup.
@@ -189,14 +246,13 @@ internal sealed class KeyLibraryAssignmentWindow : Window
                         var nameOfGroup = policy.Groups.SingleOrDefault(g => g.Id == choice.GroupId)?.Name;
                         choices[i] = choice with { GroupName = nameOfGroup };
                     }
-                    if (CentralGroupPolicyWorkflow.Endpoint(id) is null) continue;
+                    var registrationOnly = CentralGroupPolicyWorkflow.Endpoint(id) is null;
+                    if (registrationOnly && (!includeUnconfigured || choices.Any(c => c.LibraryId == id))) continue;
                     foreach (var group in policy.Groups)
                     {
-                        if (!policy.People.Any(p => p.Enabled && group.Members.Contains(p.Id, StringComparer.Ordinal) &&
-                            p.Devices.Any(d => d.Enabled && fingerprints.Contains(d.Fingerprint)))) continue;
-                        if (!choices.Any(v => v.LibraryId == id && v.GroupId == group.Id))
-                            choices.Add(new(id, group.Id, KeyLibraryVaultStore.DefaultPath(id, group.Id))
-                                { GroupName = group.Name });
+                        if (choices.Any(v => v.LibraryId == id && v.GroupId == group.Id) || !HasAccess(verified, group.Id)) continue;
+                        choices.Add(new(id, group.Id, KeyLibraryVaultStore.DefaultPath(id, group.Id))
+                            { GroupName = group.Name, RegistrationOnly = registrationOnly });
                     }
                 }
                 catch (Exception exception) when (exception is IOException or CryptographicException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
@@ -246,6 +302,7 @@ internal sealed class KeyLibraryAssignmentWindow : Window
         device.ClearDevices();
         status.Text = syncInfo.Text = "";
         accept.IsEnabled = false;
+        configureCentral.IsEnabled = false;
         if (vaults.SelectedItem is not VaultChoice choice) return;
         syncing = true;
         vaults.IsEnabled = device.IsEnabled = configureCentral.IsEnabled = false;
@@ -313,7 +370,8 @@ internal sealed class KeyLibraryAssignmentWindow : Window
         finally
         {
             syncing = false;
-            vaults.IsEnabled = device.IsEnabled = configureCentral.IsEnabled = true;
+            vaults.IsEnabled = device.IsEnabled = true;
+            configureCentral.IsEnabled = device.Access is not null;
             if (catalog is not null) RefreshReadyState();
         }
     }
@@ -323,27 +381,8 @@ internal sealed class KeyLibraryAssignmentWindow : Window
         if (syncing || vaults.SelectedItem is not VaultChoice choice) return;
         try
         {
-            using (CentralGroupPolicyWorkflow.Acquire(choice.LibraryId))
-            {
-                CentralGroupPolicyWorkflow.RequireNoPending(choice.LibraryId);
-                var current = CentralGroupPolicyWorkflow.Endpoint(choice.LibraryId);
-                var origin = TextEntryPrompt.Show(this, "Zentralverbindung",
-                    "HTTPS-Adresse der bestätigten Zentrale (z. B. https://server:7443/):",
-                    current?.HttpsOrigin ?? "");
-                if (origin is null) return;
-                var pin = TextEntryPrompt.Show(this, "Serverzertifikat",
-                    "Den unabhängig von der Hauptverwaltung bestätigten SHA-256-Fingerabdruck eingeben:",
-                    current?.ServerCertificateSha256 ?? "");
-                if (pin is null) return;
-                var proposed = KeyLibrarySyncEndpointStore.Validate(new(choice.LibraryId,
-                    origin.Trim(), string.Concat(pin.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant()));
-                if (MessageBox.Show(this, $"HTTPS-Adresse und Fingerabdruck unabhängig bestätigt?\n\n{proposed.HttpsOrigin}\n{proposed.ServerCertificateSha256}",
-                    Title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                    MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                new KeyLibrarySyncEndpointStore(KeyLibrarySyncEndpointStore.DefaultPath(choice.LibraryId),
-                    choice.LibraryId, new WindowsGroupTrustProtection(choice.LibraryId, syncState: true)).Save(proposed);
-            }
-            await LoadSelectedVaultAsync(device.Access?.DeviceFingerprint);
+            if (choice.ConfigureCentral(this, trustDirectory, device, listIdentities))
+                await LoadSelectedVaultAsync(device.Access?.DeviceFingerprint);
         }
         catch (Exception exception) { ShowError(exception); }
     }

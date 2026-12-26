@@ -23,6 +23,7 @@ internal sealed class KeyLibraryManagementWindow : Window
     private readonly OfflineGroupTrustStore trust;
     private readonly Guid libraryId;
     private readonly KeyLibrarySyncEndpointStore endpointStore;
+    private FileRevision displayedEndpoint = FileRevision.Missing;
     private readonly CentralKeyLibraryCursorStore cursorStore;
     private readonly Func<IReadOnlyList<WindowsVaultIdentity>> listIdentities;
     private readonly Func<Guid, string, string> vaultPath;
@@ -188,7 +189,7 @@ internal sealed class KeyLibraryManagementWindow : Window
                     MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 CentralGroupPolicyWorkflow.RequireNoPending(libraryId);
                 administration.RequireLocalAuthority(trust);
-                endpointStore.Save(proposed);
+                displayedEndpoint = endpointStore.Save(proposed, displayedEndpoint);
                 connectionError = null;
                 hasEndpoint = true;
                 await LoadGroupAsync(device.Access?.DeviceFingerprint);
@@ -208,7 +209,7 @@ internal sealed class KeyLibraryManagementWindow : Window
         reveal.Click += async (_, _) => await RevealAsync();
         try
         {
-            var savedEndpoint = endpointStore.Load();
+            var savedEndpoint = endpointStore.Load(out displayedEndpoint);
             if (savedEndpoint is not null)
             {
                 hasEndpoint = true;
@@ -586,7 +587,9 @@ internal sealed class KeyLibraryManagementWindow : Window
                 libraryId, group, path, trust, identity, actor, policy,
                 revision, file, selected, copying, administration);
             var value = ReadAndRecord(false);
-            new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy, () => ReadAndRecord(true)).ShowDialog();
+            var view = new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy, () => ReadAndRecord(true));
+            view.ShowDialog();
+            view.RequireValidAccess();
             error.Text = "";
             auditStatus.Text = await KeyLibraryAuditWorkflow.TryFlushAsync(libraryId, identity);
             auditStatus.Visibility = Visibility.Visible;
@@ -990,6 +993,14 @@ internal sealed class KeyLibraryEntryPrompt : Window
 
 internal sealed class KeyLibrarySecretViewWindow : Window
 {
+    private bool copyFailed;
+
+    internal void RequireValidAccess()
+    {
+        if (copyFailed)
+            throw new CryptographicException("Kopie nicht bestätigt. Bitte den aktuellen Zugang erneut prüfen.");
+    }
+
     internal KeyLibrarySecretViewWindow(Window owner, KeyLibraryEntry key, string value,
         bool allowCopy, Func<string> verifyCopy)
     {
@@ -1018,6 +1029,7 @@ internal sealed class KeyLibrarySecretViewWindow : Window
             }
             catch (Exception)
             {
+                copyFailed = true;
                 display.Text = "";
                 copy.IsEnabled = false;
                 result.Foreground = Brushes.Firebrick;

@@ -77,6 +77,77 @@ public partial class MainWindow
         }
         finally { empty.Close(); }
 
+        // An offline registration is visible to the member even without a
+        // project, vault or server. It is not a usable station/project source.
+        Choice[] Registered() => KeyLibraryAssignmentWindow.IncludeRegistrations(directory, [], Identities, true);
+        var pendingSource = Registered().Single();
+        Check(pendingSource.RegistrationOnly && pendingSource.LibraryId == id && pendingSource.GroupId == group &&
+            !KeyLibraryAssignmentWindow.IncludeRegistrations(directory, [], Identities, false).Any() &&
+            !KeyLibraryAssignmentWindow.IncludeRegistrations(directory, [], () =>
+                [new("Test", CertificateVaultService.Fingerprint(recovery), new X509Certificate2(recovery))], true).Any(),
+            "Registrierung fehlt, wurde als Projektquelle verwendet oder einem Recovery-Gerät angeboten.");
+        var registered = new KeyLibraryBrowseWindow(this, directory, Registered, Identities)
+            { ShowInTaskbar = false, ShowActivated = false, Opacity = 0, Width = 805, Height = 610 };
+        try
+        {
+            registered.Show();
+            registered.UpdateLayout();
+            VerifyAutomationContract(registered);
+            var picker = Find<KeyLibraryDevicePicker>(registered);
+            var connect = ButtonFor(registered, "Zentralverbindung einrichten oder ändern");
+            Check(picker.SelectedIndex == -1 && !connect.IsEnabled, "Verbindung ohne Gerätewahl angeboten.");
+            picker.SelectedIndex = 0;
+            registered.UpdateLayout();
+            Check(connect.IsVisible && !ButtonFor(registered, "Schlüsselwert anzeigen").IsEnabled &&
+                Find<TextBlock>(registered, "LibrarySync").Text.Contains("Zentralverbindung fehlt", StringComparison.Ordinal),
+                "Nachträgliche Einrichtung nicht erreichbar.");
+            Exception? dialogFailure = null;
+            var checkedDialog = false;
+            var probe = registered.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                var dialog = registered.OwnedWindows.Cast<Window>().SingleOrDefault();
+                if (dialog is null) return;
+                try
+                {
+                    VerifyAutomationContract(dialog);
+                    var fields = Find<KeyLibraryConnectionFields>(dialog);
+                    var address = Find<TextBox>(dialog, "LibraryHttpsOrigin");
+                    var pin = Find<TextBox>(dialog, "LibraryServerPin");
+                    var confirmed = Find<CheckBox>(dialog, "LibraryConnectionConfirmed");
+                    var save = ButtonFor(dialog, "Bestätigte Zentralverbindung speichern");
+                    Check(fields.Read(id, optional: true) is null && confirmed.IsChecked == false,
+                        "Optionale Einrichtung hat Vorgaben übernommen.");
+                    address.Text = "http://localhost:7443/";
+                    pin.Text = new string('A', 64);
+                    confirmed.IsChecked = true;
+                    Click(save);
+                    Check(Find<TextBlock>(dialog, "ConnectionError").Text.Contains("HTTPS", StringComparison.Ordinal),
+                        "Ungültige Adresse akzeptiert.");
+                    address.Text = "https://localhost:7443/";
+                    Check(confirmed.IsChecked == false, "Adresswechsel hat die Bestätigung übernommen.");
+                    confirmed.IsChecked = true;
+                    pin.Text = new string('B', 64);
+                    Click(save);
+                    Check(confirmed.IsChecked == false && Find<TextBlock>(dialog, "ConnectionError").Text.Contains("unabhängig", StringComparison.Ordinal),
+                        "Neuer Fingerabdruck ohne unabhängige Bestätigung.");
+                    confirmed.IsChecked = true;
+                    Check(fields.Read(id, optional: false) == new KeyLibrarySyncEndpoint(id, address.Text, pin.Text),
+                        "Bestätigte Angaben wurden verändert.");
+                    checkedDialog = true;
+                }
+                catch (Exception ex) { dialogFailure = ex; }
+                finally { dialog.Close(); }
+            }));
+            try { Click(connect); }
+            finally { probe.Abort(); }
+            if (dialogFailure is not null) throw dialogFailure;
+            Check(checkedDialog && CentralGroupPolicyWorkflow.Endpoint(id) is null &&
+                !File.Exists(pendingSource.Path) && trust.LoadOffline().Checkpoint == policy.Checkpoint,
+                "Abbruch änderte Registrierung, Bestand oder Serververbindung.");
+        }
+        finally { registered.Close(); }
+        checks.Add("Schlüsselbibliothek · registrierte Gruppe ohne Projekt, persönliche Gerätewahl, neue Bestätigung für Adress- und Zertifikatswechsel, Abbruch ohne Speicherung.");
+
         using (CentralGroupPolicyWorkflow.Acquire(id))
         {
             var window = new KeyLibraryManagementWindow(this, administration, trust, id,
@@ -161,6 +232,8 @@ public partial class MainWindow
                 {
                     var copy = ButtonFor(denied, "Für Hostkonfiguration kopieren");
                     Click(copy);
+                try { denied.RequireValidAccess(); throw new InvalidOperationException("Fenster meldet trotz abgewiesener Kopie einen gültigen Zugang."); }
+                catch (CryptographicException) { }
                     Check(!copy.IsEnabled && Find<TextBlock>(denied, "VisibleSecret").Text.Length == 0 &&
                         Find<TextBlock>(denied, "CopyStatus").Text.Contains("nicht bestätigt", StringComparison.Ordinal),
                         "Kopierfehler lässt einen Wert sichtbar oder eine weitere Kopie zu.");
