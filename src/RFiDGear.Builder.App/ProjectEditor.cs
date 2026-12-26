@@ -104,19 +104,55 @@ public partial class MainWindow
     {
         try
         {
-            if (!CanReplaceEditor()) return;
-            var library = LoadEditorLibrary();
-            LoadEditor(ProjectDraftFactory.Create(library, CreateUniqueProjectName()), "");
-            selectedProject = null;
-            CurrentProject.Text = "Neues, ungespeichertes Projekt";
-            Navigate("Editor");
-            SetEditorDirty(true);
-            PageEditor.ScrollToTop();
-            EditorProjectName.Focus();
-            EditorProjectName.SelectAll();
-            SetStatus("Projektname und Profile prüfen. Danach die Schlüsselquelle für dieses Projekt wählen.");
+            var variants = LoadProfileLibrary().Profiles.Where(item => item.Profile.Kind == "base")
+                .OrderBy(item => item.Profile.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(item => item.Profile.Id, StringComparer.Ordinal)
+                .Select(item => ProfileListRow.Create(item)).ToArray();
+            if (variants.Length == 0)
+            {
+                if (settings.ExpertMode)
+                {
+                    LoadProfiles();
+                    Navigate("Profiles");
+                    ProfileCreationTools.IsExpanded = true;
+                    ProfileCreationTools.BringIntoView();
+                    SetStatus("Noch kein Grundprofil vorhanden. Ein Grundprofil anlegen oder importieren.");
+                }
+                else
+                {
+                    Navigate("Settings");
+                    PageSettings.SelectedItem = WorkplaceTab;
+                    ProfilesDirectoryText.BringIntoView();
+                    ProfilesDirectoryText.Focus();
+                    SetStatus("Kein Grundprofil gefunden. Bitte den gemeinsamen Profilordner auswählen und die Einstellungen speichern.");
+                }
+                return;
+            }
+            if (variants.Length == 1) StartProjectWithVariant(variants[0]);
+            else
+            {
+                var dialog = new ProfileVariantWindow(variants) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.SelectedVariant is { } selected)
+                    StartProjectWithVariant(selected);
+            }
         }
         catch (Exception exception) { ShowError(exception); }
+    }
+
+    private void StartProjectWithVariant(ProfileListRow row)
+    {
+        if (!CanReplaceEditor()) return;
+        var library = LoadProfileLibrary();
+        var selected = row.RequireCurrent(library);
+        LoadEditor(ProjectDraftFactory.CreateForBase(library, selected.Profile.Id, CreateUniqueProjectName()), "", library);
+        selectedProject = null;
+        CurrentProject.Text = "Neues, ungespeichertes Projekt";
+        Navigate("Editor");
+        SetEditorDirty(true);
+        PageEditor.ScrollToTop();
+        EditorProjectName.Focus();
+        EditorProjectName.SelectAll();
+        SetStatus("Projektname und Profile prüfen. Danach die Schlüsselquelle für dieses Projekt wählen.");
     }
 
     private ProfileLibrary LoadEditorLibrary()
@@ -148,13 +184,15 @@ public partial class MainWindow
             throw new ConcurrentFileChangeException(vaultPath);
     }
 
-    private void LoadEditor(ProjectDefinition project, string sourcePath)
+    private void LoadEditor(ProjectDefinition project, string sourcePath, ProfileLibrary? selectedLibrary = null)
     {
         suppressEditorChanges = true;
         try
         {
-            var library = LoadEditorLibrary();
+            var library = selectedLibrary ?? LoadProfileLibrary();
             editorProject = ProjectDraftFactory.Synchronize(project, library);
+            editorLibrary = library;
+            EditorProfileConflict.Visibility = EditorReloadProfilesButton.Visibility = Visibility.Collapsed;
             editorSourcePath = string.IsNullOrWhiteSpace(sourcePath) ? "" : Path.GetFullPath(sourcePath);
             editorStartedWithoutFile = string.IsNullOrWhiteSpace(editorSourcePath);
             editorProjectRevision = string.IsNullOrWhiteSpace(editorSourcePath) ? FileRevision.Missing : ConcurrentFileWriter.Capture(editorSourcePath);
@@ -244,6 +282,12 @@ public partial class MainWindow
             keyApplications = [];
             operationVariables = [];
         }
+        var extension = CardOperationMode.IsExtension(editorProject);
+        var baseInfo = editorLibrary.Get(editorProject.Profiles.Base).Profile;
+        EditorAdditionalLabel.Text = extension ? "Zusatzprofile (mindestens eins)" : "Zusatzprofile (optional)";
+        EditorVariantPreview.Text = $"ID {baseInfo.Id} · Code {baseInfo.Code}\n" +
+            (extension && keyApplications.Count == 0 ? "Zusatzprofil mit neuer Anwendung auswählen."
+                : $"Je Karte   {ProfileListRow.DescribeInputs(operationVariables, "card")}");
         editorValues.Clear();
         foreach (var variable in operationVariables.Where(variable => variable.Scope == "project"))
         {
@@ -284,9 +328,24 @@ public partial class MainWindow
     private void EditorCardMode_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (suppressEditorChanges || editorProject is null || EditorCardMode.SelectedValue is not string mode) return;
+        if (mode == CardOperationMode.ExtendExisting && HasUnsavedEditorKeys &&
+            (editorProductiveKeys.Any(field => !string.IsNullOrWhiteSpace(field.Value)) || !string.IsNullOrWhiteSpace(EditorProductivePiccKey.Text)))
+        {
+            suppressEditorChanges = true;
+            try { EditorCardMode.SelectedValue = editorProject.Project.CardMode; }
+            finally { suppressEditorChanges = false; }
+            EditorProfileConflict.Text = "Vor der Kartenerweiterung bitte die ungesicherten Schlüssel des bisherigen Entwurfs im Vault sichern.";
+            EditorProfileConflict.Visibility = Visibility.Visible;
+            return;
+        }
         editorProject.Project.CardMode = mode;
         suppressEditorChanges = true;
-        try { PopulateDynamicEditorFields(); RefreshCardModeUi(); }
+        try
+        {
+            PopulateDynamicEditorFields();
+            RefreshCardModeUi();
+            EditorProfileConflict.Visibility = Visibility.Collapsed;
+        }
         finally { suppressEditorChanges = false; }
         editorKeysPersisted = false;
         editorVaultVerified = false;
@@ -299,7 +358,7 @@ public partial class MainWindow
         if (editorProject is null) return;
         var extension = CardOperationMode.IsExtension(editorProject);
         EditorCardModeGuidance.Text = extension
-            ? "Erhält vorhandene Applications. Nur neue AIDs aus Zusatzprofilen werden angelegt und kodiert. PICC-Keywechsel und Format-Recovery sind gesperrt; vor dem Schreiben ist eine erfolgreiche Transponder-Erkennung erforderlich."
+            ? "Wählen Sie unter „2 · Profile“ ein Zusatzprofil mit neuer Anwendung. Bestehende Anwendungen bleiben erhalten. PICC-Schlüsselwechsel und Format-Recovery sind gesperrt. Vor dem Schreiben ist eine erfolgreiche Transponder-Erkennung erforderlich."
             : "Baut einen neuen oder bewusst zurückgesetzten Transponder vollständig aus Grund- und Zusatzprofilen auf.";
         EditorProductivePiccPanel.Visibility = extension ? Visibility.Collapsed : Visibility.Visible;
         EditorGenerateKeysButton.Content = extension ? "Schlüssel für neue Anwendungen erzeugen" : "Neue Schlüssel erzeugen";
@@ -308,16 +367,34 @@ public partial class MainWindow
     private void EditorProfileSelection_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (suppressEditorChanges || editorProject is null || editorLibrary is null || EditorBaseProfile.SelectedValue is not string baseId) return;
+        var customerIds = EditorCustomerProfiles.SelectedItems.Cast<ProfileChoice>().Select(choice => choice.Id).ToList();
         try
         {
+            // Validate the whole prospective combination before capturing or pruning any editor data.
+            var composition = editorLibrary.Compose(baseId, customerIds);
+            EnsureKeyFieldsRetained(composition);
+            var baseChanged = editorProject.Profiles.Base != baseId;
+            var usePiccDefault = baseChanged && editorStartedWithoutFile && string.IsNullOrEmpty(editorSourcePath) &&
+                GetPiccSettingsFlags() == ProjectDraftFactory.DefaultPiccSettings(editorLibrary.Get(editorProject.Profiles.Base));
+            var newPiccDefault = usePiccDefault ? ProjectDraftFactory.DefaultPiccSettings(editorLibrary.Get(baseId)) : null;
             CaptureEditorControls(includeProfiles: false);
             editorProject.Profiles.Base = baseId;
-            editorProject.Profiles.Customers = EditorCustomerProfiles.SelectedItems.Cast<ProfileChoice>().Select(choice => choice.Id).ToList();
+            editorProject.Profiles.Customers = customerIds;
             ProjectDraftFactory.Synchronize(editorProject, editorLibrary);
             editorKeysPersisted = false;
             editorVaultVerified = false;
             suppressEditorChanges = true;
-            try { PopulateDynamicEditorFields(); }
+            try
+            {
+                if (newPiccDefault is not null)
+                {
+                    editorProject.Productive.PiccKeySettings = newPiccDefault;
+                    EditorPiccKeySettings.Text = editorProject.Productive.PiccKeySettings;
+                    SetPiccSettingsFlags(editorProject.Productive.PiccKeySettings);
+                }
+                PopulateDynamicEditorFields();
+                EditorProfileConflict.Visibility = Visibility.Collapsed;
+            }
             finally { suppressEditorChanges = false; }
             SetEditorDirty(true);
             RefreshProfileBindingStatus();
@@ -325,7 +402,26 @@ public partial class MainWindow
                 ? "Prüfen Sie die gewählten Profile und übernehmen Sie die neuen Profilstände."
                 : "Profile und Projektdaten sind abgeglichen. Prüfen Sie die benötigten Schlüssel.";
         }
-        catch (Exception exception) { ShowError(exception); }
+        catch (Exception exception) when (exception is InvalidDataException or KeyNotFoundException)
+        {
+            suppressEditorChanges = true;
+            try { RefreshEditorProfileChoices(editorLibrary); }
+            finally { suppressEditorChanges = false; }
+            EditorProfileConflict.Text = "Die bisherige Auswahl bleibt erhalten. " + exception.Message;
+            EditorProfileConflict.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void EnsureKeyFieldsRetained(ComposedProfiles next)
+    {
+        if (!HasUnsavedEditorKeys) return;
+        var applications = next.Applications.ToDictionary(app => ProfileValidator.NormalizeAid(app.Id));
+        foreach (var group in editorProductiveKeys.GroupBy(field => field.Aid))
+        {
+            if (group.All(field => string.IsNullOrWhiteSpace(field.Value))) continue;
+            if (!applications.TryGetValue(group.Key, out var app) || app.KeyCount != group.Count() || app.KeyType != group.First().KeyType)
+                throw new InvalidDataException("Bei diesem Wechsel würden ungesicherte Schlüssel entfallen. Bitte zuerst die Schlüssel im Vault sichern.");
+        }
     }
 
     private void BindCurrentProfiles_Click(object sender, RoutedEventArgs e)
@@ -333,19 +429,40 @@ public partial class MainWindow
         try
         {
             if (editorProject is null || editorLibrary is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
+            RequireCurrentEditorProfiles();
             CaptureEditorControls();
-            ProjectDraftFactory.Synchronize(editorProject, editorLibrary);
             var before = ProfileBindingService.Evaluate(editorProject, editorLibrary).Where(status => !status.IsMatch).Select(ProfileBindingService.DescribeFailure).ToArray();
             if (before.Length > 0 && MessageBox.Show(this,
                 "Die aktuell installierten Profilstände werden verbindlich in diesem Projekt hinterlegt:\n\n" + string.Join("\n", before) +
                 "\n\nDies ist eine bewusste Projektmigration. Fortfahren?",
-                "Profilstände übernehmen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                "Profilstände übernehmen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            RequireCurrentEditorProfiles();
+            ProjectDraftFactory.Synchronize(editorProject, editorLibrary);
             ProfileBindingService.BindCurrent(editorProject, editorLibrary);
             SetEditorDirty(true);
             RefreshProfileBindingStatus();
             EditorValidation.Text = "Aktuelle Profilversionen und Inhaltsfingerabdrücke wurden verbindlich übernommen. Bitte Projekt speichern.";
         }
         catch (Exception exception) { ShowError(exception); }
+    }
+
+    private void RequireCurrentEditorProfiles()
+    {
+        if (editorProject is null || editorLibrary is null) throw new InvalidOperationException("Kein Projekt geöffnet.");
+        try
+        {
+            var current = LoadProfileLibrary();
+            foreach (var id in editorProject.Profiles.Customers.Prepend(editorProject.Profiles.Base))
+                ProfileListRow.Create(editorLibrary.Get(id)).RequireCurrent(current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or JsonException)
+        {
+            EditorReloadProfilesButton.Visibility = Visibility.Visible;
+            EditorProfileConflict.Text = "Die Profilbibliothek hat sich geändert oder ist nicht erreichbar. Bitte die Quelle prüfen und die Profile neu laden.";
+            EditorProfileConflict.Visibility = Visibility.Visible;
+            RefreshEditorWorkflow();
+            throw;
+        }
     }
 
     private void RefreshProfileBindingStatus()
@@ -371,7 +488,13 @@ public partial class MainWindow
         }
         else
         {
-            EditorProfileBindingStatus.Text = "Build gesperrt: " + string.Join(" · ", failures.Select(ProfileBindingService.DescribeFailure));
+            EditorProfileBindingStatus.Text = settings.ExpertMode
+                ? "Build gesperrt: " + string.Join(" · ", failures.Select(ProfileBindingService.DescribeFailure))
+                : "Vor dem Erstellen prüfen und bestätigen · " + string.Join(" · ", failures.Select(status =>
+                    $"{editorLibrary.Get(status.ProfileId).Profile.Name} ({status.ProfileId}) · " +
+                    (status.State == ProfileBindingState.Missing ? $"neu gewählt, Version {status.CurrentVersion}"
+                        : status.State == ProfileBindingState.VersionMismatch ? $"Version {status.BoundVersion} → {status.CurrentVersion}"
+                        : $"Inhalt bei gleicher Version {status.CurrentVersion} geändert")));
             EditorProfileBindingStatus.Foreground = System.Windows.Media.Brushes.DarkRed;
             EditorBindProfilesButton.IsEnabled = true;
             EditorBuildButton.IsEnabled = false;
@@ -601,16 +724,21 @@ public partial class MainWindow
         var vaultExists = !string.IsNullOrWhiteSpace(editorSourcePath) && File.Exists(ProjectKeyVault.GetPath(editorSourcePath));
         var sourceConflict = catalogBinding is not null && (editorVaultRevision.Exists || vaultExists);
         var locked = catalogBinding is null && vaultExists && editorVaultPayload is null;
-        EditorSaveButton.IsEnabled = !sourceConflict && !locked;
+        var definitionIssues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: false);
+        var needsAddition = definitionIssues.Any(issue => issue.Code.StartsWith("EXTENSION_", StringComparison.Ordinal));
+        var needsReload = EditorReloadProfilesButton.Visibility == Visibility.Visible;
+        var bindings = ProfileBindingService.Evaluate(editorProject, editorLibrary);
+        var profilesOk = !needsReload && bindings.All(item => item.IsMatch);
+        EditorSaveButton.IsEnabled = !sourceConflict && !locked && !needsAddition && !needsReload &&
+            !bindings.Any(item => item.State is ProfileBindingState.VersionMismatch or ProfileBindingState.DigestMismatch);
         ShowEditorKeyChoices(catalogBinding, vaultExists);
+        if (needsAddition || needsReload) EditorChooseLibraryButton.IsEnabled = false;
         EditorTransportSettings.IsEnabled = EditorProductiveKeyDetails.IsEnabled = catalogBinding is null && !locked;
         EditorUnlockVaultButton.Visibility = catalogBinding is null && vaultExists ? Visibility.Visible : Visibility.Collapsed;
         EditorAuditVaultButton.Visibility = catalogBinding is null && (settings.ExpertMode || IsEditorGroupVault) ? Visibility.Visible : Visibility.Collapsed;
         if (catalogBinding is not null)
         {
-            var profileOk = ProfileBindingService.Evaluate(editorProject, editorLibrary).All(item => item.IsMatch);
-            var definitionIssuesForLibrary = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: false);
-            var definitionOk = definitionIssuesForLibrary.Count == 0;
+            var definitionOk = definitionIssues.Count == 0;
             bool slotsMatch;
             try
             {
@@ -620,15 +748,17 @@ public partial class MainWindow
                         .SetEquals(catalogBinding.Bindings.Select(item => item.Slot));
             }
             catch (InvalidDataException) { slotsMatch = false; }
-            EditorWorkflowProfile.Text = profileOk ? "✓ Profile" : "! Profilbindung prüfen";
+            EditorWorkflowProfile.Text = needsAddition ? "! Zusatzprofil wählen" : profilesOk ? "✓ Profile" : "! Profilbindung prüfen";
             EditorWorkflowValues.Text = definitionOk ? "✓ Pflichtfelder" : "! Pflichtfelder prüfen";
             EditorWorkflowKeys.Text = sourceConflict ? "! Zwei Schlüsselquellen" :
                 slotsMatch ? "✓ Bibliotheksreferenzen festgelegt" : "! Bibliothekszuordnung erneuern";
             EditorWorkflowSaved.Text = !editorDirty && !string.IsNullOrWhiteSpace(editorSourcePath)
                 ? "✓ Gespeichert" : "! Noch nicht gespeichert";
             EditorNextStep.Text = sourceConflict ? "Zum Bibliotheksprojekt gehört kein eigener Vault. Prüfen Sie den Projektordner und öffnen Sie den richtigen Stand erneut."
-                : !profileOk ? "Prüfen und übernehmen Sie die aktuellen Profilstände."
-                : !definitionOk ? definitionIssuesForLibrary.First().Message
+                : needsReload ? "Laden Sie die Profile neu und prüfen Sie die Auswahl."
+                : needsAddition ? "Wählen Sie ein Zusatzprofil mit neuer Anwendung."
+                : !profilesOk ? "Prüfen und übernehmen Sie die aktuellen Profilstände."
+                : !definitionOk ? definitionIssues.First().Message
                 : !slotsMatch ? "Die benötigten Schlüsselplätze haben sich geändert. Prüfen Sie die Zuordnung erneut."
                 : "Speichern und prüfen Sie das Projekt. SieEncode prüft dabei den Zugriff auf die genauen Versionen. Es wird keine Karte beschrieben.";
             EditorKeyGuidance.Text = sourceConflict ? "Zwei Schlüsselquellen am selben Projektpfad. Speichern und Prüfen sind gesperrt." :
@@ -644,23 +774,22 @@ public partial class MainWindow
             EditorGroupRecoveryButton.Visibility = Visibility.Collapsed;
             EditorGroupProjectSetupPanel.Visibility = Visibility.Collapsed;
             EditorCreateGroupProjectButton.IsEnabled = false;
-            EditorBuildButton.IsEnabled = !sourceConflict && profileOk && definitionOk && slotsMatch;
-            var target = !profileOk ? EditorBindProfilesButton : !definitionOk ? null :
+            EditorBuildButton.IsEnabled = !sourceConflict && profilesOk && definitionOk && slotsMatch;
+            var target = !profilesOk ? EditorBindProfilesButton : !definitionOk ? null :
                 !slotsMatch ? EditorChooseLibraryButton : EditorBuildButton;
-            HighlightEditorNextAction(sourceConflict ? null : target);
-            GuideEditorTo(sourceConflict ? EditorKeySection : !profileOk ? EditorProfilesSection : !definitionOk ? InvalidProjectField() :
+            HighlightEditorNextAction(sourceConflict || needsAddition || needsReload ? null : target);
+            GuideEditorTo(sourceConflict ? EditorKeySection : !profilesOk || needsAddition
+                ? EditorProfilesSection : !definitionOk ? InvalidProjectField() :
                 !slotsMatch ? EditorKeySection : EditorSaveSection);
             return;
         }
-        var profilesOk = ProfileBindingService.Evaluate(editorProject, editorLibrary).All(status => status.IsMatch);
-        var definitionIssues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: false);
         var valuesOk = definitionIssues.Count == 0;
         var fieldIssues = definitionIssues.Where(issue =>
             !issue.Code.StartsWith("TRANSPORT_", StringComparison.Ordinal) &&
             !issue.Code.StartsWith("PRODUCTIVE_", StringComparison.Ordinal)).ToArray();
         var keyIssues = ProjectContractValidator.Validate(editorProject, editorLibrary, requireProductiveSecrets: true)
             .Where(issue => issue.Code.StartsWith("PRODUCTIVE", StringComparison.Ordinal)).ToArray();
-        var keysLoaded = !locked && keyIssues.Length == 0;
+        var keysLoaded = !needsAddition && !locked && keyIssues.Length == 0;
         var validTransport = !definitionIssues.Any(issue => issue.Code.StartsWith("TRANSPORT_", StringComparison.Ordinal));
         var backupRequired = editorProject.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase);
         var backupReady = !backupRequired || IsIndependentVaultBackupConfigured();
@@ -683,7 +812,7 @@ public partial class MainWindow
             : migrationNeedsSave ? "Speichern Sie zuerst Ihre Änderungen am bisherigen Projekt und seinen Schlüsseln."
             : "Für ein Team mit eigenen Projektschlüsseln eine Gruppe mit freigegebenem Recovery-Zugang wählen. Nach Bestätigung entsteht ein neues Projekt.";
 
-        EditorGenerateKeysButton.IsEnabled = !editorGroupRecovery && !locked;
+        EditorGenerateKeysButton.IsEnabled = !needsAddition && !needsReload && !editorGroupRecovery && !locked;
         EditorManageVaultAccessButton.Visibility = keysLoaded && existingDefinition ? Visibility.Visible : Visibility.Collapsed;
         EditorUnlockVaultButton.IsEnabled = vaultExists;
         EditorGroupRecoveryButton.Visibility = IsEditorGroupVault ? Visibility.Visible : Visibility.Collapsed;
@@ -700,7 +829,7 @@ public partial class MainWindow
         EditorAuditVaultButton.Content = IsEditorGroupVault ? editorGroupRecovery ? "Recovery-Zugang prüfen" : "Gruppen-Vault prüfen" : "Vault / Recovery prüfen";
         EditorManageVaultAccessButton.Content = IsEditorGroupVault ? "Gruppenempfänger abgleichen" : "Mehrbenutzerzugriff";
 
-        EditorWorkflowProfile.Text = profilesOk ? "✓ Profile" : "! Profile prüfen";
+        EditorWorkflowProfile.Text = needsAddition ? "! Zusatzprofil wählen" : profilesOk ? "✓ Profile" : "! Profile prüfen";
         EditorWorkflowValues.Text = fieldIssues.Length == 0 ? "✓ Pflichtfelder" : "! Pflichtfelder";
         EditorWorkflowKeys.Text = keysSafe
             ? editorVaultVersion >= KeyVaultService.CertificateVersion ? "✓ Vault geprüft + gesichert" : "✓ Vault v2 geprüft + gesichert"
@@ -708,7 +837,9 @@ public partial class MainWindow
             : keysLoaded && editorVaultVersion == 1 ? "! Vault v1 aktualisieren" : keysLoaded ? "! Vault speichern"
             : vaultExists ? "! Vault entsperren" : newDraft ? "○ Quelle wählen" : "! Vault fehlt";
         EditorWorkflowSaved.Text = saved ? "✓ Gespeichert" : "! Noch nicht gespeichert";
-        EditorNextStep.Text = !profilesOk ? "Nächster Schritt: geänderte Profilstände prüfen und bewusst übernehmen."
+        EditorNextStep.Text = needsReload ? "Laden Sie die Profile neu und prüfen Sie die Auswahl."
+            : needsAddition ? "Wählen Sie ein Zusatzprofil mit neuer Anwendung."
+            : !profilesOk ? "Nächster Schritt: geänderte Profilstände prüfen und bewusst übernehmen."
             : fieldIssues.Length > 0 ? "Nächster Schritt: " + string.Join(" ", fieldIssues.Take(3).Select(issue => issue.Message))
             : locked ? UnlockBeforeSaving
             : !keysLoaded && !newDraft ? "Zu dieser bestehenden Definition fehlt der Vault. Prüfen Sie den ursprünglichen Speicherort. Neue Schlüssel stellen frühere Schlüssel nicht wieder her."
@@ -747,8 +878,9 @@ public partial class MainWindow
             !editorKeysPersisted && !existingDefinition ? EditorSaveButton :
             !editorKeysPersisted && existingDefinition ? EditorManageVaultAccessButton :
             keysSafe ? EditorBuildButton : null;
-        HighlightEditorNextAction(nextAction);
-        GuideEditorTo(!profilesOk ? EditorProfilesSection : fieldIssues.Length > 0 ? InvalidProjectField() :
+        HighlightEditorNextAction(needsAddition || needsReload ? null : nextAction);
+        GuideEditorTo(!profilesOk || needsAddition
+            ? EditorProfilesSection : fieldIssues.Length > 0 ? InvalidProjectField() :
             keysSafe || nextAction == EditorSaveButton ? EditorSaveSection : EditorKeySection);
     }
 
@@ -784,7 +916,9 @@ public partial class MainWindow
         foreach (var field in editorTransportKeys) editorProject.Transport.ApplicationKeys[field.Id] = NormalizeHex(field.Value);
         editorProject.Productive.PiccKey = new KeyReference { Type = GetComboValue(EditorProductivePiccType), Value = NormalizeHex(EditorProductivePiccKey.Text) };
         editorProject.Productive.PiccKeySettings = GetPiccSettingsFlags();
-        editorProject.Values = editorValues.ToDictionary(field => field.Id, field => field.Value.Trim(), StringComparer.Ordinal);
+        // Only the project inputs of the additional applications are visible in extension mode.
+        // Keep the other project fields on the draft. Key values remain limited to the visible slots.
+        foreach (var field in editorValues) editorProject.Values[field.Id] = field.Value.Trim();
         var keys = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in editorProductiveKeys.GroupBy(field => field.Aid, StringComparer.OrdinalIgnoreCase))
             keys[group.Key] = group.OrderBy(field => field.Index).Select(field => NormalizeHex(field.Value)).ToList();
@@ -808,8 +942,15 @@ public partial class MainWindow
 
     private bool SaveEditorProject(bool saveAs)
     {
-        if (saveAs && IsEditorGroupVault) return SaveEditorGroupCopy();
         if (editorProject is null || editorLibrary is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
+        if (ProfileBindingService.Evaluate(editorProject, editorLibrary).Any(item =>
+            item.State is ProfileBindingState.VersionMismatch or ProfileBindingState.DigestMismatch))
+            throw new InvalidOperationException("Die geänderten Profilstände vor dem Speichern prüfen und ausdrücklich übernehmen.");
+        if (saveAs && IsEditorGroupVault)
+        {
+            RequireCurrentEditorProfiles();
+            return SaveEditorGroupCopy();
+        }
         if (editorProject.Project.KeyLibrary is null && !string.IsNullOrWhiteSpace(editorSourcePath))
         {
             if (!saveAs) RequireCurrentEditorFiles();
@@ -858,6 +999,7 @@ public partial class MainWindow
     private void WriteEditorDefinition(string target, bool saveAs)
     {
         if (editorProject is null) throw new InvalidOperationException("Kein Projekt im Editor geöffnet.");
+        RequireCurrentEditorProfiles();
         var fullTarget = Path.GetFullPath(target);
         var sameTarget = string.Equals(fullTarget, editorSourcePath, StringComparison.OrdinalIgnoreCase);
         var vaultPath = ProjectKeyVault.GetPath(fullTarget);
@@ -1231,6 +1373,7 @@ public partial class MainWindow
         CaptureEditorControls();
         if (string.IsNullOrWhiteSpace(editorSourcePath) || editorDirty)
             if (!SaveEditorProject(saveAs: false)) return;
+        RequireCurrentEditorProfiles();
         using var lease = CentralGroupPolicyWorkflow.Acquire(binding.LibraryId);
         var resolved = ResolveLibraryProject(editorSourcePath, editorLibrary, binding.LibraryId);
         if (resolved.Basis.SourceFile != editorProjectRevision)
@@ -1262,6 +1405,7 @@ public partial class MainWindow
             CaptureEditorControls();
             if (string.IsNullOrWhiteSpace(editorSourcePath) || editorDirty)
                 if (!SaveEditorProject(saveAs: false)) return;
+            RequireCurrentEditorProfiles();
             CaptureEditorControls();
             RequireCurrentEditorFiles();
             if (!editorVaultVerified) throw new InvalidOperationException("Build gesperrt: Der aktuelle Vault wurde in dieser Sitzung noch nicht erfolgreich wieder geöffnet.");
@@ -1383,6 +1527,10 @@ public partial class MainWindow
             EditorCardMode.ItemsSource = null; EditorCardModeGuidance.Text = "Neue Karte vollständig aufbauen.";
             EditorVaultStatus.Text = "Kein Vault geladen."; EditorValidation.Text = "Noch kein Projekt geladen.";
             EditorProfileBindingStatus.Text = "Kein Projekt geladen."; EditorBindProfilesButton.IsEnabled = false;
+            EditorVariantPreview.Text = "";
+            EditorProfileConflict.Visibility = EditorReloadProfilesButton.Visibility = Visibility.Collapsed;
+            EditorBaseProfile.ItemsSource = EditorCustomerProfiles.ItemsSource = null;
+            EditorAdditionalLabel.Text = "Zusatzprofile (optional)";
             EditorSaveButton.IsEnabled = false; EditorBuildButton.IsEnabled = false;
             CurrentProject.Text = "Kein Projekt ausgewählt";
             RefreshEditorWorkflow();

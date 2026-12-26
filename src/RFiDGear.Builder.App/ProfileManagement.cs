@@ -11,13 +11,75 @@ namespace RFiDGear.Builder.App;
 
 public partial class MainWindow
 {
-    private void ProfilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private ProfileListRow[] profileRows = [];
+
+    private void LoadProfiles(string? selectId = null)
     {
-        var enabled = ProfilesGrid.SelectedItem is ProfileListRow { Source: not "Gebündelt" };
-        ProfileEditButton.IsEnabled = enabled;
-        ProfileDuplicateButton.IsEnabled = enabled;
-        ProfileExportButton.IsEnabled = ProfilesGrid.SelectedItem is ProfileListRow;
-        ProfileHistoryButton.IsEnabled = enabled;
+        var library = LoadProfileLibrary();
+        profileRows = library.Profiles
+            .OrderBy(item => item.Profile.Kind, StringComparer.Ordinal)
+            .ThenBy(item => item.Profile.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.Profile.Id, StringComparer.Ordinal)
+            .Select(profile => ProfileListRow.Create(profile, profileStore.IsManaged(profile)
+                ? "Verwaltet" : "Schreibgeschützt")).ToArray();
+        ProfilesPathText.Text = $"Grundprofile: {profileStore.BaseDirectory}\nZusatzprofile: {profileStore.UserDirectory}";
+        if (selectId is not null)
+        {
+            ProfileFilter.SelectedIndex = 0;
+            ProfileSearch.Clear();
+        }
+        ApplyProfileFilter(selectId ?? (ProfilesGrid.SelectedItem as ProfileListRow)?.Id);
+        if (!profileRows.Any(row => row.IsBase)) ProfileCreationTools.IsExpanded = true;
+        RefreshDiffProfiles(library);
+    }
+
+    private void ProfileFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        if (ProfilesGrid is not null) ApplyProfileFilter((ProfilesGrid.SelectedItem as ProfileListRow)?.Id);
+    }
+
+    private void ApplyProfileFilter(string? selectId)
+    {
+        var kind = (ProfileFilter.SelectedItem as ComboBoxItem)?.Tag as string;
+        var rows = profileRows.Where(row => (kind is null || row.Kind == kind) && row.Matches(ProfileSearch.Text)).ToArray();
+        ProfilesGrid.ItemsSource = rows;
+        ProfilesGrid.SelectedItem = rows.SingleOrDefault(row => row.Id == selectId);
+        if (ProfilesGrid.SelectedItem is ProfileListRow selected) ProfilesGrid.ScrollIntoView(selected);
+        var bases = profileRows.Count(row => row.IsBase);
+        ProfileCount.Text = $"{rows.Length} von {profileRows.Length} angezeigt · {bases} Grundprofile · {profileRows.Length - bases} Zusatzprofile";
+        UpdateProfileActions();
+    }
+
+    private void ProfilesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateProfileActions();
+
+    private void UpdateProfileActions()
+    {
+        var row = ProfilesGrid.SelectedItem as ProfileListRow;
+        var managed = row is { Source: "Verwaltet" };
+        ProfileEditButton.IsEnabled = ProfileHistoryButton.IsEnabled = managed;
+        ProfileDuplicateButton.IsEnabled = ProfileExportButton.IsEnabled = row is not null;
+        ProfileStartButton.IsEnabled = row is { IsBase: true };
+        ProfileStartButton.Visibility = ProfileStartButton.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+        ProfileSelectionActions.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
+        ProfileSelectionTitle.Text = row?.Identity ?? (profileRows.Length == 0
+            ? "Noch keine Profile. Legen Sie unten ein Grundprofil an oder importieren Sie eine Vorlage."
+            : ProfilesGrid.Items.Count == 0 ? "Keine Treffer. Leeren Sie die Suche und wählen Sie „Alle Profile“."
+            : "Wählen Sie ein Profil aus, um Eingaben und mögliche Aktionen zu sehen.");
+        ProfileSelectionInputs.Text = row?.Requirements ?? "";
+        ProfileSelectionStructure.Text = row?.Structure ?? "";
+        ProfileDuplicateButton.Content = row is { IsBase: true } ? "Neue Variante erstellen" : "Zusatzprofil duplizieren";
+        ProfileSelectionHint.Text = !managed ? "Diese Vorlage ist schreibgeschützt. Für Änderungen eine eigene Kopie anlegen."
+            : row is { IsBase: true } ? "Bearbeiten ergibt eine neue Version derselben ID. Eine Variante erhält eine eigene ID und bleibt separat wählbar."
+            : "Das Zusatzprofil kann im Projekt mit einem Grundprofil kombiniert werden.";
+    }
+
+    private void StartProfileProject_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (ProfilesGrid.SelectedItem is ProfileListRow { IsBase: true } row) StartProjectWithVariant(row);
+        }
+        catch (Exception exception) { ShowError(exception); }
     }
 
     private void NewProfile_Click(object sender, RoutedEventArgs e)
@@ -37,20 +99,23 @@ public partial class MainWindow
                 InitialDirectory = Directory.Exists(profileStore.BaseDirectory) ? profileStore.BaseDirectory : null
             };
             if (dialog.ShowDialog(this) != true) return;
-            using var stream = File.OpenRead(dialog.FileName);
-            var profile = JsonSerializer.Deserialize<ProfileDefinition>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                ?? throw new InvalidDataException("Die ausgewählte Profildatei ist leer.");
+            ProfileDefinition profile;
+            using (var stream = File.OpenRead(dialog.FileName))
+                profile = JsonSerializer.Deserialize<ProfileDefinition>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new InvalidDataException("Die ausgewählte Profildatei ist leer.");
             if (!string.Equals(profile.Profile.Kind, "base", StringComparison.Ordinal))
                 throw new InvalidDataException("Die ausgewählte Datei ist kein Grundprofil (profile.kind muss 'base' sein).");
             var issues = ProfileValidator.Validate(profile);
             if (issues.Count > 0)
                 throw new InvalidDataException(string.Join(Environment.NewLine, issues.Select(issue => $"{issue.Code}: {issue.Message}")));
             var digest = ProfileIdentityService.ComputeDigest(profile);
-            var summary = $"ID: {profile.Profile.Id}\nName: {profile.Profile.Name}\nVersion: {profile.Profile.Version}\nApplications: {profile.Applications.Count}\nFingerprint: {digest[..12]}\n\n" +
-                "Das Grundprofil wird in die gemeinsame Profilbibliothek übernommen. Bereits gebundene Projekte wechseln niemals still auf den neuen Inhalt. Import fortsetzen?";
-            if (MessageBox.Show(this, summary, "Grundprofil kontrolliert importieren", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var path = profileStore.SaveBase(profile);
-            LoadProfiles();
+            var expected = ConcurrentFileWriter.Capture(profileStore.GetBasePath(profile.Profile.Id));
+            var summary = $"ID: {profile.Profile.Id}\nName: {profile.Profile.Name}\nVersion: {profile.Profile.Version}\nAnwendungen: {profile.Applications.Count}\nFingerabdruck: {digest[..12]}\n\n" +
+                (expected.Exists ? "Diese ID ist schon vergeben. Der bisherige Stand wird bei einer Änderung archiviert. " : "") +
+                "Bestehende Projekte behalten ihre Profilbindung. Grundprofil importieren?";
+            if (MessageBox.Show(this, summary, "Grundprofil kontrolliert importieren", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var path = profileStore.SaveBase(profile, expected);
+            LoadProfiles(profile.Profile.Id);
             RefreshOpenEditorAfterProfileLibraryChange();
             SetStatus("Grundprofil importiert und validiert: " + path);
         }
@@ -120,11 +185,14 @@ public partial class MainWindow
             var issues = ProfileValidator.Validate(window.Proposal);
             if (issues.Count > 0) throw new InvalidDataException(string.Join(Environment.NewLine, issues.Select(issue => $"{issue.Code}: {issue.Message}")));
             var digest = ProfileIdentityService.ComputeDigest(window.Proposal);
+            var expected = ConcurrentFileWriter.Capture(profileStore.GetBasePath(window.Proposal.Profile.Id));
             if (MessageBox.Show(this,
-                $"Grundprofil: {window.Proposal.Profile.Name}\nID: {window.Proposal.Profile.Id}\nVersion: {window.Proposal.Profile.Version}\nApplications: {window.Proposal.Applications.Count}\nFingerprint: {digest[..12]}\n\nSchlüsselwerte wurden nicht übernommen. Grundprofil jetzt speichern?",
-                "rfPrj als Grundprofil übernehmen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var path = profileStore.SaveBase(window.Proposal);
-            LoadProfiles();
+                $"Grundprofil: {window.Proposal.Profile.Name}\nID: {window.Proposal.Profile.Id}\nVersion: {window.Proposal.Profile.Version}\nAnwendungen: {window.Proposal.Applications.Count}\nFingerabdruck: {digest[..12]}\n\n" +
+                (expected.Exists ? "Diese ID ist schon vergeben. Der bisherige Stand wird bei einer Änderung archiviert. " : "") +
+                "Schlüsselwerte wurden nicht übernommen. Grundprofil jetzt speichern?",
+                "rfPrj als Grundprofil übernehmen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var path = profileStore.SaveBase(window.Proposal, expected);
+            LoadProfiles(window.Proposal.Profile.Id);
             RefreshOpenEditorAfterProfileLibraryChange();
             SetStatus("Grundprofil keywertfrei aus rfPrj abgeleitet: " + path);
         }
@@ -136,8 +204,8 @@ public partial class MainWindow
         try
         {
             if (ProfilesGrid.SelectedItem is not ProfileListRow row) throw new InvalidOperationException("Bitte zuerst ein Profil auswählen.");
-            if (row.Source == "Gebündelt") throw new InvalidOperationException("Ein gebündeltes Profil ist schreibgeschützt.");
-            OpenProfileEditor(LoadProfileLibrary().Get(row.Id), false);
+            if (row.Source != "Verwaltet") throw new InvalidOperationException("Bitte zuerst eine eigene Kopie der schreibgeschützten Vorlage anlegen.");
+            OpenProfileEditor(row.RequireCurrent(LoadProfileLibrary()), false);
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -146,12 +214,13 @@ public partial class MainWindow
     {
         try
         {
-            if (ProfilesGrid.SelectedItem is not ProfileListRow { Kind: "customer" } row)
-                throw new InvalidOperationException("Bitte zuerst ein Kundenprofil auswählen.");
+            if (ProfilesGrid.SelectedItem is not ProfileListRow row) return;
             var library = LoadProfileLibrary();
-            var draft = new ProfileEditingService().CreateCloneDraft(library.Get(row.Id), library.Profiles.Select(profile => profile.Profile.Id));
-            SetStatus($"Profil '{row.Id}' als neuen Entwurf '{draft.Profile.Id}' dupliziert. Vor dem Speichern ID, Kennung, Name und fachlichen Inhalt prüfen.");
-            OpenProfileEditor(draft, true);
+            var source = row.RequireCurrent(library);
+            var ids = library.Profiles.Select(item => item.Profile.Id);
+            var editing = new ProfileEditingService();
+            var draft = row.IsBase ? editing.CreateBaseVariantDraft(source, ids) : editing.CreateCloneDraft(source, ids);
+            OpenProfileEditor(draft, true, copyDraft: true);
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -162,7 +231,7 @@ public partial class MainWindow
         {
             if (ProfilesGrid.SelectedItem is not ProfileListRow row)
                 throw new InvalidOperationException("Bitte zuerst ein Profil auswählen.");
-            var profile = LoadProfileLibrary().Get(row.Id);
+            var profile = row.RequireCurrent(LoadProfileLibrary());
             Directory.CreateDirectory(profileStore.UserDirectory);
             var dialog = new SaveFileDialog
             {
@@ -182,12 +251,12 @@ public partial class MainWindow
         catch (Exception exception) { ShowError(exception); }
     }
 
-    private void OpenProfileEditor(ProfileDefinition profile, bool isNew)
+    private void OpenProfileEditor(ProfileDefinition profile, bool isNew, bool copyDraft = false)
     {
-        var window = new ProfileEditorWindow(profile, profileStore, isNew) { Owner = this };
+        var window = new ProfileEditorWindow(profile, profileStore, isNew, copyDraft) { Owner = this };
         if (window.ShowDialog() == true)
         {
-            LoadProfiles();
+            LoadProfiles(window.SavedProfileId);
             RefreshOpenEditorAfterProfileLibraryChange();
             SetStatus("Profil dauerhaft gespeichert: " + window.SavedPath);
         }
@@ -197,14 +266,14 @@ public partial class MainWindow
     {
         try
         {
-            if (ProfilesGrid.SelectedItem is not ProfileListRow { Kind: "customer" } row)
-                throw new InvalidOperationException("Bitte zuerst ein Kundenprofil auswählen.");
+            if (ProfilesGrid.SelectedItem is not ProfileListRow { Source: "Verwaltet" } row) return;
+            row.RequireCurrent(LoadProfileLibrary());
             var window = new ProfileHistoryWindow(profileStore, row.Id) { Owner = this };
             if (window.ShowDialog() == true)
             {
-                LoadProfiles();
+                LoadProfiles(row.Id);
                 RefreshOpenEditorAfterProfileLibraryChange();
-                SetStatus("Kundenprofil aus der Historie als neue Version wiederhergestellt: " + window.RestoredPath);
+                SetStatus(row.KindLabel + " als neue Version wiederhergestellt: " + window.RestoredPath);
             }
         }
         catch (Exception exception) { ShowError(exception); }
@@ -218,10 +287,20 @@ public partial class MainWindow
 
     private void RefreshOpenEditorAfterProfileLibraryChange()
     {
-        if (editorProject is null) return;
-        var library = LoadEditorLibrary();
+        if (editorProject is null || editorLibrary is null) return;
+        var library = LoadProfileLibrary();
+        var next = library.Compose(editorProject.Profiles.Base, editorProject.Profiles.Customers);
+        EnsureKeyFieldsRetained(next);
+        var selectedChanged = next.Profiles.Any(profile =>
+            ProfileIdentityService.ComputeDigest(profile) != ProfileIdentityService.ComputeDigest(editorLibrary.Get(profile.Profile.Id)));
         var before = JsonSerializer.SerializeToNode(editorProject, ProjectJson.Options);
         ProjectDraftFactory.Synchronize(editorProject, library);
+        editorLibrary = library;
+        if (selectedChanged)
+        {
+            editorVaultVerified = false;
+            editorKeysPersisted = false;
+        }
         var changed = !System.Text.Json.Nodes.JsonNode.DeepEquals(before,
             JsonSerializer.SerializeToNode(editorProject, ProjectJson.Options));
         suppressEditorChanges = true;
@@ -229,6 +308,7 @@ public partial class MainWindow
         {
             RefreshEditorProfileChoices(library);
             PopulateDynamicEditorFields();
+            EditorProfileConflict.Visibility = EditorReloadProfilesButton.Visibility = Visibility.Collapsed;
         }
         finally { suppressEditorChanges = false; }
         SetEditorDirty(editorDirty || changed);
@@ -265,5 +345,3 @@ public partial class MainWindow
         catch (Exception exception) { ShowError(exception); }
     }
 }
-
-public sealed record ProfileListRow(string Id, string Kind, string Version, string Name, string Source);

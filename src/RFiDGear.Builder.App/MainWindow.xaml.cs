@@ -2420,27 +2420,6 @@ public partial class MainWindow : Window
         catch (Exception exception) { ShowError(exception); }
     }
 
-    private void LoadProfiles()
-    {
-        var library = LoadProfileLibrary();
-        var persistentIds = Directory.Exists(profileStore.UserDirectory)
-            ? Directory.EnumerateFiles(profileStore.UserDirectory, "*.json").Select(path => Path.GetFileNameWithoutExtension(path)!).ToHashSet(StringComparer.Ordinal)
-            : new HashSet<string>(StringComparer.Ordinal);
-        var managedBaseIds = Directory.Exists(profileStore.BaseDirectory)
-            ? Directory.EnumerateFiles(profileStore.BaseDirectory, "*.json").Select(path => Path.GetFileNameWithoutExtension(path)!).ToHashSet(StringComparer.Ordinal)
-            : new HashSet<string>(StringComparer.Ordinal);
-        ProfilesGrid.ItemsSource = library.Profiles.OrderBy(profile => profile.Profile.Kind).ThenBy(profile => profile.Profile.Id).Select(profile => new ProfileListRow(
-            profile.Profile.Id, profile.Profile.Kind, profile.Profile.Version, profile.Profile.Name,
-            managedBaseIds.Contains(profile.Profile.Id) ? "Verwaltetes Grundprofil" : persistentIds.Contains(profile.Profile.Id) ? "Kundenprofil" : "Gebündelt")).ToArray();
-        ProfilesPathText.Text = $"Grundprofile: {profileStore.BaseDirectory}\nKundenprofile: {profileStore.UserDirectory}";
-        var customerSelected = ProfilesGrid.SelectedItem is ProfileListRow { Kind: "customer" };
-        ProfileEditButton.IsEnabled = ProfilesGrid.SelectedItem is ProfileListRow { Source: not "Gebündelt" };
-        ProfileDuplicateButton.IsEnabled = customerSelected;
-        ProfileExportButton.IsEnabled = ProfilesGrid.SelectedItem is ProfileListRow;
-        ProfileHistoryButton.IsEnabled = customerSelected;
-        RefreshDiffProfiles(library);
-    }
-
     private ProfileLibrary LoadProfileLibrary() => profileStore.Load();
 
     private void UpdateRFiDGearVersion(string? path = null)

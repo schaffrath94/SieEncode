@@ -158,5 +158,27 @@
     <Style TargetType="DataGrid"><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="RowHeight" Value="38"/><Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#E4EAEB"/><Setter Property="AlternatingRowBackground" Value="#F8FAFA"/><Setter Property="RowBackground" Value="White"/><Setter Property="HeadersVisibility" Value="Column"/></Style>
     <Style TargetType="DataGridColumnHeader"><Setter Property="Height" Value="38"/><Setter Property="Background" Value="#EAF0F1"/><Setter Property="Foreground" Value="#29464B"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="10,0"/><Setter Property="BorderBrush" Value="#D3DEE0"/><Setter Property="BorderThickness" Value="0,0,1,1"/></Style>
     <Style TargetType="DataGridCell"><Setter Property="Padding" Value="10,0"/><Setter Property="BorderThickness" Value="0"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <!-- Inactive selections stay recognizable while the user is typing in the profile filter. -->
+    <Style x:Key="ProfileGridCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#CDECEF"/>
+          <Setter Property="Foreground" Value="{StaticResource PrimaryDarkBrush}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="ProfileGridText" TargetType="TextBlock">
+      <Setter Property="Margin" Value="10,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+    <DataTemplate x:Key="ProfileNameCell">
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="{Binding Name}" Style="{StaticResource ProfileGridText}" FontWeight="SemiBold"/>
+        <TextBlock Text="{Binding Id, StringFormat=ID {0}}" Style="{StaticResource ProfileGridText}"
+                   Foreground="{StaticResource MutedTextBrush}" FontSize="12"/>
+      </StackPanel>
+    </DataTemplate>
   </Application.Resources>
 </Application>

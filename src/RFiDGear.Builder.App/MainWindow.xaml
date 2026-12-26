@@ -259,21 +259,31 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <StackPanel>
-                    <TextBlock Text="Grundprofil" FontWeight="SemiBold" Margin="4,0,4,4"/>
+                    <TextBlock Text="Grundprofil · Variante" FontWeight="SemiBold" Margin="4,0,4,4"/>
                     <ComboBox x:Name="EditorBaseProfile" DisplayMemberPath="Display" SelectedValuePath="Id" SelectionChanged="EditorProfileSelection_Changed"
-                              ToolTip="{Binding SelectedItem.Id, RelativeSource={RelativeSource Self}}"/>
+                              ToolTip="{Binding SelectedItem.Id, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Grundprofil"/>
+                    <TextBlock x:Name="EditorVariantPreview" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="4,4,4,0"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2">
-                    <TextBlock Text="Zusatzprofile (optional)" FontWeight="SemiBold" Margin="4,0,4,4"/>
+                    <TextBlock x:Name="EditorAdditionalLabel" Text="Zusatzprofile (optional)" FontWeight="SemiBold" Margin="4,0,4,4"/>
                     <TextBlock x:Name="EditorNoAdditionalProfiles" Text="Keine Zusatzprofile vorhanden." Foreground="{StaticResource MutedTextBrush}" Margin="4,9" TextWrapping="Wrap"/>
                     <ListBox x:Name="EditorCustomerProfiles" SelectionMode="Multiple" MinHeight="52" MaxHeight="156"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="EditorProfileSelection_Changed">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate><TextBlock Text="{Binding Display}" ToolTip="{Binding Id}" TextWrapping="Wrap"/></DataTemplate>
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="EditorProfileSelection_Changed"
+                             AutomationProperties.Name="Zusatzprofile">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <DockPanel>
+                            <CheckBox Focusable="False" IsHitTestVisible="False" Margin="0,0,7,0" VerticalAlignment="Center"
+                                      IsChecked="{Binding IsSelected, Mode=OneWay, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                            <TextBlock Text="{Binding Display}" ToolTip="{Binding Id}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </DockPanel>
+                        </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                   </StackPanel>
                 </Grid>
+                <TextBlock x:Name="EditorProfileConflict" TextWrapping="Wrap" Visibility="Collapsed" Foreground="#973314" FontWeight="SemiBold" Margin="4,6,4,0"/>
+                <Button x:Name="EditorReloadProfilesButton" Visibility="Collapsed" Content="Profile neu laden" Click="ReloadProfiles_Click" HorizontalAlignment="Left"/>
                 <Border x:Name="EditorProfileNotice" Margin="0,6,0,0" CornerRadius="4" Padding="5">
                   <StackPanel>
                     <TextBlock x:Name="EditorProfileBindingStatus" Text="Profilbindung wird geprüft." TextWrapping="Wrap"/>
@@ -443,12 +453,79 @@
 
         <ScrollViewer x:Name="PageProfiles" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <TextBlock Text="Ein Projekt verwendet genau ein Grundprofil und optional mehrere Kundenprofile. Verwaltete Grundprofile können kontrolliert importiert und versioniert gemeinsam bereitgestellt werden; Änderungen bestehender Projekte bleiben durch Profilfingerprints gesperrt, bis sie bewusst neu gebunden werden." Foreground="#526B70" Margin="0,5,0,12" TextWrapping="Wrap"/>
-            <GroupBox Header="Grundprofile"><StackPanel><WrapPanel><Button x:Name="ProfileNewBaseButton" Content="Neues Grundprofil" Click="NewBaseProfile_Click" Style="{StaticResource PrimaryButton}"/><Button x:Name="ProfileImportBaseButton" Content="Aus JSON importieren" Click="ImportBaseProfile_Click"/><Button x:Name="ProfileImportBaseRfPrjButton" Content="Aus rfPrj ableiten" Click="ImportBaseFromRfPrj_Click"/><Button Content="Grundprofilordner öffnen" Click="OpenBaseProfileFolder_Click"/></WrapPanel><TextBlock Text="Mehrere Grundprofile sind erlaubt und vollständig im GUI bearbeitbar. SieEncode liefert keine fachlichen Grund- oder Kundenprofile mit." Foreground="#526B70" Margin="4,4" TextWrapping="Wrap"/></StackPanel></GroupBox>
-            <GroupBox Header="Kunden- und Zusatzprofile"><WrapPanel><Button x:Name="ProfileNewButton" Content="Neues Zusatzprofil" Click="NewProfile_Click" Style="{StaticResource PrimaryButton}"/><Button x:Name="ProfileImportButton" Content="Bestehendes rfPrj importieren" Click="ImportRfPrjProfile_Click"/><Button x:Name="ProfileEditButton" Content="Ausgewähltes Profil bearbeiten" Click="EditProfile_Click"/><Button x:Name="ProfileDuplicateButton" Content="Zusatzprofil duplizieren" Click="DuplicateProfile_Click"/><Button x:Name="ProfileExportButton" Content="Kodiervorschrift exportieren" Click="ExportProfile_Click"/><Button x:Name="ProfileHistoryButton" Content="Historie / Wiederherstellen" Click="ProfileHistory_Click"/><Button Content="Profile neu laden" Click="ReloadProfiles_Click"/><Button Content="Zusatzprofilordner öffnen" Click="OpenProfileFolder_Click"/><Button Content="Historienordner öffnen" Click="OpenProfileHistoryFolder_Click"/></WrapPanel></GroupBox>
-            <DataGrid x:Name="ProfilesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" MinHeight="330" Margin="0,8" SelectionChanged="ProfilesGrid_SelectionChanged"><DataGrid.Columns><DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="2*"/><DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="*"/><DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/><DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Quelle" Binding="{Binding Source}" Width="1.4*"/></DataGrid.Columns></DataGrid>
-            <TextBlock x:Name="ProfilesPathText" Foreground="#607D86" FontFamily="Consolas" Margin="4,8" TextWrapping="Wrap"/>
-            <TextBlock Text="Hinweis: Freie/Never-Schlüsselnummern werden bewusst nicht angeboten. Dateirechte referenzieren ausschließlich vorhandene Key-Slots 0 bis KeyCount−1." Foreground="#8A5A00" Margin="4,4" TextWrapping="Wrap"/>
+              <TextBlock Text="Ein Grundprofil legt die Variante fest. Zusatzprofile erweitern sie um weitere Anwendungen und Felder."
+                         Foreground="{StaticResource MutedTextBrush}" Margin="4,0,4,8" TextWrapping="Wrap"/>
+              <DockPanel>
+                <TextBlock Text="Suche" VerticalAlignment="Center" Margin="4,0,6,0"/>
+                <Button DockPanel.Dock="Right" Content="Profile neu laden" Click="ReloadProfiles_Click"/>
+                <ComboBox x:Name="ProfileFilter" DockPanel.Dock="Right" MinWidth="145" AutomationProperties.Name="Profilart"
+                          SelectionChanged="ProfileFilter_Changed">
+                  <ComboBoxItem Content="Alle Profile" IsSelected="True"/>
+                  <ComboBoxItem Content="Grundprofile" Tag="base"/>
+                  <ComboBoxItem Content="Zusatzprofile" Tag="customer"/>
+                </ComboBox>
+                <TextBox x:Name="ProfileSearch" ToolTip="Name, ID, Code, Version, Anwendung oder Eingabefeld"
+                         AutomationProperties.Name="Profile durchsuchen" TextChanged="ProfileFilter_Changed"/>
+              </DockPanel>
+              <TextBlock x:Name="ProfileCount" Foreground="{StaticResource MutedTextBrush}" Margin="4,3,4,6" TextWrapping="Wrap"/>
+              <DataGrid x:Name="ProfilesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                        IsSynchronizedWithCurrentItem="False" MinHeight="90" MaxHeight="244" Margin="4,0,4,8"
+                        RowHeight="50" CellStyle="{StaticResource ProfileGridCell}"
+                        SelectionChanged="ProfilesGrid_SelectionChanged" AutomationProperties.Name="Profile">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Profil und ID" SortMemberPath="Name" Width="2*" MinWidth="135" CellTemplate="{StaticResource ProfileNameCell}"/>
+                  <DataGridTextColumn Header="Art" Binding="{Binding KindLabel}" Width="116" ElementStyle="{StaticResource ProfileGridText}"/>
+                  <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="84" ElementStyle="{StaticResource ProfileGridText}"/>
+                  <DataGridTextColumn Header="Eingaben je Karte" Binding="{Binding CardFields}" Width="2.5*" MinWidth="150" ElementStyle="{StaticResource ProfileGridText}"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <Border Background="White" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="4,0,4,8">
+                <StackPanel>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="ProfileStartButton" Content="Projekt mit dieser Variante" Click="StartProfileProject_Click" Style="{StaticResource PrimaryButton}"/>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="ProfileSelectionTitle" FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,0"/>
+                      <TextBlock x:Name="ProfileSelectionStructure" TextWrapping="Wrap" Margin="4,3,4,0" Foreground="{StaticResource MutedTextBrush}"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <StackPanel x:Name="ProfileSelectionActions" Visibility="Collapsed">
+                    <TextBlock x:Name="ProfileSelectionInputs" TextWrapping="Wrap" Margin="4,6,4,8"/>
+                    <WrapPanel>
+                      <Button x:Name="ProfileEditButton" Content="Ausgewähltes Profil bearbeiten" Click="EditProfile_Click" Style="{StaticResource CompactButton}"/>
+                      <Button x:Name="ProfileDuplicateButton" Content="Zusatzprofil duplizieren" Click="DuplicateProfile_Click" Style="{StaticResource CompactButton}"/>
+                      <Button x:Name="ProfileHistoryButton" Content="Historie / Wiederherstellen" Click="ProfileHistory_Click" Style="{StaticResource CompactButton}"/>
+                      <Button x:Name="ProfileExportButton" Content="Kodiervorschrift exportieren" Click="ExportProfile_Click" Style="{StaticResource CompactButton}"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="ProfileSelectionHint" TextWrapping="Wrap" Margin="4,4,4,0" Foreground="{StaticResource MutedTextBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Expander x:Name="ProfileCreationTools" Header="Profile anlegen und importieren" Margin="4,4">
+                <StackPanel Margin="10,8">
+                  <TextBlock Text="Grundprofile" FontWeight="SemiBold" Margin="4,0"/>
+                  <WrapPanel>
+                    <Button x:Name="ProfileNewBaseButton" Content="Neues Grundprofil" Click="NewBaseProfile_Click"/>
+                    <Button x:Name="ProfileImportBaseButton" Content="Aus JSON importieren" Click="ImportBaseProfile_Click"/>
+                    <Button x:Name="ProfileImportBaseRfPrjButton" Content="Aus rfPrj ableiten" Click="ImportBaseFromRfPrj_Click"/>
+                  </WrapPanel>
+                  <TextBlock Text="Zusatzprofile" FontWeight="SemiBold" Margin="4,8,4,0"/>
+                  <WrapPanel>
+                    <Button x:Name="ProfileNewButton" Content="Neues Zusatzprofil" Click="NewProfile_Click"/>
+                    <Button x:Name="ProfileImportButton" Content="Bestehendes rfPrj importieren" Click="ImportRfPrjProfile_Click"/>
+                  </WrapPanel>
+                  <TextBlock Text="Dateirechte dürfen nur auf vorhandene Schlüsselplätze verweisen. Die Werte Free und Never sind gesperrt." Foreground="#8A5A00" TextWrapping="Wrap" Margin="4"/>
+                </StackPanel>
+              </Expander>
+              <Expander Header="Profilordner und Historie" Margin="4,4">
+                <StackPanel Margin="10,8">
+                  <TextBlock x:Name="ProfilesPathText" Foreground="{StaticResource MutedTextBrush}" FontFamily="Consolas" Margin="4,4" TextWrapping="Wrap"/>
+                  <WrapPanel>
+                    <Button Content="Grundprofilordner öffnen" Click="OpenBaseProfileFolder_Click"/>
+                    <Button Content="Zusatzprofilordner öffnen" Click="OpenProfileFolder_Click"/>
+                    <Button Content="Historienordner öffnen" Click="OpenProfileHistoryFolder_Click"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Expander>
           </StackPanel>
         </ScrollViewer>
 

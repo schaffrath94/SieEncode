@@ -35,7 +35,8 @@ public partial class ProfileHistoryWindow : Window
     {
         var rows = history.List(profileId).Select(entry => new ProfileHistoryRow(entry)).ToArray();
         HistoryGrid.ItemsSource = rows;
-        HistoryIntro.Text = $"Kundenprofil {profileId} · {rows.Count(row => !row.Entry.IsCurrent)} archivierte Vorgängerversion(en). Beschädigte oder veränderte Archive werden nicht zur Wiederherstellung freigegeben.";
+        var kind = rows.Single(row => row.Entry.IsCurrent).Entry.Kind == "base" ? "Grundprofil" : "Zusatzprofil";
+        HistoryIntro.Text = $"{kind} {profileId} · {rows.Count(row => !row.Entry.IsCurrent)} archivierte Vorgängerversion(en). Eine Wiederherstellung erzeugt eine neue Version derselben Profil-ID.";
         HistoryGrid.SelectedItem = rows.FirstOrDefault(row => !row.Entry.IsCurrent) ?? rows.FirstOrDefault();
     }
 
@@ -69,7 +70,7 @@ public partial class ProfileHistoryWindow : Window
                 $"Historienversion {selected.Entry.Version} wird als neue Version '{newVersion}' aktiviert.\n\n" +
                 $"Fachlicher Vergleich: {report.Added} hinzugefügt, {report.Removed} entfernt, {report.Changed} geändert.\n" +
                 "Der aktuelle Stand wird archiviert. Bestehende Projekte bleiben an ihren bisherigen Fingerabdruck gebunden und müssen bei Bedarf bewusst migriert werden.\n\nFortfahren?",
-                "Profilversion wiederherstellen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                "Profilversion wiederherstellen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var result = history.RestoreAsNewVersion(selected.Entry, newVersion);
             RestoredPath = result.ProfilePath;
             MessageBox.Show(this, $"Profil wurde als Version {result.Version} wiederhergestellt.\nVorgänger des neuen Stands: {result.PreviousVersion}\n\n{result.ProfilePath}", "Profilhistorie", MessageBoxButton.OK, MessageBoxImage.Information);

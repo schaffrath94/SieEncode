@@ -139,6 +139,7 @@ public partial class MainWindow
         VerifyConstrainedLayoutContract(checks);
         VerifyIsolatedProjectFlows(checks);
         VerifyProfileRefreshDirtyState(checks);
+        VerifyProfileVariants(Path.Combine(startupRoot, "profile-variants"), checks);
         VerifyMissingVaultGuidance(checks);
         VerifyEditorVaultButtons(checks);
 

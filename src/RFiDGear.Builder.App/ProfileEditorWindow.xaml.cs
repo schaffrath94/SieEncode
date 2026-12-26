@@ -21,22 +21,44 @@ public partial class ProfileEditorWindow : Window
     private bool loading;
     private bool dirty;
     private bool saved;
-    private FileRevision sourceRevision;
+    private readonly FileRevision sourceRevision;
+    private readonly bool copyDraft;
+    internal string SavedProfileId => profile.Profile.Id;
 
-    public ProfileEditorWindow(ProfileDefinition source, ProfileStore store, bool isNew)
+    public ProfileEditorWindow(ProfileDefinition source, ProfileStore store, bool isNew, bool copyDraft = false)
     {
         InitializeComponent();
+        Height = Math.Min(Height, Math.Max(MinHeight, SystemParameters.WorkArea.Height - 24));
+        Width = Math.Min(Width, Math.Max(MinWidth, SystemParameters.WorkArea.Width - 24));
         var isBase = string.Equals(source.Profile.Kind, "base", StringComparison.Ordinal);
-        Title = $"{(isBase ? "Grundprofil" : "Zusatzprofil")} bearbeiten · SieEncode Studio {AppIdentity.DisplayVersion}";
-        EditorHeading.Text = isBase ? "Grundprofil bearbeiten" : "Zusatzprofil bearbeiten";
+        this.copyDraft = isNew && copyDraft;
+        EditorHeading.Text = this.copyDraft
+            ? isBase ? "Neue Grundprofilvariante" : "Neues Zusatzprofil aus einer Kopie"
+            : isNew ? isBase ? "Neues Grundprofil" : "Neues Zusatzprofil"
+            : isBase ? "Grundprofil bearbeiten" : "Zusatzprofil bearbeiten";
+        Title = $"{EditorHeading.Text} · SieEncode Studio {AppIdentity.DisplayVersion}";
         MainWindow.InitializeAutomationContract(this, "Window.ProfileEditor");
         this.store = store;
         this.isNew = isNew;
         profile = editing.Clone(source);
-        sourceRevision = isNew ? FileRevision.Missing : ConcurrentFileWriter.Capture(isBase ? store.GetBasePath(source.Profile.Id) : store.GetCustomerPath(source.Profile.Id));
+        sourceRevision = FileRevision.Missing;
+        if (!isNew)
+        {
+            var path = isBase ? store.GetBasePath(source.Profile.Id) : store.GetCustomerPath(source.Profile.Id);
+            sourceRevision = ConcurrentFileWriter.Capture(path);
+            if (!sourceRevision.Exists ||
+                ProfileIdentityService.ComputeDigest(store.Load().Get(source.Profile.Id)) != ProfileIdentityService.ComputeDigest(source))
+                throw new ConcurrentFileChangeException(path);
+        }
         LoadProfile();
+        TrackInputForms();
+        if (this.copyDraft)
+            ProfileHistoryText.Text = "Die Vorlage bleibt erhalten. Eigene Profil-ID und eindeutigen Namen vergeben. Eingabefelder und Kodierrezept prüfen.";
         ProfileId.IsReadOnly = !isNew;
-        ProfileId.ToolTip = isNew ? "Dauerhafte, eindeutige Profil-ID" : "Die ID bestehender Profile bleibt stabil, damit Projekte kompatibel bleiben.";
+        ProfileId.ToolTip = isNew ? "Freie Profil-ID aus Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich wählen." : "Die ID bleibt gleich. Änderungen erhalten eine neue Version.";
+        ProfileCode.ToolTip = "Kurze Kennung zum Wiedererkennen und Suchen.";
+        ProfileVersion.ToolTip = "Stand innerhalb dieser ID, z. B. 1.1. Für eine parallel nutzbare Variante eine eigene ID anlegen.";
+        ProfileName.ToolTip = "Name für die Variantenwahl. Hilfreich sind Zweck und Nummernlänge.";
     }
 
     public string SavedPath { get; private set; } = "";
@@ -61,10 +83,9 @@ public partial class ProfileEditorWindow : Window
         ProfileDescription.Text = profile.Profile.Description;
         RefreshVariables();
         RefreshApplications();
-        var historyCount = store.ListHistory(profile.Profile.Id).Count;
         ProfileHistoryText.Text = isNew
-            ? "Neues Profil · beim ersten Speichern beginnt die versionsunabhängige Historie."
-            : $"Aktueller Stand {profile.Profile.Version} · {historyCount} archivierte Vorgängerversion(en). Fachliche Änderungen benötigen eine neue Versionsnummer.";
+            ? "Wählen Sie einen eindeutigen Namen. Die Profil-ID bleibt nach dem Speichern fest."
+            : $"Stand {profile.Profile.Version} · {store.ListHistory(profile.Profile.Id).Count} archivierte Versionen. Bei Änderungen eine neue Version vergeben. Bestehende Projekte behalten ihren bisherigen Bezug.";
         loading = false;
         dirty = false;
     }
@@ -73,8 +94,8 @@ public partial class ProfileEditorWindow : Window
     {
         VariablesGrid.ItemsSource = null;
         VariablesGrid.ItemsSource = profile.Variables;
-        RecipeSource.ItemsSource = profile.Variables;
-        if (select is not null) VariablesGrid.SelectedItem = select;
+        LoadInputs(() => RecipeSource.ItemsSource = profile.Variables);
+        VariablesGrid.SelectedItem = select ?? profile.Variables.FirstOrDefault();
     }
 
     private void RefreshApplications(ApplicationDefinition? select = null)
@@ -103,12 +124,15 @@ public partial class ProfileEditorWindow : Window
             ? "Zuerst Application und Datei im vorherigen Reiter auswählen."
             : $"AID {selectedApplication.Id} · Datei {selectedFile.Id} ({selectedFile.Name}) · Ausgabe: {selectedFile.Coding?.Output ?? "–"}";
         RecipeBytePreview.Text = BuildRecipePreview();
+        UpdateVariableUsage();
         if (select is not null) RecipeGrid.SelectedItem = RecipeGrid.Items.Cast<RecipeRow>().FirstOrDefault(row => ReferenceEquals(row.Step, select));
     }
 
     private void Dirty_TextChanged(object sender, TextChangedEventArgs e) { if (!loading) dirty = true; }
 
-    private void VariableSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void VariableSelectionChanged(object sender, SelectionChangedEventArgs e) => LoadInputs(DisplayVariable);
+
+    private void DisplayVariable()
     {
         selectedVariable = VariablesGrid.SelectedItem as VariableDefinition;
         if (selectedVariable is null) return;
@@ -116,12 +140,23 @@ public partial class ProfileEditorWindow : Window
         VariableLabel.Text = selectedVariable.Label;
         SetCombo(VariableScope, selectedVariable.Scope);
         SetCombo(VariableType, selectedVariable.Type);
+        SetCombo(VariableLengthRule, selectedVariable.Length is not null ? "exact" :
+            selectedVariable.AllowedLengths is not null ? "list" : "range");
         VariableLength.Text = Text(selectedVariable.Length);
         VariableAllowed.Text = selectedVariable.AllowedLengths is null ? "" : string.Join(",", selectedVariable.AllowedLengths);
         VariableMin.Text = Text(selectedVariable.MinLength);
         VariableMax.Text = Text(selectedVariable.MaxLength);
         VariableDefault.Text = selectedVariable.Default ?? "";
         VariableRequired.IsChecked = selectedVariable.Required;
+        UpdateVariableUsage();
+    }
+
+    private void UpdateVariableUsage()
+    {
+        if (selectedVariable is null) { VariableUsage.Text = ""; return; }
+        var uses = editing.FindVariableReferences(profile, selectedVariable.Id);
+        VariableUsage.Text = uses.Count == 0 ? "Noch in keinem Kodierrezept verwendet." :
+            "Im Kodierrezept verwendet · " + string.Join(" · ", uses) + "\nBei geänderter Eingabelänge auch die Ausgabebreite prüfen.";
     }
 
     private void NewVariable_Click(object sender, RoutedEventArgs e)
@@ -137,17 +172,30 @@ public partial class ProfileEditorWindow : Window
         try
         {
             if (selectedVariable is null) throw new InvalidOperationException("Keine Variable ausgewählt.");
-            editing.RenameVariable(profile, selectedVariable.Id, VariableId.Text);
-            selectedVariable.Label = Required(VariableLabel.Text, "Bezeichnung");
-            selectedVariable.Scope = Combo(VariableScope);
-            selectedVariable.Type = Combo(VariableType);
-            selectedVariable.Length = OptionalInt(VariableLength.Text, "Exakte Länge");
-            selectedVariable.AllowedLengths = ParseIntList(VariableAllowed.Text);
-            selectedVariable.MinLength = OptionalInt(VariableMin.Text, "Minimale Länge");
-            selectedVariable.MaxLength = OptionalInt(VariableMax.Text, "Maximale Länge");
-            selectedVariable.Default = BlankToNull(VariableDefault.Text);
-            selectedVariable.Required = VariableRequired.IsChecked == true;
-            dirty = true; RefreshVariables(selectedVariable); RefreshRecipes(); ValidateAndShow(false);
+            var rule = Combo(VariableLengthRule);
+            var proposed = new VariableDefinition
+            {
+                Id = Required(VariableId.Text, "ID"),
+                Label = Required(VariableLabel.Text, "Bezeichnung"),
+                Scope = Combo(VariableScope),
+                Type = Combo(VariableType),
+                Length = rule == "exact" ? RequiredInt(VariableLength.Text, "Exakte Länge") : null,
+                AllowedLengths = rule == "list" ? ParseIntList(VariableAllowed.Text) : null,
+                MinLength = rule == "range" ? OptionalInt(VariableMin.Text, "Minimale Länge") : null,
+                MaxLength = rule == "range" ? OptionalInt(VariableMax.Text, "Maximale Länge") : null,
+                Default = BlankToNull(VariableDefault.Text),
+                Required = VariableRequired.IsChecked == true
+            };
+            var errors = ProfileValidator.Validate(new ProfileDefinition { Profile = profile.Profile, Variables = [proposed] });
+            if (errors.Count != 0) throw new InvalidDataException(string.Join("\n", errors.Select(issue => issue.Message)));
+            var index = profile.Variables.IndexOf(selectedVariable);
+            editing.RenameVariable(profile, selectedVariable.Id, proposed.Id);
+            profile.Variables[index] = proposed;
+            dirty = true;
+            RefreshVariables(proposed);
+            RefreshRecipes();
+            FinishInput();
+            ValidateAndShow(false);
         }
         catch (Exception exception) { ShowFailure(exception); }
     }
@@ -162,7 +210,9 @@ public partial class ProfileEditorWindow : Window
         catch (Exception exception) { ShowFailure(exception); }
     }
 
-    private void ApplicationSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ApplicationSelectionChanged(object sender, SelectionChangedEventArgs e) => LoadInputs(DisplayApplication);
+
+    private void DisplayApplication()
     {
         selectedApplication = ApplicationsGrid.SelectedItem as ApplicationDefinition;
         selectedFile = null;
@@ -193,12 +243,17 @@ public partial class ProfileEditorWindow : Window
             if (selectedApplication is null) throw new InvalidOperationException("Keine Application ausgewählt.");
             var aid = ProfileValidator.NormalizeAid(ApplicationId.Text);
             if (profile.Applications.Any(application => !ReferenceEquals(application, selectedApplication) && application.Id.Equals(aid, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException($"AID {aid} ist bereits vorhanden.");
+            var name = Required(ApplicationName.Text, "Application-Name");
+            var type = Combo(ApplicationKeyType);
+            var changeMode = Combo(ApplicationChangeMode);
             editing.ChangeKeyCount(selectedApplication, RequiredInt(ApplicationKeyCount.Text, "Keyanzahl"));
-            selectedApplication.Id = aid; selectedApplication.Name = Required(ApplicationName.Text, "Application-Name"); selectedApplication.KeyType = Combo(ApplicationKeyType);
-            selectedApplication.ChangeKeyMode = Combo(ApplicationChangeMode);
+            selectedApplication.Id = aid;
+            selectedApplication.Name = name;
+            selectedApplication.KeyType = type;
+            selectedApplication.ChangeKeyMode = changeMode;
             selectedApplication.TransportKeySettings = Flags(TransportChange, TransportList, TransportCreate, TransportConfig);
             selectedApplication.ProductiveKeySettings = Flags(ProductiveChange, ProductiveList, ProductiveCreate, ProductiveConfig);
-            dirty = true; RefreshApplications(selectedApplication); ValidateAndShow(false);
+            dirty = true; RefreshApplications(selectedApplication); FinishInput(); ValidateAndShow(false);
         }
         catch (Exception exception) { ShowFailure(exception); }
     }
@@ -210,7 +265,9 @@ public partial class ProfileEditorWindow : Window
         profile.Applications.Remove(selectedApplication); selectedApplication = null; selectedFile = null; dirty = true; RefreshApplications();
     }
 
-    private void FileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void FileSelectionChanged(object sender, SelectionChangedEventArgs e) => LoadInputs(DisplayFile);
+
+    private void DisplayFile()
     {
         selectedFile = FilesGrid.SelectedItem as FileDefinition;
         if (selectedFile is not null)
@@ -293,14 +350,28 @@ public partial class ProfileEditorWindow : Window
             if (selectedApplication is null || selectedFile is null) throw new InvalidOperationException("Keine Datei ausgewählt.");
             var id = RequiredInt(FileId.Text, "FileID");
             if (selectedApplication.Files.Any(file => !ReferenceEquals(file, selectedFile) && file.Id == id)) throw new InvalidDataException($"FileID {id} ist bereits vorhanden.");
-            selectedFile.Id = id; selectedFile.Name = Required(FileNameText.Text, "Dateiname"); selectedFile.Type = Combo(FileType); selectedFile.Size = RequiredInt(FileSize.Text, "Dateigröße"); selectedFile.Communication = Combo(FileCommunication);
-            selectedFile.Access = ReadAccess(FileRead, FileWrite, FileReadWrite, FileChange);
-            selectedFile.CreationSettings = FileHasCreation.IsChecked == true ? new FileSettingsDefinition { Communication = Combo(CreationCommunication), Access = ReadAccess(CreationRead, CreationWrite, CreationReadWrite, CreationChange) } : null;
+            var name = Required(FileNameText.Text, "Dateiname");
+            var type = Combo(FileType);
+            var size = RequiredInt(FileSize.Text, "Dateigröße");
+            var communication = Combo(FileCommunication);
+            var access = ReadAccess(FileRead, FileWrite, FileReadWrite, FileChange);
+            var initial = FileHasCreation.IsChecked == true ? new FileSettingsDefinition
+            {
+                Communication = Combo(CreationCommunication),
+                Access = ReadAccess(CreationRead, CreationWrite, CreationReadWrite, CreationChange)
+            } : null;
+            selectedFile.Id = id;
+            selectedFile.Name = name;
+            selectedFile.Type = type;
+            selectedFile.Size = size;
+            selectedFile.Communication = communication;
+            selectedFile.Access = access;
+            selectedFile.CreationSettings = initial;
             FileSettingsExplanationService.SetZeroFill(selectedFile, FileZeroFill.IsChecked == true);
             var output = BlankToNull(FileCodingOutput.Text);
             if (selectedFile.Coding is not null) selectedFile.Coding.Output = output ?? "";
             else if (output is not null) selectedFile.Coding = new CodingDefinition { Output = output };
-            dirty = true; RefreshFiles(selectedFile); ValidateAndShow(false);
+            dirty = true; RefreshFiles(selectedFile); FinishInput(); ValidateAndShow(false);
         }
         catch (Exception exception) { ShowFailure(exception); }
     }
@@ -311,7 +382,9 @@ public partial class ProfileEditorWindow : Window
         selectedApplication.Files.Remove(selectedFile); selectedFile = null; selectedRecipe = null; dirty = true; RefreshFiles();
     }
 
-    private void RecipeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void RecipeSelectionChanged(object sender, SelectionChangedEventArgs e) => LoadInputs(DisplayRecipe);
+
+    private void DisplayRecipe()
     {
         selectedRecipe = (RecipeGrid.SelectedItem as RecipeRow)?.Step;
         if (selectedRecipe is null) return;
@@ -331,13 +404,15 @@ public partial class ProfileEditorWindow : Window
         try
         {
             if (selectedRecipe is null) throw new InvalidOperationException("Kein Rezeptbaustein ausgewählt.");
-            var op = Combo(RecipeOperation); selectedRecipe.Op = op;
+            var op = Combo(RecipeOperation);
+            var width = UsesWidth(op) ? OptionalInt(RecipeWidth.Text, "Breite") : null;
+            selectedRecipe.Op = op;
             selectedRecipe.Source = UsesSource(op) ? RecipeSource.SelectedValue?.ToString() : null;
             selectedRecipe.Value = UsesValue(op) ? (op is "fixedAscii" or "fixedUtf8" ? RecipeValue.Text : BlankToNull(RecipeValue.Text)) : null;
-            selectedRecipe.Width = UsesWidth(op) ? OptionalInt(RecipeWidth.Text, "Breite") : null;
+            selectedRecipe.Width = width;
             selectedRecipe.PadLeft = UsesDirectionalPadding(op) || op == "asciiDigits" ? BlankToNull(RecipePadLeft.Text)?.ToUpperInvariant() : null;
             selectedRecipe.PadRight = UsesDirectionalPadding(op) ? BlankToNull(RecipePadRight.Text)?.ToUpperInvariant() : null;
-            dirty = true; RefreshRecipes(selectedRecipe); ValidateAndShow(false);
+            dirty = true; RefreshRecipes(selectedRecipe); FinishInput(); ValidateAndShow(false);
         }
         catch (Exception exception) { ShowFailure(exception); }
     }
@@ -387,7 +462,11 @@ public partial class ProfileEditorWindow : Window
         };
     }
 
-    private void Validate_Click(object sender, RoutedEventArgs e) => ValidateAndShow(true);
+    private void Validate_Click(object sender, RoutedEventArgs e)
+    {
+        try { ValidateAndShow(true); }
+        catch (InvalidDataException exception) { ShowFailure(exception); }
+    }
 
     private bool ValidateAndShow(bool dialog)
     {
@@ -403,19 +482,40 @@ public partial class ProfileEditorWindow : Window
     {
         try
         {
-            ApplyMetadata();
-            if (!ValidateAndShow(false)) throw new InvalidDataException("Das Profil enthält noch Validierungsfehler und wurde nicht gespeichert.");
-            if (isNew && store.Load().Profiles.Any(candidate => string.Equals(candidate.Profile.Id, profile.Profile.Id, StringComparison.Ordinal)) &&
-                MessageBox.Show(this, $"Profil '{profile.Profile.Id}' existiert bereits. Den bestehenden Profilstand bewusst ersetzen?", "Profil ersetzen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var isBase = string.Equals(profile.Profile.Kind, "base", StringComparison.Ordinal);
-            if (isNew && File.Exists(isBase ? store.GetBasePath(profile.Profile.Id) : store.GetCustomerPath(profile.Profile.Id)))
-                sourceRevision = ConcurrentFileWriter.Capture(isBase ? store.GetBasePath(profile.Profile.Id) : store.GetCustomerPath(profile.Profile.Id));
-            SavedPath = isBase ? store.SaveBase(profile) : store.SaveCustomer(profile, sourceRevision);
+            var path = SaveValidatedProfile();
+            if (path is null) return;
+            SavedPath = path;
             var historyCount = store.ListHistory(profile.Profile.Id).Count;
             ProfileHistoryText.Text = $"Gespeichert: {profile.Profile.Version} · {historyCount} archivierte Vorgängerversion(en).";
             saved = true; dirty = false; DialogResult = true;
         }
         catch (Exception exception) { ShowFailure(exception); }
+    }
+
+    private string? SaveValidatedProfile()
+    {
+        if (pendingInputs is not null) throw new InvalidDataException(PendingInputText.Text);
+        if (!ValidateAndShow(false)) throw new InvalidDataException("Das Profil enthält noch Fehler. Bitte die markierten Angaben prüfen.");
+        var isBase = profile.Profile.Kind == "base";
+        var id = profile.Profile.Id;
+        var expected = sourceRevision;
+        if (isNew)
+        {
+            var current = store.Load().Profiles.SingleOrDefault(p => p.Profile.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (current is not null)
+            {
+                if (copyDraft || current.Profile.Id != id || current.Profile.Kind != profile.Profile.Kind)
+                    throw new InvalidDataException("Diese Profil-ID ist schon vergeben. Für die Kopie eine freie ID wählen.");
+                var path = isBase ? store.GetBasePath(id) : store.GetCustomerPath(id);
+                expected = ConcurrentFileWriter.Capture(path);
+                if (expected.Exists && ProfileIdentityService.ComputeDigest(store.Load().Get(id)) != ProfileIdentityService.ComputeDigest(current))
+                    throw new ConcurrentFileChangeException(path);
+                if (MessageBox.Show(this, $"Die ID '{id}' gehört bereits zu {current.Profile.Name} · Version {current.Profile.Version}. Den aktuellen Stand bewusst ersetzen?",
+                    "Profil ersetzen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return null;
+            }
+        }
+        return isBase ? store.SaveBase(profile, expected) : store.SaveCustomer(profile, expected);
     }
 
     private void ApplyMetadata()
@@ -426,8 +526,8 @@ public partial class ProfileEditorWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (saved || !dirty) return;
-        if (MessageBox.Show(this, "Ungespeicherte Profiländerungen verwerfen?", "Profil schließen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) e.Cancel = true;
+        if (saved || (!dirty && pendingInputs is null)) return;
+        if (MessageBox.Show(this, "Ungespeicherte Profiländerungen verwerfen?", "Profil schließen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) e.Cancel = true;
     }
 
     private void ShowFailure(Exception exception) => MessageBox.Show(this, exception.Message, "Profil-Editor", MessageBoxButton.OK, MessageBoxImage.Error);
