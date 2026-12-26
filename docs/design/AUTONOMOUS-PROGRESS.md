@@ -1,4 +1,14 @@
-# Autonome Weiterarbeit - Stand 2026-09-15
+# SieEncode · Entwicklungsstand
+
+## 26.12.2026 · Bibliotheksbedienung und Rechte vor Weitergabe
+
+Geprüfte Änderungen bis [a9328fe](https://github.com/schaffrath94/SieEncode/commit/a9328fec90e3a011d19998265809e7893c2b2bde) auf `codex/offline-vault-groups`. Die [Anleitung](../SCHLUESSELBIBLIOTHEK-1.0.md) ist direkt aus der Bibliothek und in den Einstellungen erreichbar. Die Hauptverwaltung benötigt für Anzeige und Kopie ebenfalls eine signierte persönliche Freigabe. Die Projektzuordnung verwendet nur das ausgewählte Gerät.
+
+- `Test-CI.ps1` lokal mit SDK 8.0.428 erfolgreich. Vier Buildschritte ohne Fehler oder Warnungen und 85/85 Testgruppen bestanden. Die neue Paketprüfung hat einen Positivfall und acht Negativfälle unter PowerShell 7 und Windows PowerShell 5.1 bestanden.
+- Isolierter WPF-Lauf `--ui-smoke-test` mit eigenen Testidentitäten, 78 Prüfmeldungen und fünf Modellprojekten erfolgreich. Sieben neue Prüfungen decken Anleitung, getrennte Recovery- und Geräteauswahl, gesperrte Kopie, Kunden- und Versionswechsel, Revisionskonflikt, Quellenverlust und Projektbindung ab. Bei 805 × 610 Fenstergröße sind Tabelle und Versionsaktionen erreichbar. Das Schließen der Anzeige nach verweigerter Kopierfreigabe wurde ohne Zwischenablagezugriff geprüft.
+- Lokale SHA-256 des getesteten Studio-Builds vor dem UI-Commit, kein Installationspaket. `SieEncode.exe` = `DAA457DA2F90845DC9564CC4AB42DE7C7C757BD7E0595D3F7707680E525BBE3D`, `SieEncode.dll` = `AB02A936E42B35587161F3ED9E0C5387F760D80845CC18D6C6A7AF3415C4205B`, `RFiDGear.Builder.Core.dll` = `CB2AD902475F6E6495C3408A1FE13604BA4E399B37601D3C3C8DD73CCAB8D20C`.
+- [Original und Rechte](RFIDGEAR-RECHTE-2026-12-26.md) geprüft. 1.838 erreichbare Commits und 68 weitere bestandene Tests ergänzen den früheren Vergleich. Der Installer-Hinweis grenzt MIT auf die entsprechenden Bestandteile ein. Die neue Prüfung vergleicht 32 Paketstände und 30 Lizenz- bzw. Hinweisdateien. Ein unveränderter früherer Entwicklungskandidat diente nur zum Abgleich. Offene Nachweise zu Quellteilen, Wrapper, eigenen Verteilbedingungen und den tatsächlich benötigten nativen Reader-Dateien bleiben bestehen.
+- [Übergabe für SieTask](SIETASK-SCHNITTSTELLE-1.0.md) mit 7/7 Routen und JSON-Typen gegen den Code abgeglichen. Der erste gemeinsame Schritt ist die Klärung von Entra und der TLS-Terminierung bis zum Dienst. Keine Plattformänderung, produktiven Schlüssel, Hardwareaktion, Runtime-Migration, Releaseveröffentlichung oder Übernahme in main.
 
 ## 26.12.2026 · Schlüsselbibliothek und Abgleich mit dem Original
 

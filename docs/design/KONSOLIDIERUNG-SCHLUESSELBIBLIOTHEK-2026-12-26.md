@@ -1,5 +1,7 @@
 # Technische Konsolidierung der Schlüsselbibliothek vom 26.12.2026
 
+> Die nachfolgende Bestandsaufnahme beschreibt den Ausgangsstand. Für die spätere Bedienüberarbeitung, die zusätzlich geprüften Lizenzklassen und die offenen Rechtefragen gelten der [aktualisierte Teststand](AUTONOMOUS-PROGRESS.md) und die [Herkunftsprüfung](RFIDGEAR-RECHTE-2026-12-26.md).
+
 ## Ergebnis
 
 Die Softwareprüfungen für den Entwicklungsstand auf `codex/offline-vault-groups` sind bestanden. Der Stand kann als Grundlage für die weitere 1.0-Entwicklung verwendet werden. Die Betriebsfreigabe bleibt offen. Es gab keinen Release, keinen Merge nach main, keine Änderung der separaten Runtime und keine Karten- oder Readeraktion.
