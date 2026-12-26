@@ -42,7 +42,7 @@ bei abweichendem Inhalt erfordert eine Entscheidung.
 
 SieEncode liefert keine fachlichen Profile mit. In der Standardansicht führt
 „Neues Projekt“ bei fehlendem Grundprofil zu „Einstellungen“ → „Ordner und Leser“.
-Unter „Gemeinsame Profilbibliothek“ mit „Ordner wählen“ den gemeinsamen
+Unter „Profilbibliothek“ mit „Ordner wählen“ den gemeinsamen
 **übergeordneten Ordner** auswählen und „Einstellungen speichern“ drücken.
 Er enthält `base` für Grundprofile, `customer` für Zusatzprofile und `history`
 für archivierte Stände. Bei einem getrennten Netzlaufwerk zuerst die

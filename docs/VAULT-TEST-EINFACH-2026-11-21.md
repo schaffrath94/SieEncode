@@ -2,6 +2,10 @@
 
 **Plan, kein bereits durchgeführter Test.** Für Version 1.0 setzen wir bei **null veröffentlichten SieEncode-Projekten, null alten Projekt-Vaults und keiner Migrationspflicht** an. Software-Testkandidaten aus der Entwicklung sind **keine** früheren Produktiv-Releases. Es werden nur erfundene Testidentitäten, Gruppen und Karten verwendet.
 
+## Vor der Teamprobe
+
+Die [kurze Bedienprobe ohne Karte](STARTSEITE-UND-EINSTELLUNGEN.md#kurze-bedienprobe-ohne-karte) in einem isolierten Testprofil durchführen. Unter `Einstellungen` → `Ordner und Leser` den gemeinsamen Testordner und die Testprofile prüfen. Offene Eingaben speichern oder gezielt zurücksetzen. Für die Zugangsprüfung wird kein Leser benötigt.
+
 ## A · Eigenen Zugang auf zwei Windows-Benutzern einrichten
 
 1. Für den Sammeltest zwei getrennte Windows-Konten als Hauptverwaltung und Teammitglied verwenden. Bereits ausdrücklich angelegte Testidentitäten weiterverwenden.

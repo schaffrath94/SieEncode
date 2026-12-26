@@ -28,6 +28,7 @@ für die dazu dokumentierte Konfiguration.
 
 | Bereich | Was vorliegt | Was noch zu belegen ist |
 | --- | --- | --- |
+| Einstieg und Arbeitsplatz | [Übersicht, Navigation und Einstellungen](STARTSEITE-UND-EINSTELLUNGEN.md), ungespeicherte Eingaben, Rückkehr zum Entwurf und getrennte Programmvorschau | [Bedienprobe ohne Karte](STARTSEITE-UND-EINSTELLUNGEN.md#kurze-bedienprobe-ohne-karte) mit Windows-Skalierung und echtem Ordnerdialog. Die Readerverbindung getrennt am Testplatz nachweisen. |
 | Studio und Berechtigungen | [Konsolidierung](design/KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md), lokale Regressionen und WPF-Tests mit synthetischen Daten | Bedienprobe der neuen Dialoge mit Datei- und Bestätigungsdialogen. Auf kleinen Bildschirmen und mit Windows-Skalierung prüfen. |
 | Profilverwaltung | [Grundprofile und Varianten](GRUNDPROFILE.md), Eingabelängen, bewusste Auswahl beim Projektstart und Wiederherstellung als neue Version | [Bedienprobe mit Testprofilen](VAULT-TEST-EINFACH-2026-11-21.md) am gemeinsamen Ordner und mit Windows-Skalierung. Kodierrezepte je Variante separat freigeben. |
 | Projektanlage | [Getrennte Schlüsselquellen und geprüfte Versionsauswahl](SCHLUESSELBIBLIOTHEK-1.0.md#ich-verwende-die-bibliothek-in-einem-projekt), Zielrechte je Datei und synthetischer Prüfbuild | [Bedienprobe C und C2](VAULT-TEST-EINFACH-2026-11-21.md) mit freigegebenen Testprofilen, geteiltem Ordner, erneuter Anmeldung und zweitem Windows-Profil. Kurze Nummern und Standardwerte anhand der Bytevorschau prüfen. |

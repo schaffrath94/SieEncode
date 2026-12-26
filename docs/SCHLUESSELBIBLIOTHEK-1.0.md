@@ -66,8 +66,8 @@ und Projekt-Vaults gesondert prüfen.
 „Status neu prüfen“ liest die vorhandenen lokalen Daten erneut. Fehlt das
 Gerät, zuerst Fingerabdruck und Zuordnung mit der Hauptverwaltung klären.
 Eine neue Hauptverwaltung oder ein weiterer persönlicher Zugang hilft dabei
-nicht. Bei einer **anderen** Bibliotheks-ID „Weitere unabhängige
-Gruppenbibliothek hinzufügen“ → „Weitere Bibliothek registrieren“ verwenden.
+nicht. Bei einer **anderen** Bibliotheks-ID „Weitere Gruppenbibliothek“ →
+„Weitere Bibliothek registrieren“ verwenden.
 
 ### Wie öffne ich das erste Teamprojekt?
 
