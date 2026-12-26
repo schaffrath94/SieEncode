@@ -47,6 +47,13 @@ try {
     if (!$before.versionIncreases -or $before.upgradeCode -ne '{3AEDCDB0-0E05-4D4F-AEF7-5436C27CB880}' -or
         ($before | ConvertTo-Json -Depth 5) -match 'local-only-source|sourceRoot' -or
         (Get-FileHash -LiteralPath $identityPath).Hash -ne $identityHash) { throw 'Input probe changed or leaked local information.' }
+    # A caller may have changed directory since PowerShell started.
+    Push-Location -LiteralPath $root
+    try {
+        $relative = & $builder -RuntimeSource './input' -CheckInputsOnly -WixBin '' -SkipPortable -PackageVersion '1.0.0-test.1' -MsiProductVersion '1.3.1'
+        if ($relative.runtime.assembly.sha256 -ne $before.runtime.assembly.sha256) { throw 'Wrong relative runtime path.' }
+    } finally { Pop-Location }
+
     if ((Read-TestInputs '1.3.0').versionIncreases) { throw 'Same-version candidate described as a newer release.' }
     if (!(Read-TestInputs '255.255.65535').versionIncreases) { throw 'Valid limit rejected.' }
     Assert-InputRejected 'MSI downgrade' { Read-TestInputs '1.1.14' }
@@ -59,7 +66,35 @@ try {
     Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source $root @($root) }
     Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source $root @((Join-Path $root '../outside')) }
 
+    Assert-InputRejected 'filesystem' { Resolve-SieEncodeBuildPath 'Env:PATH' }
+    Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source (Join-Path $root 'out') @((Join-Path $root 'out')) }
+    foreach ($rel in 'unexpected.json','de/extra.test') {
+        $dirty = Join-Path $root ([Guid]::NewGuid().ToString('N'))
+        Copy-Item -LiteralPath $source -Destination $dirty -Recurse
+        $extra = Join-Path $dirty $rel
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $extra))
+        [IO.File]::WriteAllText($extra, '{}')
+        Assert-InputRejected 'unreviewed' { Assert-SieEncodeRuntimeCopy $dirty $before.runtime }
+    }
+    $nested = Join-Path $source 'de'
+    [void][IO.Directory]::CreateDirectory($nested)
+    [IO.File]::WriteAllText((Join-Path $nested 'Synthetic.resources.dll'), 'synthetic')
+    [IO.File]::WriteAllText((Join-Path $source 'runtime-defaults.sample.json'), '{}')
+    $null = Read-TestInputs '1.3.1'
+
+    # The runtime build may replace only a separate, empty or identified output.
+    $other = Join-Path $root 'other'
+    Assert-SieEncodeRuntimeOutput $source $root $other
+    [void][IO.Directory]::CreateDirectory($other)
+    Assert-SieEncodeRuntimeOutput $source $root $other
+    [IO.File]::WriteAllText((Join-Path $other 'preserve.txt'), 'synthetic')
+    Assert-InputRejected 'unidentified' { Assert-SieEncodeRuntimeOutput $source $root $other }
+    if (!(Test-Path -LiteralPath (Join-Path $other 'preserve.txt'))) { throw 'Output guard modified a file.' }
+    Assert-InputRejected 'separate' { Assert-SieEncodeRuntimeOutput $source $root (Join-Path $source 'out') }
+    Assert-InputRejected 'separate' { Assert-SieEncodeRuntimeOutput (Join-Path $other 'src') $root $other }
+
     Copy-Item -LiteralPath $source -Destination $staged -Recurse
+    Assert-SieEncodeRuntimeOutput $source $root $staged
     Assert-SieEncodeRuntimeCopy $staged $before.runtime
     $stagedExe = Join-Path $staged 'SieEncode.Runtime.exe'
     [IO.File]::AppendAllText($stagedExe, 'changed')

@@ -18,10 +18,11 @@ $root = [IO.Path]::GetFullPath($PSScriptRoot)
 if ([string]::IsNullOrWhiteSpace($RuntimeSource)) {
     throw 'RuntimeSource muss explizit auf die zuvor getestete und identifizierte Runtime zeigen.'
 }
-$RuntimeSource = [IO.Path]::GetFullPath($RuntimeSource)
+. (Join-Path $root 'tools/ReleaseInputs.ps1')
+$RuntimeSource = Resolve-SieEncodeBuildPath $RuntimeSource
 $artifacts = [IO.Path]::GetFullPath((Join-Path $root 'artifacts'))
 if (-not [string]::IsNullOrWhiteSpace($ArtifactsPath)) {
-    $candidateArtifacts = [IO.Path]::GetFullPath($ArtifactsPath)
+    $candidateArtifacts = Resolve-SieEncodeBuildPath $ArtifactsPath
     if (-not $candidateArtifacts.StartsWith($artifacts + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'ArtifactsPath muss ein Unterordner des Repository-Artefaktordners sein.'
     }
@@ -32,7 +33,6 @@ $package = [IO.Path]::GetFullPath((Join-Path $artifacts 'package'))
 $studio = Join-Path $release 'Studio'
 $runtime = Join-Path $release 'Runtime'
 $wixWork = Join-Path $artifacts 'wix'
-. (Join-Path $root 'tools/ReleaseInputs.ps1')
 if ($PackageVersion -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z') {
     throw 'Eine ausdrückliche Paketversion angeben (-PackageVersion).'
 }
@@ -67,7 +67,7 @@ if ($CheckInputsOnly) {
     return
 }
 if ([string]::IsNullOrWhiteSpace($WixBin)) { throw 'WiX 3 bin directory must be supplied with -WixBin or WIX_BIN.' }
-$wixBin = [IO.Path]::GetFullPath($WixBin)
+$wixBin = Resolve-SieEncodeBuildPath $WixBin
 $signingEnabled = -not [string]::IsNullOrWhiteSpace($CodeSigningCertificateThumbprint)
 if ($RequireSignature -and -not $signingEnabled) { throw 'Release-Signatur ist vorgeschrieben, aber kein Zertifikat-Thumbprint wurde angegeben.' }
 foreach ($tool in @('heat.exe','candle.exe','light.exe')) {

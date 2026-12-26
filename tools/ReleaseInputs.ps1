@@ -1,4 +1,14 @@
 # Input checks shared by the read-only rehearsal and the package build.
+function Resolve-SieEncodeBuildPath {
+    param([string]$Path)
+    # Set-Location changes the PowerShell drive location, not the process CWD.
+    $provider = $null
+    $drive = $null
+    $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path, [ref]$provider, [ref]$drive)
+    if ($provider.Name -ne 'FileSystem') { throw 'Expected a filesystem build path.' }
+    return [IO.Path]::GetFullPath($resolved)
+}
+
 function Get-SieEncodeMsiVersion {
     param([string]$Value)
     if ($Value -cnotmatch '\A(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})\z') {
@@ -32,8 +42,31 @@ function Get-SieEncodeRuntimeFile {
     }
 }
 
+# WiX harvests the whole runtime directory. The binary manifest check runs
+# separately after staging. Never silently include arbitrary local data files.
+function Assert-SieEncodeRuntimeContents {
+    param([string]$Directory)
+    $sidecars = @('BUILD-IDENTITY.json','LICENSE','runtime-defaults.sample.json',
+        'SieEncode.Runtime.deps.json','SieEncode.Runtime.runtimeconfig.json','liblogicalaccess.config')
+    $root = [IO.DirectoryInfo]::new($Directory)
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $pending.Push($root)
+    while ($pending.Count) {
+        $folder = $pending.Pop()
+        if (Test-SieEncodeLink $folder) { throw 'Redirected runtime directory.' }
+        foreach ($item in $folder.EnumerateFileSystemInfos()) {
+            if ($item -is [IO.DirectoryInfo]) { $pending.Push($item); continue }
+            if (Test-SieEncodeLink $item) { throw 'Redirected runtime file.' }
+            if ($item.Extension -in '.dll','.exe','.rfext','.ocx') { continue }
+            if ($folder.FullName -eq $root.FullName -and $item.Name -in $sidecars) { continue }
+            throw 'Runtime contains unreviewed files. Use a clean runtime publish directory.'
+        }
+    }
+}
+
 function Get-SieEncodeRuntimeIdentity {
     param([string]$Directory)
+    Assert-SieEncodeRuntimeContents $Directory
     $file = Get-Item -LiteralPath (Join-Path $Directory 'BUILD-IDENTITY.json') -ErrorAction Stop
     if ($file.PSIsContainer -or (Test-SieEncodeLink $file) -or $file.Length -gt 65536) {
         throw 'Invalid runtime BUILD-IDENTITY.json file.'
@@ -82,6 +115,16 @@ function Assert-SieEncodeRuntimeCopy {
     }
 }
 
+function Assert-SieEncodeRuntimeOutput {
+    param([string]$SourceRoot, [string]$WorkspaceRoot, [string]$OutputPath)
+    Assert-SieEncodeReleasePaths $SourceRoot $WorkspaceRoot @($OutputPath)
+    if (!(Test-Path -LiteralPath $OutputPath)) { return }
+    if ((Test-Path -LiteralPath $OutputPath -PathType Container) -and
+        !(Get-ChildItem -LiteralPath $OutputPath -Force -ErrorAction Stop | Select-Object -First 1)) { return }
+    try { $null = Get-SieEncodeRuntimeIdentity $OutputPath }
+    catch { throw 'Cannot replace an unidentified runtime output. Choose a new empty output directory.' }
+}
+
 function Assert-SieEncodeReleasePaths {
     param([string]$RuntimeDirectory, [string]$ArtifactsRoot, [string[]]$OutputDirectories)
     $separator = [IO.Path]::DirectorySeparatorChar
@@ -92,7 +135,7 @@ function Assert-SieEncodeReleasePaths {
     $base = [IO.Path]::GetFullPath($ArtifactsRoot).TrimEnd($separator) + $separator
     foreach ($output in $OutputDirectories) {
         $path = [IO.Path]::GetFullPath($output).TrimEnd($separator) + $separator
-        if (!$path.StartsWith($base, [StringComparison]::OrdinalIgnoreCase) -or
+        if ($path -eq $base -or !$path.StartsWith($base, [StringComparison]::OrdinalIgnoreCase) -or
             $path.StartsWith($source, [StringComparison]::OrdinalIgnoreCase) -or
             $source.StartsWith($path, [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Runtime and release output directories must be separate.'

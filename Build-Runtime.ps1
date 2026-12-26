@@ -14,19 +14,15 @@ if ([string]::IsNullOrWhiteSpace($SourceRoot)) {
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
     $OutputPath = Join-Path $builderRoot 'artifacts/runtime'
 }
-$SourceRoot = [IO.Path]::GetFullPath($SourceRoot)
-$OutputPath = [IO.Path]::GetFullPath($OutputPath)
+. (Join-Path $builderRoot 'tools/ReleaseInputs.ps1')
+$SourceRoot = Resolve-SieEncodeBuildPath $SourceRoot
+$OutputPath = Resolve-SieEncodeBuildPath $OutputPath
 $project = Join-Path $SourceRoot 'RFiDGear\RFiDGear.csproj'
 $tests = Join-Path $SourceRoot 'RFiDGear.Tests\RFiDGear.Tests.csproj'
 
 if (-not (Test-Path -LiteralPath $project)) { throw "Runtime-Projekt fehlt: $project" }
 if (-not (Test-Path -LiteralPath $tests)) { throw "Runtime-Tests fehlen: $tests" }
-if (-not $OutputPath.StartsWith($workspaceRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Runtime-Ausgabe muss innerhalb des Arbeitsbereichs liegen: $OutputPath"
-}
-if ($OutputPath.Equals($SourceRoot, [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Runtime-Ausgabe darf nicht das Quellverzeichnis sein.'
-}
+Assert-SieEncodeRuntimeOutput $SourceRoot $workspaceRoot $OutputPath
 
 $env:DOTNET_CLI_HOME = Join-Path $builderRoot '.dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $builderRoot '.nuget-packages'
@@ -39,6 +35,8 @@ if (-not $SkipTests) {
 }
 
 if (Test-Path -LiteralPath $OutputPath) {
+    # Tests can run for several minutes. Check the target again immediately before cleanup.
+    Assert-SieEncodeRuntimeOutput $SourceRoot $workspaceRoot $OutputPath
     Remove-Item -LiteralPath $OutputPath -Recurse -Force
 }
 New-Item -ItemType Directory -Path $OutputPath | Out-Null
