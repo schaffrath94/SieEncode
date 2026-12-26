@@ -7,10 +7,13 @@ für die dazu dokumentierte Konfiguration.
 
 ## Was bis dahin zählt
 
-1. **Ein Studio für die tägliche Arbeit.** Personen, Geräte, Gruppen und
-   Vollmachten werden in Studio verwaltet. Die Zentrale arbeitet ohne eigene
-   Oberfläche. Die [Bedienanleitung](SCHLUESSELBIBLIOTHEK-1.0.md) beschreibt
-   beide Richtungen der Zuordnung am Beispiel von acht Personen.
+1. **Ein Studio für die tägliche Arbeit.** Teammitglieder prüfen ihren Zugang
+   und vergleichen signierte Änderungen je Gerät unter „Mein Zugang“.
+   Projektpfade und Leser stehen unter „Ordner und Leser“. Zuständige Personen
+   verwalten Gruppen und Vollmachten unter „Verwaltung und Recovery“. Die
+   Zentrale arbeitet ohne eigene Oberfläche. Die [Bedienanleitung](SCHLUESSELBIBLIOTHEK-1.0.md)
+   führt vom ersten Zugang bis zum Projekt und zeigt die Zuordnung am Beispiel
+   von acht Personen.
 2. **Eine Schlüsselquelle pro Projekt.** Für gemeinsam gepflegte Schlüssel
    die Bibliothek mit festen ID- und Versionsbezügen nutzen. Ein eigener
    Projekt-Vault bleibt für unabhängige Bestände möglich. Eine bestehende
@@ -36,7 +39,7 @@ für die dazu dokumentierte Konfiguration.
 
 Die lokalen Softwareprüfungen zuerst abschließen. Für einen internen Test mit
 Kollegen die Weitergaberechte und den Versionspfad vor dem Verpacken klären.
-Die [Testschritte für die Verwaltung](design/TEAMVERWALTUNG-ABNAHME-1.0.md)
+Die [Testschritte für Teammitglieder und Verwaltung](design/TEAMVERWALTUNG-ABNAHME-1.0.md)
 lassen sich unabhängig von einer produktiven SieTask-Instanz mit synthetischen
 Daten vorbereiten. Die Plattform- und Hardwareabnahme bleibt für die Freigabe
 offen, bis echte Ergebnisse vorliegen.

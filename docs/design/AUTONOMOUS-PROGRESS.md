@@ -1,5 +1,22 @@
 # SieEncode · Entwicklungsstand
 
+## 26.12.2026 · Persönlicher Zugang und Gruppenstand am Arbeitsplatz
+
+- **Bedienung.** [Vom ersten Zugang bis zum Projekt](../SCHLUESSELBIBLIOTHEK-1.0.md#ich-trete-einem-bestehenden-team-bei). Unter „Mein Zugang“ zeigt Studio die Zuordnungen dieses Windows-Kontos laut lokal geprüftem Stand. Ein Gruppenimport stellt pro Zugang den bisherigen und den angebotenen Stand gegenüber. Der vollständige Vergleich bleibt erreichbar. Die Anzeige ersetzt weder die Prüfung des verschlüsselten Bestands noch den Zugriffstest am Projekt. Ältere Offline-Kopien können zugänglich bleiben.
+- **Arbeitsplatz.** „Ordner und Leser“ und „Verwaltung und Recovery“ sind eigene Reiter. Ein unerreichbarer Projektordner blockiert den persönlichen Dialog nicht. Im Test stand eine Datei im Pfad eines synthetischen Ordners. Damit ist kein Netzwerkausfall an einer echten Freigabe erprobt. Startseite und Liste erkennen Projekte mit Bibliotheksbindung. Der Wiedereinstieg ins gleiche Projekt erhält den ungespeicherten Entwurf.
+- **Korrektur im Testlauf.** Der erste vollständige Lauf meldete 84/85. Die beiden Schaltflächen der Übersicht verwendeten abweichende Ereignisbehandlungen. Der Start führt jetzt wieder über die ursprüngliche Navigation. Der RC15-Vergleich samt Negativproben ist unverändert. Ein separater WPF-Versuch wartete auf die native Entzugswarnung und wurde ohne Bestätigung beendet. Die Prüfung des Empfängerimports verwendet einen separat signierten Teststand. Die native Warnung bleibt Teil der [Bedienprobe](TEAMVERWALTUNG-ABNAHME-1.0.md).
+- **Softwarebeleg für [`d22fcaf`](https://github.com/schaffrath94/SieEncode/commit/d22fcafd883ee434ceb53eb5775355fce0311125).** `Test-CI.ps1` nach der Korrektur mit 85/85 Regressionen, 13/13 Phasen des KeyLibraryLab (getrennte Rollen unter einem Windows-Konto), positiver Paketprobe und acht Negativproben bestanden. Studio, CLI und SyncServer ohne Buildwarnungen oder Fehler. `--ui-smoke-test` meldete 88 erfolgreiche Prüfungen und fünf Modellprojekte ohne Hardwarebeleg. Die fünf neuen Prüfungen betreffen den Einstieg ohne Ordner, Registrierungsabgleich und gleichnamige Zugänge, Fehler und Ablauf, Projektbindung mit Entwurf sowie einen signierten Gerätewechsel mit getrennten Anzeige- und Kopierrechten.
+- **Testwerkzeuge.** Der native Runner verwendet beim erneuten Öffnen eindeutige IDs für Projekt und Vault. PowerShell-Syntax, Ziele im XAML und die erzeugten IDs im WPF-Test geprüft. Separate synthetische Dialogvariante gebaut und mit ihrer Prüfsummendatei verglichen. Die regulären Studio-Dateien blieben dabei bytegleich.
+- **Offen.** Natives Öffnen und Speichern, der Bestätigungsdialog beim Entzug, echter Profilwechsel und Wiederherstellung sowie Windows-Skalierung bleiben für die lizenzierte Testumgebung offen. Die [übrigen Abnahmen](../ROADMAP.md) einschließlich SieTask, Weitergaberechten, MSI und Hardware gelten weiter. Keine Runtime-Änderung, keine Kartenaktion, kein Release und kein Merge.
+
+Lokaler Release-Build für Softwaretests mit der eingebetteten Entwicklungsversion `1.1.0-rc15+d22fcafd883ee434ceb53eb5775355fce0311125`. Keine Identitätsaussage über das historische RC15-Paket.
+
+| Geprüfte Datei | SHA-256 |
+| --- | --- |
+| `SieEncode.dll` | `C0AB2C73F188B52864E5D843568DE996EB7F8FABB5651A42043420352247C6A3` |
+| `SieEncode.exe` | `FF4FF07341C0C6779E17EB1ACF36F19EE6FBEC3338AA9B29C24B1F8BB1C19D60` |
+| `SieEncode.DialogTests.dll` | `D44488E9D6735C79BE82FFD77051E0CB15298D6B75DBF1430AE0CBC3FFA1B071` |
+
 ## 26.12.2026 · Personen, Geräte, Gruppen und Vollmachten
 
 [Bedienanleitung](../SCHLUESSELBIBLIOTHEK-1.0.md) · [Testschritte für zwei Konten](TEAMVERWALTUNG-ABNAHME-1.0.md) · [Fahrplan](../ROADMAP.md)

@@ -10,7 +10,7 @@ Testschlüssel. Für die folgenden Schritte brauchen Sie weder Reader noch Karte
 - Kunden oder Schlüssel anlegen und Versionen pflegen
   → „Schlüsselbibliothek“ → „Kunden und Schlüssel verwalten“.
 - Personen, Geräte, Gruppen oder Kundenrechte ändern
-  → „Einstellungen“ → „2 · Teamzugriff und Offline-Gruppen“ →
+  → „Einstellungen“ → „Verwaltung und Recovery“ →
   „Ich verwalte Personen und Gruppen · Hauptverwaltung“ →
   „Schlüssel, Kunden und Gruppen verwalten“.
 - Schlüssel einem neuen Projekt zuordnen
@@ -21,29 +21,68 @@ Nur wer das Team verwaltet, wählt „Hauptverwaltung öffnen“.
 
 ## Ich trete einem bestehenden Team bei
 
-1. „Zugang einrichten“ öffnet die Einstellungen. Unter „1 · Mein persönlicher
-   Vault-Zugang“ auf „Persönlichen Zugang einrichten“ klicken. Wenn schon ein
-   Zugang besteht, heißt die Schaltfläche „Eigenen Zugang ansehen / Einladung
-   exportieren“.
-2. Nur wenn noch kein passender Zugang besteht, „Neue persönliche Identität
-   anlegen“ wählen. Andernfalls den eigenen Eintrag auswählen. Über
-   „Öffentliche Einladung exportieren“ ausschließlich die öffentliche Datei
-   an die Hauptverwaltung übergeben. Den Fingerabdruck unabhängig abgleichen.
-3. Die Hauptverwaltung ordnet das Gerät Ihrer Person und Ihrer Gruppe zu,
-   speichert die Änderungen signiert und gibt Ihnen den öffentlichen Gruppenstand.
-4. Unter „2 · Teamzugriff und Offline-Gruppen“ auf „Ersten Gruppenstand
-   registrieren“ klicken und die erhaltene Datei wählen. Bibliotheks-ID und
-   Fingerabdruck der Verwaltung über einen zweiten vertrauenswürdigen Weg
-   prüfen. Erst dann bestätigen und „Verwaltung registrieren“ wählen.
-   Bei bestehender Registrierung „Aktualisierten Gruppenstand importieren“
-   verwenden. Keine neue Hauptverwaltung als Ersatz erstellen.
+1. Öffnen Sie „Einstellungen“ → „Mein Zugang“. Auch „Zugang einrichten“ in
+   der Schlüsselbibliothek führt hierher. Der Projektordner darf noch fehlen.
+2. Unter „1 · Mein persönlicher Vault-Zugang“ wählen Sie „Persönlichen Zugang
+   einrichten“ und einmalig „Neue persönliche Identität anlegen“. Haben Sie
+   bereits einen Zugang, wählen Sie „Eigenen Zugang ansehen / Einladung
+   exportieren“. Bei mehreren gleichnamigen Einträgen den vollständigen
+   Fingerabdruck des vorgesehenen Zugangs vergleichen.
+3. Über „Öffentliche Einladung exportieren“ die Datei `.recipient.json`
+   speichern und nur diese an die Hauptverwaltung geben. Den Fingerabdruck
+   über einen zweiten Weg bestätigen. Die Hauptverwaltung ordnet das Gerät
+   Ihrer Person und den Gruppen zu, speichert signiert und sendet Ihnen
+   den öffentlichen Gruppenstand `.group-enrollment.json`.
+4. Unter „2 · Teamzugriff und Offline-Gruppen“ → „Ersten Gruppenstand
+   registrieren“ diese Datei auswählen. Bibliotheks-ID und **Fingerabdruck
+   der Hauptverwaltung** unabhängig bestätigen lassen. Der Fingerabdruck
+   aus Schritt 3 gehört zu Ihrem Gerät. Hier brauchen Sie die 64 Hex-Zeichen
+   der Verwaltung. Bei einem Widerspruch abbrechen und mit der Verwaltung klären.
 5. „Zentrale Schlüsselbibliothek · einmalige Verbindung“ nur mit einer
    bereitgestellten HTTPS-Adresse und dem unabhängig bestätigten Fingerabdruck
-   des Serverzertifikats ausfüllen. Die Registrierung allein liefert keinen
-   Schlüsselbestand. Auch ein gemeinsamer Projektordner enthält diesen nicht.
-6. „Schlüsselbibliothek“ öffnen. Gruppe und bei mehreren Geräten den eigenen
-   Zugang wählen. „Aktualisieren“ prüft den verfügbaren Bestand. Erst bei
-   sichtbarem Katalog ist der lokale Zugriff nachgewiesen.
+   des Serverzertifikats ausfüllen. Den Abgleich bestätigen und „Verwaltung
+   registrieren“ wählen. Eine spätere Änderung des Fingerabdrucks im Dialog
+   erfordert eine neue Bestätigung.
+6. Öffnen Sie „Meine Geräte und Gruppen“. Prüfen Sie mit dem Team, ob Person,
+   Gerät, Gruppen, Kundenfreigaben und Rechte stimmen. Für die Schlüsselbibliothek
+   braucht der Arbeitsplatz zusätzlich den verschlüsselten Bestand. Weder Registrierung
+   noch gemeinsamer Projektordner liefern diesen automatisch.
+7. „Schlüsselbibliothek öffnen“ wählen. Gruppe und bei mehreren Geräten den
+   eigenen Zugang wählen. „Aktualisieren“ prüft den verfügbaren Bestand.
+   Erst bei sichtbarem Katalog ist der lokale Zugriff nachgewiesen.
+
+### Wenn sich die Gruppen oder ein Gerät ändern
+
+Für dieselbe Bibliotheks-ID unter „Mein Zugang“ → „Aktualisierten Gruppenstand
+importieren“ die neue signierte Datei öffnen. Im Vergleich „Mein Zugang“ den
+bisherigen und den vorgeschlagenen Stand je Gerät prüfen. „Alle Personen und
+Rechte“ zeigt auch Vollmachten, Recovery und Kundenfreigaben. Bei Unklarheiten
+„Abbrechen“ wählen. Andernfalls die Übernahme bestätigen und „Geprüften Stand
+übernehmen“ wählen. Das ändert die lokale Registrierung. Alte Offline-Kopien
+bleiben möglicherweise zugänglich. Die Verwaltung muss betroffene Bestände
+und Projekt-Vaults gesondert prüfen.
+
+„Status neu prüfen“ liest die vorhandenen lokalen Daten erneut. Fehlt das
+Gerät, zuerst Fingerabdruck und Zuordnung mit der Hauptverwaltung klären.
+Eine neue Hauptverwaltung oder ein weiterer persönlicher Zugang hilft dabei
+nicht. Bei einer **anderen** Bibliotheks-ID „Weitere unabhängige
+Gruppenbibliothek hinzufügen“ → „Weitere Bibliothek registrieren“ verwenden.
+
+### Wie öffne ich das erste Teamprojekt?
+
+1. „Ordner und Leser einrichten“ führt zum Reiter „Ordner und Leser“.
+   Gemeinsamen Projekt- und Profilordner einstellen und „Einstellungen
+   speichern“ wählen. Ist das Netzlaufwerk vorübergehend getrennt, nach
+   Wiederverbindung „Projektbibliothek neu laden“ wählen.
+2. Für spätere Kartenarbeit den Leser über „Reader-Einstellungen in RFiDGear
+   öffnen“ konfigurieren und RFiDGear nach dem Speichern schließen.
+   „Leserkonfiguration neu prüfen“ liest nur die gespeicherten Angaben.
+   Ein Test mit Reader und Karte ist ein eigener Schritt.
+3. Unter „Mein Zugang“ → „Zu meinen Projekten“ das Projekt auswählen und
+   „Projekt bearbeiten“ wählen. Auf der Übersicht führt bei einem ausgewählten
+   Bibliotheksprojekt auch „Bibliotheksprojekt öffnen“ zum Entwurf. Die
+   Schlüsselversionen sind im Projekt festgelegt. Für diesen Weg brauchen
+   Sie keinen zusätzlichen Projekt-Vault.
 
 ### Ich habe die Verbindung bei der Registrierung ausgelassen
 
@@ -109,8 +148,8 @@ Diese Bedienrechte sind von der Verschlüsselung der Kundenbereiche getrennt.
    „Aktuellen Gruppenstand für Kollegen exportieren“ liefert die öffentliche
    Registrierung für die Teammitglieder.
 4. Eine getrennte Recovery-Identität für dieselbe Verwaltung einrichten.
-   Dafür in den Einstellungen unter „Recovery und Wechsel der Hauptverwaltung ·
-   Spezialfälle“ den Punkt „Separate Recovery-Identität einrichten“ wählen.
+   Dafür „Einstellungen“ → „Verwaltung und Recovery“ → „Recovery und Wechsel
+   der Hauptverwaltung · Spezialfälle“ → „Separate Recovery-Identität einrichten“ wählen.
    „Neuen Recovery-Schlüssel erzeugen und privat sichern“ wählen. Die Sicherung
    getrennt aufbewahren und die Wiederherstellung vor der Verwendung prüfen.
    Dann „Öffentliche Recovery-Einladung exportieren“ verwenden. In der

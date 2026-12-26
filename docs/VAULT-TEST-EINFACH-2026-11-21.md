@@ -4,21 +4,21 @@
 
 ## A · Eigenen Zugang auf zwei Windows-Benutzern einrichten
 
-1. Für den Sammeltest zwei getrennte Windows-Benutzer verwenden: **Hauptverwaltung** und **Kollege**. Zu Testbeginn dürfen auch **keine** lokalen Testidentitäten oder Gruppenbibliotheken vorliegen; eine bereits ausdrücklich angelegte Testidentität wird weiterverwendet.
-2. Beide öffnen `Einstellungen → 1 · Mein persönlicher Vault-Zugang`. Wenn kein Zugang vorhanden ist: **einmalig** anlegen. Wenn einer vorhanden ist: denselben verwenden. Bei mehreren gleichnamigen Zugängen muss die Auswahl anhand des **Fingerabdrucks** explizit bleiben.
-3. **Kollege:** Öffentliche Einladung exportieren und der Hauptverwaltung geben. Den Fingerabdruck unabhängig, etwa telefonisch, bestätigen. Kein privater Schlüssel darf die eigene Windows-Identität verlassen. Die Einladung allein erteilt **keine** Gruppenrechte.
+1. Für den Sammeltest zwei getrennte Windows-Konten als Hauptverwaltung und Teammitglied verwenden. Bereits ausdrücklich angelegte Testidentitäten weiterverwenden.
+2. Beide öffnen `Einstellungen → Mein Zugang → 1 · Mein persönlicher Vault-Zugang`. Ohne Zugang `Persönlichen Zugang einrichten` und einmalig `Neue persönliche Identität anlegen` wählen. Bei vorhandenem Zugang `Eigenen Zugang ansehen / Einladung exportieren` wählen. Gleichnamige Zugänge anhand des vollständigen Fingerabdrucks ausdrücklich auswählen.
+3. Das Teammitglied wählt `Öffentliche Einladung exportieren` und gibt der Hauptverwaltung die öffentliche Datei. Den Gerätefingerabdruck unabhängig bestätigen, etwa telefonisch. Die Einladung allein erteilt keine Gruppenrechte.
 
-Erwartung: Bei persönlicher Einrichtung keine alte Team-Empfängerliste, keine Altprojekt-Migration und kein automatisches Speichern/Erzeugen weiterer Identitäten.
+Beim bloßen Öffnen und Schließen weder eine Identität erzeugen noch Einstellungen speichern. Die persönliche Einrichtung muss ohne erreichbaren Projektordner gelingen.
 
 ## B · Erste Gruppenverwaltung und Berechtigungen
 
-1. **Hauptverwaltung:** `Einstellungen → 2 · Teamzugriff und Offline-Gruppen → Ich verwalte Personen und Gruppen → Personen und Gruppen verwalten` öffnen. Für den **ersten neuen Testverbund** ausdrücklich `Nur bei Neugründung → Neue unabhängige Hauptverwaltung erstellen` verwenden. Privaten Signierschlüssel schützen. Bei späterem Öffnen **keine zweite Verwaltung** erzeugen.
-2. Einladung des Kollegen importieren, Fingerabdruck unabhängig bestätigen, Person/Gerät und Gruppe `Test-Lokal` freigeben. Optional zweite Gruppe `Test-Andere` zur Negativprobe anlegen und dort **nicht** freigeben.
-3. **Separate Recovery-Identität** auf dafür vorgesehenem Testarbeitsplatz erstellen, privat geschützt sichern, öffentliche Recovery-Einladung zentral freigeben. Erst dann ist die Gruppenprojekt-Vault-Erstellung vollständig vorbereitet.
-4. Änderung in der Hauptverwaltung **signiert speichern** und den **öffentlichen Gruppenstand exportieren**.
-5. **Kollege:** `Ersten Gruppenstand registrieren` oder nach späterer Änderung `Aktualisierten Gruppenstand importieren` verwenden. Verwaltungsfingerabdruck unabhängig bestätigen. Eine sichtbare Registrierungsdatei ist noch kein Beweis für Zugriff auf ein Projekt.
+1. Die Hauptverwaltung öffnet `Einstellungen → Verwaltung und Recovery → Ich verwalte Personen und Gruppen · Hauptverwaltung → Schlüssel, Kunden und Gruppen verwalten`. Nur für den ersten neuen Testverbund unter `Recovery und Verwaltung → Nur bei Neugründung · eigene Hauptverwaltung anlegen → Neue unabhängige Hauptverwaltung erstellen` eine Verwaltung anlegen. Privaten Signierschlüssel getrennt sichern.
+2. In `Personen und Geräte` über `Person hinzufügen` die Testperson anlegen und `Geräteeinladung zur Person hinzufügen` wählen. Fingerabdruck unabhängig bestätigen. Unter `Gruppen` über `Gruppe hinzufügen` eine Gruppe Test-Lokal anlegen. `Mitglieder zuordnen` wählen, die Testperson anhaken, `In Entwurf übernehmen` und `Änderungen signiert speichern` wählen. Optional für die Negativprobe eine zweite Gruppe Test-Andere ohne diese Person anlegen und speichern.
+3. Unter `Einstellungen → Verwaltung und Recovery → Recovery und Wechsel der Hauptverwaltung · Spezialfälle → Separate Recovery-Identität einrichten` auf dem vorgesehenen Testarbeitsplatz eine getrennte Recovery-Identität erstellen, privat geschützt sichern und Wiederherstellung prüfen. Die Hauptverwaltung bestätigt die öffentliche Recovery-Einladung nach unabhängigem Fingerabdruckabgleich.
+4. Über `Aktuellen Gruppenstand für Kollegen exportieren` den signierten Stand weitergeben.
+5. Als Teammitglied in `Einstellungen → Mein Zugang` einmalig `Ersten Gruppenstand registrieren` wählen. Bibliotheks-ID und Verwaltungsfingerabdruck unabhängig prüfen und `Verwaltung registrieren` wählen. Unter `Meine Geräte und Gruppen` nur die eigene Zuordnung zu Test-Lokal erwarten. Bei Änderungen `Aktualisierten Gruppenstand importieren`, dann `Mein Zugang` und `Alle Personen und Rechte` prüfen. Erst nach Bestätigung `Geprüften Stand übernehmen` wählen.
 
-Erwartung: Zugriff nur auf tatsächlich freigegebene Gruppe; keine versteckten Synchronisationen, keine automatischen Rechte und keine privaten Schlüssel in öffentlichen Dateien.
+Die Anzeige belegt eine lokale Gruppenzuordnung. Den tatsächlichen Zugriff am Projekt prüfen. Öffentliche Dateien dürfen keine privaten Schlüssel enthalten.
 
 ## C · Neues Gruppenprojekt und Zugang prüfen
 

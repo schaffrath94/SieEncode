@@ -23,14 +23,14 @@ Kundendaten werden dafür nicht benötigt.
 
 ## A prüft die Zuordnung
 
-1. **Einstellungen** → **2 · Teamzugriff und Offline-Gruppen** →
+1. **Einstellungen** → **Verwaltung und Recovery** →
    **Ich verwalte Personen und Gruppen · Hauptverwaltung** →
    **Schlüssel, Kunden und Gruppen verwalten**. Bibliothek prüfen.
    Ist die Auswahl leer, erst die Testverwaltung einrichten oder wiederherstellen.
 2. Unter **Personen und Geräte** acht Personen mit **Person hinzufügen**
    anlegen. Für den Test Person 7 und 8 denselben Namen geben und die
    unterschiedlichen IDs prüfen. Person 3 gehört zu B.
-3. B wählt **Einstellungen** → **1 · Mein persönlicher Vault-Zugang** →
+3. B wählt **Einstellungen** → **Mein Zugang** → **1 · Mein persönlicher Vault-Zugang** →
    **Persönlichen Zugang einrichten** bzw. **Eigenen Zugang ansehen / Einladung
    exportieren**. **Öffentliche Einladung exportieren** wählen. Nur die
    öffentliche Testdatei an A geben. A markiert Person 3 und wählt
@@ -51,14 +51,22 @@ Kundendaten werden dafür nicht benötigt.
 7. **Änderungen signiert speichern**. Schließen und die Testbibliothek
    erneut öffnen. Die Mitgliedszahlen müssen **8 / 4 / 6** lauten. Person 3
    gehört zu allen drei Gruppen, Person 4 nur zu Lokal und Lokal 2.
-8. **Aktuellen Gruppenstand für Kollegen exportieren**. B verwendet in
-   **2 · Teamzugriff und Offline-Gruppen** einmal **Ersten Gruppenstand
-   registrieren**. Bibliotheks-ID und Verwaltungsfingerabdruck unabhängig
-   bestätigen. Bei weiteren Ständen **Aktualisierten Gruppenstand importieren**.
+8. A wählt **Aktuellen Gruppenstand für Kollegen exportieren**. B öffnet
+   **Einstellungen** → **Mein Zugang** → **2 · Teamzugriff und Offline-Gruppen** →
+   **Ersten Gruppenstand registrieren**. Bibliotheks-ID und Verwaltungsfingerabdruck
+   über einen zweiten Weg prüfen. Bei unvollständiger Eingabe ist **Verwaltung
+   registrieren** gesperrt. Abgleich bestätigen, ein Zeichen ändern und prüfen,
+   dass die Bestätigung erlischt. Den richtigen Testfingerabdruck wieder einsetzen,
+   erneut bestätigen und **Verwaltung registrieren** wählen.
+9. B öffnet **Meine Geräte und Gruppen**. Bei Person 3 müssen das eigene Gerät,
+   die drei Gruppen und dieselbe Bibliotheks-ID und Revision wie bei A sichtbar
+   sein. **Status neu prüfen** darf den Gruppenstand nicht ändern. Die Ansicht
+   bestätigt noch keinen Zugriff auf einzelne Projektdateien.
 
 ## A und B prüfen eine begrenzte Vollmacht
 
-1. B öffnet **Ich bearbeite Gruppen mit einer Vollmacht** →
+1. B öffnet **Einstellungen** → **Verwaltung und Recovery** →
+   **Ich bearbeite Gruppen mit einer Vollmacht** →
    **Meinen Gruppenverwaltungsplatz öffnen**. Bei mehreren Bibliotheken
    **Bibliothek laden**, Person 3 auswählen, **Meine Person laden**.
    Die drei Mitgliedschaften dürfen keine bearbeitbare Gruppe ergeben.
@@ -68,7 +76,11 @@ Kundendaten werden dafür nicht benötigt.
 3. A öffnet **Vollmachten** → **Verwaltungseinladung freigeben**. Keine Gruppe
    ist markiert. Nur Lokal 2 anhaken, **Auswahl prüfen**, Person und Gruppe
    prüfen. Erst nach unabhängigem Fingerabdruckabgleich bestätigen.
-   Den aktualisierten Gruppenstand an B geben und dort importieren.
+   Den aktualisierten Gruppenstand an B geben. B öffnet unter **Mein Zugang**
+   **Aktualisierten Gruppenstand importieren**. Erst die Revision und die eigene
+   Zuordnung prüfen, dann unter **Alle Personen und Rechte** die neue Vollmacht.
+   **Abbrechen** wählen und die bisherige Revision prüfen. Dieselbe Datei erneut
+   öffnen, die Übernahme bestätigen und **Geprüften Stand übernehmen** wählen.
 4. B öffnet den Gruppenverwaltungsplatz erneut. Nur Lokal 2 ist bearbeitbar.
    Eine Zeile in der Mitgliederliste markieren. Die Anzahl bleibt vier.
    **Mitglieder zuordnen** → Person 6 hinzufügen → **In Entwurf übernehmen** →
@@ -86,9 +98,16 @@ Kundendaten werden dafür nicht benötigt.
 
 - A sucht unter **Personen und Geräte** nach dem zweiten Gerätenamen oder
   dessen Fingerabdruck. Nur dieses Gerät markieren und **Gerät deaktivieren**
-  wählen. Die Warnung beim signierten Speichern prüfen. Nach erneutem Öffnen
-  ist ein Gerät aktiv, eines inaktiv. Die Gruppen von Person 3 bleiben erhalten.
-  Die Wirkung auf verschlüsselte Bestände getrennt mit dem Profiltest prüfen.
+  wählen. **Änderungen signiert speichern**. Bei der Warnung zum Offline-Entzug
+  zunächst **Nein** wählen. Prüfen, dass der signierte Stand unverändert blieb.
+  Erst beim zweiten Versuch für die synthetischen Testdaten **Ja** wählen.
+  Nach erneutem Öffnen ist ein Gerät aktiv, eines inaktiv. Die Gruppen von
+  Person 3 bleiben erhalten. Den neuen Gruppenstand an den betroffenen
+  Testarbeitsplatz geben. Beim Import vor der Übernahme die Deaktivierung und
+  danach **Meine Geräte und Gruppen** prüfen. Das deaktivierte Gerät darf keine
+  aktive Zuordnung mehr anzeigen. Ist es das einzige Gerät, muss stattdessen
+  ein Hinweis auf die Deaktivierung erscheinen. Die Wirkung auf verschlüsselte
+  Bestände getrennt mit dem Profiltest prüfen.
 - Bei 100, 125 und 150 Prozent Windows-Skalierung die kleinste unterstützte
   Ansicht prüfen. Listen, volle Fingerabdrücke, Auswahlsummen, Abbrechen und
   Speichern müssen per Tastatur erreichbar sein. Fehler dürfen beim Scrollen
