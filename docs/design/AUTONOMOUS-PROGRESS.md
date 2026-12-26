@@ -1,5 +1,26 @@
 # SieEncode · Entwicklungsstand
 
+## 26.12.2026 · Getrennter Leselauf und installierter Originalhost
+
+[Prüfbericht und Reproduktion](RFIDGEAR-LESELAUF-2026-12-26.md) · [Studio-Quellstand](https://github.com/schaffrath94/SieEncode/commit/1284c02a0129eb4ef11e62b2cce28ea6a794b862)
+
+- Original v2.1.1 und `f70eaa9` bestanden je 33 gemeinsame Fälle, davon
+  neun durchgängige Leseläufe mit simuliertem Reader. Zusätzlich je 18
+  Originaltests zur Kartenfreigabe. Die 24 früheren Fälle sind enthalten.
+- Signierter Gruppenentzug, Kartenwechsel, falsche Revision, verlorene
+  Antwort und Abbruch bei offener Schlüsselanfrage wurden geprüft.
+  Neue Testclients und der neu aufgebaute Bridge-Dienst starteten die
+  Aufgabe nicht erneut. Ein Abschluss ohne Details reicht nicht aus.
+- Installierte Version 2.1.1.0 mit abgezogenem Reader erreicht. Nur
+  `hello` und `getStatus`. Alle angeforderten Fähigkeiten vorhanden.
+  162 geprüfte Programm- und Erweiterungsdateien entsprachen dem x64-Paket.
+  Die Vertrauenskette der Setup-Signatur ist am Prüfplatz offen.
+- Studio 93/93, 13 Bibliotheksphasen und lokaler HTTPS-Test bestanden.
+  Die [Inventurfragen](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8104752619)
+  sind gestellt. Nächster Schritt ist die Zuordnung der Freigabe je
+  Kartenpräsenz, da der Einzelauftrag vor den geschützten Aufgaben das
+  Verzeichnis liest. Hardwareabnahme und produktive Umschaltung bleiben offen.
+
 ## 26.12.2026 · Getrennte Prüfung der offiziellen RFiDGear-Bridge
 
 [Anpassungen, verbleibende Lücken und Prüfanleitung](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/72eabe33dc9c0abc2f151d8bb09e5bdce23f052d)

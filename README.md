@@ -32,7 +32,7 @@ service exchange without SieTask, run `./Test-CI.ps1 -LocalSyncOnly`.
 See [local tests and installer rehearsal](docs/design/ABNAHME-LOKAL-2026-12-26.md)
 for the scope, failure cases and limitations.
 See the [consolidation report](docs/design/KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md) for the isolated HTTPS, WPF and container checks and the [RFiDGear review](docs/design/RFIDGEAR-ORIGINAL-2026-12-26.md) for the separately tested upstream version.
-The [official bridge comparison](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) covers the optional status probe, synthetic project tests and remaining inventory gaps. Studio still uses SieEncode.Runtime for card operations.
+The [official bridge comparison](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) covers the remaining inventory gaps. The [lab report](docs/design/RFIDGEAR-LESELAUF-2026-12-26.md) separates read-only tests with a simulated reader from the status probe on an installed original host. Studio still uses SieEncode.Runtime for card operations.
 No card reader is accessed. The optional legacy `Test-All.ps1` additionally
 requires the external historical builder and customer fixtures; it is not the CI entry point.
 

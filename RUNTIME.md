@@ -7,6 +7,9 @@ Die [optionale Statusprüfung der offiziellen RFiDGear-Bridge](docs/design/RFIDG
 ist getrennt vom Ausführungspfad. Sie sendet nur `hello` und `getStatus`
 an eine bereits laufende, ausdrücklich ausgewählte Installation. Keiner
 der nachfolgenden Start- oder Freigabeverträge wird dadurch geändert.
+Der [Leselauf mit simuliertem Reader](docs/design/RFIDGEAR-LESELAUF-2026-12-26.md)
+ist ausschließlich im Testprogramm verfügbar. Beim Einzelauftrag kann die
+Verzeichnisabfrage der Karte bereits vor der ersten Schlüsselanfrage erfolgen.
 
 ## Versionierter Hostvertrag V1.1
 

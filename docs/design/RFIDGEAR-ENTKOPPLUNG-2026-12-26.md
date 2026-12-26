@@ -14,6 +14,11 @@ Schlüsselbereitstellung an die offizielle Installation bleiben deaktiviert.
 Es gibt keinen automatischen Wechsel der Engine. Die hier beschriebenen
 Tests haben keine echte Karte und keinen Hardware-Reader angesprochen.
 
+**Fortsetzung.** Der [vollständige Leselauf im Labor](RFIDGEAR-LESELAUF-2026-12-26.md)
+ergänzt neun Fälle je Quellstand und den Statustest einer installierten
+Originalversion. Die folgenden 24 Fälle und ihre Prüfsummen dokumentieren
+den ersten Zwischenstand.
+
 ## Vergleichsstände
 
 | Stand | Geprüfte Grundlage |
@@ -133,6 +138,8 @@ bei verweigerter Bereitstellung geprüft.
 
 ## Zwei konkrete Fragen für den Entwickler
 
+Beide Fragen wurden [direkt im Originalprojekt gestellt](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8104752619).
+
 1. **Welche Anwendungen sind für die aktuelle Karte sichtbar?** Könnte ein
    lesender Aufruf die Liste der AIDs, den Status der Auflistung und, soweit
    verfügbar, den freien Speicher und die PICC-Einstellungen liefern?
@@ -164,12 +171,12 @@ keine Referenz auf eine DLL des Originals.
 | Studio-Testclient und originaler Bridge-Server über eine eigene lokale Pipe | 1 | Zwei Prozesse, nur `hello` und `getStatus`, synthetischer Status. Kein Projektpfad in der Ausgabe. |
 | Neue Studio-Prüfprojekte mit Standard- und Backup-Dateien | 3 | Original-Lader, drei Aufgaben pro Projekt, je einmal passend, abweichend und ohne Schlüssel. Die 3K3DES-Variante unterscheidet auch eine abweichende Wechselregel bei gleichen unteren Flags. |
 | Einzelanmeldung auf Kartenebene | 12 | DES, 3K3DES und AES, jeweils vier unterscheidbare Ergebnisse. |
-| Kontext der Schlüsselfreigabe | 3 | Originaler Dienst und Original-Testclient an eigener Pipe mit simuliertem Auftrag. `ownRunsOnly` schließt fremde Läufe aus. Beim eigenen Lauf bleiben ursprüngliche Revision, IDs, Referenz, Algorithmus und Zweck erhalten. Ablehnung vor dem ersten Reader-Aufruf. Kein Schlüssel über diese Pipe. |
+| Kontext der Schlüsselfreigabe | 3 | Originaler Dienst und Original-Testclient an eigener Pipe mit simuliertem Auftrag. `ownRunsOnly` schließt fremde Läufe aus. Beim eigenen Lauf bleiben ursprüngliche Revision, IDs, Referenz, Algorithmus und Zweck erhalten. Ablehnung vor dem Reader-Aufruf der isolierten Aufgabe. Kein Schlüssel über diese Pipe. Der vollständige Einzelauftrag fragt vorher das Kartenverzeichnis ab. |
 | Lokale Spezialaufgaben | 3 | Original-Lader verweigert den unbekannten Namen. Nur den Namen im Kontrollprojekt ändern und erneut laden funktioniert. Keine Ausführung. |
 | Alle zwölf Vorlagen sowie bisheriges Referenzformat | 2 | Namen lesbar. Ein altes Verweisfeld allein erzeugt keine Anbieterbindung. |
 | **Summe je Quellstand** | **24** | **24 bestanden, 0 fehlgeschlagen, 0 übersprungen.** |
 
-Die .NET-8-Statusprüfung und der .NET-10-Test des Schlüsselkontexts sind
+In diesen 24 Fällen sind die .NET-8-Statusprüfung und der .NET-10-Test des Schlüsselkontexts
 getrennte Versuche. Der zweite Test hält einen Lauf des Original-Testhosts
 offen und setzt dessen Kontext für eine geladene Aufgabe. Der Testclient
 verweigert jede Anfrage. Die positiven Aufgabenprüfungen verwenden
@@ -199,7 +206,7 @@ beiden dokumentierten Commits ausführen.
 `-OriginalDotnet` einen eigenen SDK-Pfad zur `dotnet.exe` und über
 `-OriginalNuGetConfig` die Paketkonfiguration für den Originalbuild. Es
 kontrolliert den Git-Stand, nutzt ein temporäres Buildverzeichnis und
-verlangt 24 verschiedene erfolgreich abgeschlossene Fälle. Die lokale
+verlangt inzwischen 33 verschiedene erfolgreich abgeschlossene Fälle. Die lokale
 `interop.trx` enthält Diagnosepfade und bleibt außerhalb des Repositorys.
 Für andere Versionen zuerst den Testhost, die Reader-Simulation und den
 Vertrag prüfen. Die lokale Prüfung benötigt weder eine installierte Anwendung
@@ -238,8 +245,8 @@ Auch bei Exitcode 0 bleiben `productiveBridgeApproved` und
 `productiveWritingApproved` auf `false`. Die vorhandene
 [PowerShell-Vorprüfung](RFIDGEAR-BRIDGE-ABNAHMEVORSCHLAG.md) hat einen
 anderen Prüfumfang. Die neue Diagnose wurde am isolierten Server und im
-Fehlerfall mit fehlender Installation geprüft. Die Beobachtung einer real
-installierten Original-EXE steht aus.
+Fehlerfall mit fehlender Installation geprüft. Die spätere Beobachtung
+der [installierten Original-EXE](RFIDGEAR-LESELAUF-2026-12-26.md) ist getrennt dokumentiert.
 
 ### Lokale Prüfsummen und Studio-Regression
 
