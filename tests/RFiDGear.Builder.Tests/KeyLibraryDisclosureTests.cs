@@ -294,10 +294,10 @@ internal static class KeyLibraryDisclosureTests
                 if (Directory.EnumerateFileSystemEntries(Path.Combine(volumeRoot, "backups")).Any())
                     throw new Exception("Rejected volume backup created output.");
                 var volumeBackup = backupVolume.CreateColdBackup(centralHead, pin);
-                var receipt = KeyLibrarySyncWire.Read<CentralKeyLibraryBackupReference>(
+                var backupReceipt = KeyLibrarySyncWire.Read<CentralKeyLibraryBackupReference>(
                     File.ReadAllBytes(volumeBackup.Directory + ".reference.json"), KeyLibrarySyncWire.MaximumMetadataBytes);
-                if (receipt != volumeBackup.Reference ||
-                    CentralKeyLibraryBackupService.VerifyCold(volumeBackup.Directory, receipt) != 2 ||
+                if (backupReceipt != volumeBackup.Reference ||
+                    CentralKeyLibraryBackupService.VerifyCold(volumeBackup.Directory, backupReceipt) != 2 ||
                     ConcurrentFileWriter.Capture(backupVolume.StatePath) != beforeBackup)
                     throw new Exception("Volume backup changed live data or lost its separately exportable reference.");
             }

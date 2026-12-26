@@ -362,9 +362,9 @@ internal static class ScopedKeyLibraryVaultTests
             Reject<CryptographicException>(() => PrepareDisaster(disasterHash, true, true, limitedCert));
             Reject<CryptographicException>(() => PrepareDisaster(new string('F', 64), true, true, fullCert));
             var isolatedDisaster = PrepareDisaster(disasterHash, true, true, fullCert);
-            var disasterOpened = ScopedKeyLibraryVault.OpenVerified(
+            var disasterOpened = ScopedKeyLibraryVault.Open(
                 KeyLibrarySyncWire.Read<SignedScopedKeyLibraryBundle>(isolatedDisaster.EncryptedVault,
-                    GroupVaultService.MaximumBytes), isolatedDisaster.Enrollment, "keys", recoveryCert, now,
+                    GroupVaultService.MaximumBytes), trust, "keys", recoveryCert, now,
                 requireFull: true, recovery: true);
             if (isolatedDisaster.ApprovedPreviewSha256 != disasterHash ||
                 isolatedDisaster.CiphertextSha256 != KeyLibrarySyncTransport.CiphertextSha256(isolatedDisaster.EncryptedVault) ||
