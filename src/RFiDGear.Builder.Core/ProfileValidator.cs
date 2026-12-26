@@ -16,6 +16,8 @@ public static partial class ProfileValidator
         "uintBigEndian", "uintLittleEndian", "zeroPadToFileSize", "padToFileSize"
     };
 
+    public static bool IsSupportedKeyType(string type) => KeyTypes.Contains(type);
+
     public static IReadOnlyList<ValidationIssue> Validate(ProfileDefinition profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -26,29 +28,40 @@ public static partial class ProfileValidator
         if (string.IsNullOrWhiteSpace(profile.Profile.Version)) issues.Add(new("PROFILE_VERSION", "profile.version fehlt."));
         if (!ProfileKinds.Contains(profile.Profile.Kind)) issues.Add(new("PROFILE_KIND", "profile.kind muss base oder customer sein."));
 
-        var variableIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var variable in profile.Variables)
         {
             if (!VariableIdRegex().IsMatch(variable.Id)) issues.Add(new("VARIABLE_ID", $"Ungültige Variablen-ID: {variable.Id}"));
-            else if (!variableIds.Add(variable.Id)) issues.Add(new("VARIABLE_DUPLICATE", $"Variable '{variable.Id}' ist doppelt."));
             if (variable.Scope is not ("project" or "card")) issues.Add(new("VARIABLE_SCOPE", $"Variable {variable.Id}: scope muss project oder card sein."));
             if (!VariableTypes.Contains(variable.Type)) issues.Add(new("VARIABLE_TYPE", $"Variable {variable.Id}: type muss digits, text oder hex sein."));
             ValidateVariableRules(issues, variable);
         }
 
+        issues.AddRange(ValidateApplications(profile.Applications, profile.Variables));
+        return issues;
+    }
+
+    /// <summary>Validate the selected application set as a unit, including cross-profile collisions.</summary>
+    public static IReadOnlyList<ValidationIssue> ValidateApplications(
+        IReadOnlyList<ApplicationDefinition> applications, IReadOnlyList<VariableDefinition> variables)
+    {
+        var issues = new List<ValidationIssue>();
+        var variableTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var variable in variables)
+            if (!variableTypes.TryAdd(variable.Id, variable.Type))
+                issues.Add(new("VARIABLE_DUPLICATE", $"Variable '{variable.Id}' ist doppelt."));
         var aids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var application in profile.Applications)
+        foreach (var application in applications)
         {
             var aid = application.Id.Trim().ToUpperInvariant();
             if (!AidRegex().IsMatch(aid)) issues.Add(new("AID", $"Ungültige DESFire-AID: {application.Id}"));
             else if (!aids.Add(aid)) issues.Add(new("AID_DUPLICATE", $"AID {aid} ist im Profil doppelt."));
             if (string.IsNullOrWhiteSpace(application.Name)) issues.Add(new("APPLICATION_NAME", $"AID {aid}: Name fehlt."));
-            if (!KeyTypes.Contains(application.KeyType)) issues.Add(new("KEY_TYPE", $"AID {aid}: ungültiger keyType."));
+            if (!IsSupportedKeyType(application.KeyType)) issues.Add(new("KEY_TYPE", $"AID {aid}: ungültiger keyType."));
             if (application.KeyCount is < 1 or > 14) issues.Add(new("KEY_COUNT", $"AID {aid}: keyCount muss 1..14 sein."));
             ValidateKeySettings(issues, application.TransportKeySettings, $"AID {aid} transportKeySettings");
             ValidateKeySettings(issues, application.ProductiveKeySettings, $"AID {aid} productiveKeySettings");
             if (!KeyChangeModes.Contains(application.ChangeKeyMode)) issues.Add(new("CHANGE_KEY_MODE", $"AID {aid}: ungültiger changeKeyMode."));
-            ValidateFiles(issues, application, profile.Variables.ToDictionary(variable => variable.Id, variable => variable.Type, StringComparer.Ordinal), aid);
+            ValidateFiles(issues, application, variableTypes, aid);
         }
         return issues;
     }
