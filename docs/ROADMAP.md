@@ -19,10 +19,11 @@ für die dazu dokumentierte Konfiguration.
    Projekt-Vault bleibt für unabhängige Bestände möglich. Eine bestehende
    Bindung wird nie stillschweigend ersetzt. Offline nutzbar ist der zuletzt
    berechtigt übernommene Bestand. Ein Entzug löscht keine alten Kopien.
-3. **Die bisherige Runtime beibehalten.** Der Wechsel zur offiziellen
-   RFiDGear-Bridge folgt frühestens nach der ersten Freigabe und einer
-   eigenen technischen und rechtlichen Prüfung. Bestehende PDF-Funktionen
-   bleiben erhalten. Die visuelle PDF-Überarbeitung ist zurückgestellt.
+3. **Die offizielle RFiDGear-Bridge getrennt erproben.** Bis zur technischen
+   und rechtlichen Prüfung bleibt die bisherige Runtime für Kartenaktionen
+   aktiv. Der Wechsel ist frühestens nach der ersten Freigabe vorgesehen.
+   Bestehende PDF-Funktionen bleiben erhalten. Die visuelle PDF-Überarbeitung
+   ist zurückgestellt.
 
 ## Stand und nächster Nachweis
 
@@ -35,6 +36,7 @@ für die dazu dokumentierte Konfiguration.
 | Projektanlage | [Getrennte Schlüsselquellen und geprüfte Versionsauswahl](SCHLUESSELBIBLIOTHEK-1.0.md#ich-verwende-die-bibliothek-in-einem-projekt), Zielrechte je Datei und synthetischer Prüfbuild | [Bedienprobe C und C2](VAULT-TEST-EINFACH-2026-11-21.md) mit freigegebenen Testprofilen, geteiltem Ordner, erneuter Anmeldung und zweitem Windows-Profil. Kurze Nummern und Standardwerte anhand der Bytevorschau prüfen. |
 | Team und Recovery | [Profiltest](design/SCHLUESSELBIBLIOTHEK-PROFILTEST.md) mit getrennten Prozessen und Datenverzeichnissen unter einem Windows-Konto | Zwei echte Benutzerprofile bzw. Arbeitsplätze, unabhängige Geräte, Wiederherstellung, Entzug und erneuter Abgleich. Für den VM-Test fehlt derzeit eine nutzbare lizenzierte Windows-Umgebung. |
 | Zentrale | [Lokaler HTTPS-Test ohne SieTask](design/ABNAHME-LOKAL-2026-12-26.md) und [SieTask-Hostingvertrag](design/SIETASK-FARGATE-HOSTING-1.0.md) | Freigegebener Linux-Container, Ingress mit Entra, Geräteidentität und TLS, EFS mit konkurrierenden Tasks, Wiederanlauf, Sicherung und Wiederherstellung mit unabhängiger Referenz. |
+| Separater RFiDGear-Host | [24 gemeinsame Softwaretests je Originalstand](design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md), CLI-Statusprüfung, Prüfprojekte ohne Schlüsselwerte | Installierten Host prüfen, lesenden Auftrag durchgängig zuordnen und die beiden Inventurfunktionen klären. Der Vergleich läuft getrennt vom Kollegentest. |
 | Weitergabe | [Rechte- und Herkunftsprüfung](design/RFIDGEAR-RECHTE-2026-12-26.md), Prüfskript für Pakethinweise | Rechte an Eigen- und Fremdanteilen, Empfängerkreis und native Reader-Dateien am konkreten Paket klären. Der Entwickler hat [zur Herkunft der Erweiterungsbausteine geantwortet](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8103055503). Diese und die weiteren offenen Komponenten vor Weitergabe klären. |
 | Installation | RC15-Referenz und interne Testpakete | Versionsfolge festlegen, dann MSI mit Studio- und Runtime-Stand, Inhalt und SHA-256 festhalten. Neuinstallation, Upgrade, Start und Deinstallation mit Datenerhalt in einer isolierten Umgebung prüfen. |
 | Kartenbetrieb | [Kodierstation und Transponderanalyse](KODIERSTATION-UND-ANALYSE.md), synthetischer Projektvergleich, Serienfehler und Rückkehr nach simuliertem Prozessende | [Hardwareabnahme](HARDWARE-ABNAHME.md) mit dem identifizierten Kandidaten, geeignetem Reader und freigegebenem Testtransponder. Auftragsstatus und unabhängiges Rücklesen getrennt belegen. |

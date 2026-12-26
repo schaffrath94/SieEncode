@@ -3,6 +3,11 @@
 `RFiDGear.Builder.Runtime` trennt Prozess- und Laufzeitauswertung vollständig
 von einer späteren Bedienoberfläche.
 
+Die [optionale Statusprüfung der offiziellen RFiDGear-Bridge](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
+ist getrennt vom Ausführungspfad. Sie sendet nur `hello` und `getStatus`
+an eine bereits laufende, ausdrücklich ausgewählte Installation. Keiner
+der nachfolgenden Start- oder Freigabeverträge wird dadurch geändert.
+
 ## Versionierter Hostvertrag V1.1
 
 `rfidgear.host-contract.json` beschreibt pro gebautem Projekt die verbindliche

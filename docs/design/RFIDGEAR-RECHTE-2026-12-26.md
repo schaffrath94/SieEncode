@@ -43,7 +43,7 @@ kommt ein weiterer Ausschnitt ungeklärter Herkunft hinzu. Laut seiner
 Rückmeldung enthalten die veröffentlichten Fassungen bis v2.1.1 den bisherigen
 Code. Nach der [Klarstellung zur Store-Ausgabe 2.2.0](https://github.com/c3rebro/RFiDGear/commit/99e21a8f46f3a263389a3f1b6fc75d8ff159b720)
 ist auch diese Ausgabe betroffen. [PR #481](https://github.com/c3rebro/RFiDGear/pull/481)
-enthält einen [neuen Entwurf](https://github.com/c3rebro/RFiDGear/tree/99e21a8f46f3a263389a3f1b6fc75d8ff159b720)
+enthält einen [neuen Entwurf](https://github.com/c3rebro/RFiDGear/tree/cf8bbb800a541fb8645c984fa4e23a5d64298c03)
 mit beibehaltenen Schnittstellennamen. Die erste damit ausgelieferte Version
 steht zum Zeitpunkt der Prüfung noch aus.
 
@@ -64,6 +64,23 @@ in SieEncode nicht rückwirkend. Vor Weitergabe sind eine belegte Erlaubnis
 oder der geprüfte Ersatz der betroffenen Teile und eine erneute Prüfung des
 konkreten Pakets erforderlich. Der Stand dieser Untersuchung enthält keinen
 Port aus #481. Die übrigen Punkte in #480 werden separat verfolgt.
+
+### Änderungen als Antwort auf #480
+
+Am 26.12.2026 lagen drei offene Vorschläge auf Basis von `f70eaa9` vor. Geprüft
+wurden die Änderungen in den Dateien der PRs. Die beiden gemeinsam mit
+SieEncode getesteten [Originalstände](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
+enthalten diese Änderungen noch nicht.
+
+| Vorschlag | Was er ändert | Was für SieEncode zu prüfen bleibt |
+| --- | --- | --- |
+| [#481](https://github.com/c3rebro/RFiDGear/pull/481/files) · [cf8bbb8](https://github.com/c3rebro/RFiDGear/tree/cf8bbb800a541fb8645c984fa4e23a5d64298c03) | Überarbeitet die sieben Bausteine und die Hilfsmethode in `DialogBehavior.cs`. Ergänzt Tests und Herkunftsangaben. | Die vorhandene Runtime separat bewerten. Vor einem Wechsel den tatsächlich ausgelieferten Ersatz und die übrigen übernommenen Quellen abgleichen. |
+| [#482](https://github.com/c3rebro/RFiDGear/pull/482/files) · [0b04a59](https://github.com/c3rebro/RFiDGear/tree/0b04a592f19dfd7c4d4cd4997b973569b2456746) | Zwei README-Dateien und die Hinweise zu Drittkomponenten erklären die neu gebaute `mifareultralightcards.dll`, die Quellen des Wrappers und die PKCS-11-Header. Der Build bleibt gleich. | Die Lizenzfassung für den konkreten Wrapper und die tatsächlich gebaute Revision von cppkcs11 1.2 bleiben offen. Die vorgeschlagene Revision `9110977` ist eine Vermutung. |
+| [#483](https://github.com/c3rebro/RFiDGear/pull/483/files) · [afa266f](https://github.com/c3rebro/RFiDGear/tree/afa266f7fc354b1fc0908d4d1ad9cd165044e3d4) | Nur `update.xml` erläutert die Abweichung zwischen MIT im Quellbaum und den beiden älteren Setup-Texten bis v2.1.1. | Den späteren Installer und die Hinweise der tatsächlich gewählten Ausgabe prüfen. Der Entwurf ersetzt keine alte Installationsdatei. |
+
+Bei einer getrennten Installation kann SieEncode ohne Kopie der Hostdateien
+mit der Bridge sprechen. Für die eigenen Pakete bleiben die darin enthaltenen
+Dateien und die Herkunft des bereits übernommenen Codes maßgeblich.
 
 ### Zu klärende Herkunft
 

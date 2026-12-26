@@ -1,5 +1,23 @@
 # SieEncode · Entwicklungsstand
 
+## 26.12.2026 · Getrennte Prüfung der offiziellen RFiDGear-Bridge
+
+[Anpassungen, verbleibende Lücken und Prüfanleitung](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/72eabe33dc9c0abc2f151d8bb09e5bdce23f052d)
+
+- Je 24 von 24 gemeinsamen Tests mit den Quellständen v2.1.1 und `f70eaa9`.
+  Zusätzlich 841 ausgewählte Originaltests aus v2.1.1 bestanden. Studio
+  erreichte 90 von 90 Regressionstests, 13 lokale Bibliotheksphasen,
+  den HTTPS-Test, den Starttest und 126 Bedienprüfungen.
+- Die CLI kann eine bereits laufende Installation prüfen. Der neue
+  Projektaufbau erzeugt lesende Prüfaufgaben mit anonymen Verweisen.
+  Eine gezielte Anmeldung auf Kartenebene funktioniert mit simuliertem
+  Reader. Für sichtbare Anwendungen und unbekannte Dateien fehlen
+  über die Bridge geeignete Inventurergebnisse.
+- Die gelieferte Runtime bleibt aktiv. Durchgängiger Auftrag mit der
+  installierten Originalanwendung, Hardware und
+  [Klärung der Herkunft](RFIDGEAR-RECHTE-2026-12-26.md) bleiben offen.
+  Kein Installer, keine Veröffentlichung, kein Wechsel auf main.
+
 ## 26.12.2026 · Technische Konsolidierung vor dem nächsten Testrelease
 
 [Lokaler Test und Nachweise](ABNAHME-LOKAL-2026-12-26.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/9051fbfff82ab4f0b6a366619cd53850f452bf10)

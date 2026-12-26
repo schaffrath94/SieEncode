@@ -86,22 +86,31 @@ anschließende sechsfache Transport-Leseprüfung war vollständig erfolgreich.
   prüfbar“; ein Nutzdaten-Readback wird nicht als bitgenauer Settingsnachweis
   ausgegeben.
 
-## Aktuelle Upstream-Grenzen
+## Einordnung der ursprünglichen Hardwareabnahmen
+
+Die folgenden Nachweise stammen aus den Tests von 2026 mit der jeweils
+genannten Kombination. Die Funktionen aus #205, #206, #208 und #210
+sind inzwischen in den Quellen von v2.1.1 nachweisbar. Der
+[Vergleich mit beiden Originalständen](design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
+erfolgte als Softwaretest. Für den separat installierten Host ist
+eine eigene Hardwareabnahme offen.
 
 - RFiDGear #178 ist mit 2.0.10 und ELATEC erneut reproduziert: Der Taskstatus
   meldet erfolgreiche Application-Keywechsel, obwohl eine anschließende
   Produktiv-Key-Authentifizierung scheitert und der Transport-Key weiterhin
   funktioniert. Der kombinierte Builder-Runtime-Fork mit PR #205 und #208 ist
-  exakt freigegeben; andere Builds bleiben gesperrt. Die Upstream-PRs bleiben
-  bis zur Rückkehr des Owners offen.
+  für den dokumentierten Stand freigegeben. Andere Builds brauchen
+  jeweils einen eigenen Nachweis.
 - RFiDGear 2.0.8 und neuer behebt #201 mit exaktem `ReadAppSettings`-Modus und
   separatem `CheckAppKeyCount`. Der Builder integriert beide ab preview41 als
   getrennten strikt lesenden Lauf mit Capability-, Ergebnis- und rfPrj-Hash-Gate.
 - RFiDGear #202/PR #206 stellt den getrennten read-only FileSettings-Task für
   Typ, Größe, Communication Mode und alle Access Rights bereit. Software- und
-  Hardware-Smoke sind bestanden; Merge und Upstream-Release stehen noch aus.
+  Hardware-Smoke sind für den damaligen Stand bestanden. Die Umsetzung im
+  Original erfolgte über [#253](https://github.com/c3rebro/RFiDGear/pull/253).
 - RFiDGear #207 ist mit PR #208 softwareseitig (172/172) und im ursprünglichen
-  Hardwarefehlerfall behoben. Merge und Upstream-Release stehen noch aus.
+  Hardwarefehlerfall behoben. Die heutige Bridge unterscheidet zusätzlich
+  ausdrücklich behandelte Fehler im Abschlussstatus.
 
 Der Builder behandelt nicht freigegebene Runtime-Stände und die verbleibenden
 FileSettings-/Host-Integrationsgrenzen fail-closed und weist sie im erzeugten

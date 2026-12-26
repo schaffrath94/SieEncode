@@ -1,5 +1,8 @@
 # Vorschlag für einen gemeinsamen Bridge-Abnahmetest
 
+Aktueller [Vergleich der SieEncode-Anpassungen mit beiden Originalständen](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md).
+Die Abschnitte vom November dokumentieren den damaligen Stand der PRs.
+
 ## Abgleich mit dem Original am 26.12.2026
 
 Der [vollständige Änderungsüberblick mit 2.113 ausgeführten Originaltests](RFIDGEAR-ORIGINAL-2026-12-26.md) behandelt zusätzlich Reader, DESFire, Taskformate, Erweiterungen, Installation, bekannte Probleme und die offenen Nachweise.

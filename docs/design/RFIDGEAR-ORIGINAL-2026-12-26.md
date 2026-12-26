@@ -1,5 +1,9 @@
 # RFiDGear im Original am 26.12.2026
 
+Der ergänzende [Vergleich der eigenen Runtime-Anpassungen](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
+weist mit dem Original-Lader, dem Bridge-Server und einem simulierten Reader
+nach, welche Teile des bisherigen Verfahrens sich übernehmen lassen.
+
 ## Entscheidung für SieEncode
 
 Die [Prüfung der Rechte und der vollständigen erreichbaren Historie](RFIDGEAR-RECHTE-2026-12-26.md) ergänzt diesen Funktionsvergleich. Vor Weitergabe sind insbesondere die übernommenen Quellteile und die genaue Herkunft des LibLogicalAccess-Wrappers zu klären.

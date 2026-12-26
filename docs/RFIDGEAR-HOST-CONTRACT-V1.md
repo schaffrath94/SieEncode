@@ -8,6 +8,11 @@ RFiDGear. Er ist heute als Builder-seitiger Prozessadapter umgesetzt. Die
 formalen JSON-Schemas unter `docs/contracts` bilden zugleich die Übergabegrenze
 für einen späteren nativen `IRFiDGearHostV1`.
 
+Die [offizielle externe Bridge](design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) hat
+einen eigenen Vertrag. Der folgende Prozessadapter bleibt für die vorhandene
+Runtime maßgeblich. Eine erfolgreiche Statusabfrage beim Original erteilt
+keine Freigabe für Aufgaben oder Schlüssel.
+
 ## Verantwortung
 
 Der Builder besitzt ausschließlich:
