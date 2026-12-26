@@ -2,6 +2,8 @@
 
 Stand 26.12.2026 · Technische Bestandsaufnahme für SieEncode 1.0, keine Rechtsberatung und keine Freigabe zur Weitergabe.
 
+Die Fragen zur Free Edition, zur Herkunft der LibLogicalAccess-Komponenten und zu übernommenen Quellteilen wurden am 26.12.2026 direkt im Originalprojekt unter [c3rebro/RFiDGear #480](https://github.com/c3rebro/RFiDGear/issues/480) an den Entwickler gerichtet. Die Anfrage dokumentiert offene Nachweise. Die eigenen Verteilbedingungen, die endgültige Datei- und Lizenzliste und die Auswahl der nativen Reader-Komponenten sind separat in SieEncode zu prüfen.
+
 **Ergebnis.** Die Hauptlizenz des öffentlichen RFiDGear-Quelltexts ist weiterhin MIT. Die Store-Ausgabe hat einen eigenen Vertriebs- und Lizenzweg. Für eine Weitergabe des derzeit kombinierten SieEncode-Pakets fehlen noch Nachweise zu übernommenem Code, zum LibLogicalAccess-Wrapper und zu den eigenen Nutzungsbedingungen. Die Entwicklung am Studio kann weitergehen. Eine Verwendung des offiziellen freien Hosts wird nach 1.0 separat geprüft. [Original-Lizenz](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/LICENSE) · [Editionen](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/README.md#editions) · [Vergleich der Funktionen](RFIDGEAR-ORIGINAL-2026-12-26.md)
 
 ## Was geprüft wurde
