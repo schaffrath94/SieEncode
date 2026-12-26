@@ -206,10 +206,10 @@ public partial class MainWindow : Window
             ProfilesDirectoryText.Text = settingsStore.ResolveProfilesDirectory(settings);
             Directory.CreateDirectory(settings.VaultBackup.Directory);
             VaultBackupDirectoryText.Text = settings.VaultBackup.Directory;
-            if (startupPage != "Settings") UpdateVaultSetupStatus();
             RFiDGearExecutableText.Text = settings.RFiDGear.ExecutablePath;
             SettingsPathText.Text = "Einstellungsdatei: " + settingsStore.SettingsPath;
             RefreshProjects();
+            if (startupPage != "Settings") UpdateVaultSetupStatus();
             LoadProfiles();
             UpdateRFiDGearVersion();
             Navigate(startupPage, addHistory: false);
@@ -222,7 +222,13 @@ public partial class MainWindow : Window
     private void Navigate_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string page }) return;
+        if (sender == HomeVaultButton && page == "Editor")
+        {
+            OpenHomeProject(sender, e);
+            return;
+        }
         Navigate(page);
+        if (sender == HomeWorkplaceButton && page == "Settings") PageSettings.SelectedItem = WorkplaceTab;
     }
 
     private static bool IsExpertPage(string page)
@@ -438,6 +444,7 @@ public partial class MainWindow : Window
         try
         {
             RefreshProjects();
+            UpdateVaultSetupStatus();
             SetStatus(ProjectFolderProblem.Visibility == Visibility.Visible ? ProjectFolderProblem.Text :
                 $"Projektbibliothek aktualisiert: {projects.Count} Projekt(e).");
         }
@@ -2481,12 +2488,13 @@ public partial class MainWindow : Window
     private void UpdatePilotOverview()
     {
         if (HomePilotSetupState is null) return;
-        var projectDirectoryReady = !string.IsNullOrWhiteSpace(projectsDirectory) && Directory.Exists(projectsDirectory);
+        var projectDirectoryReady = ProjectFolderProblem.Visibility != Visibility.Visible &&
+            !string.IsNullOrWhiteSpace(projectsDirectory) && Directory.Exists(projectsDirectory);
         var profileDirectoryReady = Directory.Exists(profileStore.BaseDirectory) && Directory.Exists(profileStore.UserDirectory);
         var runtimeReady = rfidgearCapabilities?.Has(RFiDGearCapabilityId.CustomProjectFile) == true;
         HomePilotSetupState.Text = projectDirectoryReady && profileDirectoryReady && runtimeReady
             ? "Bereit · Projekt-, Profilordner und Runtime geprüft"
-            : !projectDirectoryReady ? "Projektordner fehlt"
+            : !projectDirectoryReady ? "Projektordner nicht erreichbar"
             : !profileDirectoryReady ? "Gemeinsame Profilbibliothek fehlt"
             : "RFiDGear-Runtime noch nicht freigegeben";
         HomePilotProjectState.Text = selectedProject is null

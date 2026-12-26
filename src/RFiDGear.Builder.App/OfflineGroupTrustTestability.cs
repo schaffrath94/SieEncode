@@ -192,7 +192,7 @@ public partial class MainWindow
             }
             finally { registration.Close(); }
             var updatePackage = package with { Policy = OfflineGroupPolicyService.Sign(policy with { Revision = 2 }, administrator) };
-            var updateWindow = new GroupPolicyUpdateWindow(this, updatePackage, registrationDirectory);
+            var updateWindow = new GroupPolicyUpdateWindow(this, updatePackage, registrationDirectory, () => []);
             try
             {
                 VerifyAutomationContract(updateWindow);

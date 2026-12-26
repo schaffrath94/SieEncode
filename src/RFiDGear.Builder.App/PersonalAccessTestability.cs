@@ -40,6 +40,13 @@ public partial class MainWindow
             TeamUi.Check(screen.currentPage == "Home" && screen.ProjectFolderProblem.Visibility == Visibility.Visible &&
                 screen.ProjectsDirectoryText.Text == settings.Projects.Directory &&
                 screen.HomePilotVaultState.Text.Contains("Persönlichen Zugang einrichten"), "Start bei fehlendem Projektordner.");
+            TeamUi.Check(System.Windows.Automation.AutomationProperties.GetAutomationId(screen.ProjectEditButton) == "Page.Projects.ProjectEditButton" &&
+                System.Windows.Automation.AutomationProperties.GetAutomationId(screen.EditorUnlockVaultButton) == "Page.Editor.EditorUnlockVaultButton",
+                "Dialogtest kann Projekt oder Vault nicht eindeutig erreichen.");
+            TeamUi.Click(screen.HomeWorkplaceButton);
+            TeamUi.Check(screen.currentPage == "Settings" && screen.PageSettings.SelectedItem == screen.WorkplaceTab,
+                "Arbeitsplatznavigation der Startseite öffnet falschen Reiter.");
+            screen.Navigate("Home");
             TeamUi.Click(screen.HomeVaultButton);
             screen.UpdateLayout();
             TeamUi.Check(screen.currentPage == "Settings" && screen.PageSettings.SelectedItem == screen.PersonalAccessTab &&
@@ -191,9 +198,11 @@ public partial class MainWindow
                 text.Text = new string('0', 64);
                 TeamUi.Click(confirm);
                 TeamUi.Click(save);
-                TeamUi.Check(dialog.IsVisible && !Directory.Exists(screen.localGroupTrustDirectory),
-                    "Falscher Fingerabdruck hat einen Vertrauensstand gespeichert.");
+                TeamUi.Check(dialog.IsVisible && !save.IsEnabled && confirm.IsChecked != true &&
+                    !Directory.Exists(screen.localGroupTrustDirectory), "Falscher Fingerabdruck hat einen Vertrauensstand gespeichert.");
                 var expected = OfflineGroupTrustStore.AdministratorFingerprint(package.AdministratorPublicKey);
+                text.Text = expected;
+                TeamUi.Click(confirm);
                 text.Text = expected[..32] + " " + expected[32..].ToLowerInvariant();
                 TeamUi.Check(confirm.IsChecked != true && !save.IsEnabled, "Bestätigung trotz geänderter Eingabe übernommen.");
                 TeamUi.Click(confirm);
@@ -206,5 +215,72 @@ public partial class MainWindow
         finally { operation.Abort(); }
         if (failure is not null) throw failure;
         TeamUi.Check(dialog.DialogResult == true, "Geprüfte Registrierung nicht übernommen.");
+    }
+
+    private void VerifyPersonalUpdate(string directory, GroupEnrollmentPackage previous, GroupEnrollmentPackage next,
+        X509Certificate2 first, X509Certificate2 second, List<string> checks)
+    {
+        var path = Path.Combine(directory, "workplace-update");
+        var trustFile = Path.Combine(path, previous.LibraryId.ToString("N") + ".trust.bin");
+        var store = new OfflineGroupTrustStore(trustFile, previous.LibraryId, new WindowsGroupTrustProtection(previous.LibraryId));
+        store.Enroll(previous.AdministratorPublicKey, OfflineGroupTrustStore.AdministratorFingerprint(previous.AdministratorPublicKey),
+            previous.Policy);
+        var original = ConcurrentFileWriter.Capture(trustFile);
+        IReadOnlyList<WindowsVaultIdentity> Identities() => new[] { first, second }
+            .Select(c => new WindowsVaultIdentity("Testzugang", CertificateVaultService.Fingerprint(c), new X509Certificate2(c))).ToArray();
+        var before = PersonalAccessOverview.Read(path, Identities, DateTimeOffset.UtcNow);
+        TeamUi.Check(before.Inactive && before.Matches.Single().Device == "Dienstgerät" &&
+            before.Matches[0].Groups.SequenceEqual(["Lokal", "Lokal 3"]), "Gesperrtes Ersatzgerät als aktiv angezeigt.");
+
+        var update = new GroupPolicyUpdateWindow(this, next, path, Identities)
+            { Opacity = 0, ShowActivated = false, ShowInTaskbar = false, Width = 695, Height = 535 };
+        Exception? failure = null;
+        var operation = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try
+            {
+                VerifyAutomationContract(update);
+                var tabs = DescendantsAndSelf(update).OfType<TabControl>().Single();
+                var personal = (ScrollViewer)((TabItem)tabs.Items[0]).Content;
+                var text = string.Join("\n", DescendantsAndSelf(personal).OfType<TextBlock>().Select(t => t.Text));
+                var all = (TextBox)((TabItem)tabs.Items[1]).Content;
+                var confirm = DescendantsAndSelf(update).OfType<CheckBox>().Single();
+                var accept = ActionFor(update, "Geprüften Stand übernehmen");
+                TeamUi.Check(!accept.IsEnabled && tabs.SelectedIndex == 0 && all.IsReadOnly &&
+                    text.Contains("Zuordnung entfällt") && text.Contains("Neue Zuordnung") &&
+                    text.Contains("Dienstgerät · Gerät deaktiviert") && text.Contains("Ersatzgerät") &&
+                    text.Contains("Klartextanzeige freigegeben, Kopieren gesperrt") &&
+                    text.Contains("Lokal 3") && !text.Contains("Testperson 7") &&
+                    all.Text.Contains("Testperson 7") && all.Text.Contains("Lokal 2") &&
+                    personal.ActualHeight > 80 && accept.IsVisible, "Persönlicher Vergleich unvollständig.");
+                var details = DescendantsAndSelf(personal).OfType<Expander>().ToArray();
+                TeamUi.Check(details.Length == 2 && details.All(d => !d.IsExpanded), "Detailzuordnung pro Gerät fehlt.");
+                details[0].IsExpanded = true;
+                update.UpdateLayout();
+                TeamUi.Check(details[0].Content is TextBox { IsReadOnly: true, IsVisible: true } info &&
+                    info.Text.Contains(CertificateVaultService.Fingerprint(first)) &&
+                    !info.Text.Contains(CertificateVaultService.Fingerprint(second)), "Kennungen der Geräte vertauscht.");
+                tabs.SelectedIndex = 1;
+                update.UpdateLayout();
+                TeamUi.Check(all.IsVisible && !personal.IsVisible, "Vollständiger Gruppenstand lässt sich nicht prüfen.");
+                TeamUi.Click(confirm);
+                TeamUi.Click(confirm);
+                TeamUi.Check(!accept.IsEnabled && ConcurrentFileWriter.Capture(trustFile) == original,
+                    "Unbestätigte Vorschau hat den Gruppenstand geändert.");
+                TeamUi.Click(confirm);
+                TeamUi.Click(accept);
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { if (update.IsVisible) update.Close(); }
+        }));
+        try { update.ShowDialog(); }
+        finally { operation.Abort(); }
+        if (failure is not null) throw failure;
+        var after = PersonalAccessOverview.Read(path, Identities, DateTimeOffset.UtcNow);
+        TeamUi.Check(update.DialogResult == true && store.LoadOffline().Checkpoint == GroupEnrollmentPackages.Validate(next).Checkpoint &&
+            after.Inactive && after.Matches.Single().Device == "Ersatzgerät" &&
+            after.Matches[0].Groups.SequenceEqual(["Lokal", "Lokal 3"]) &&
+            after.Matches[0].DisplayRights.Contains("Kopieren gesperrt"), "Gerätewechsel falsch übernommen.");
+        checks.Add("Ersteinstieg · Gerätewechsel in überlappenden Gruppen, persönliche Vorschau, alle Rechte, zurückgezogene und erneuerte Bestätigung.");
     }
 }

@@ -138,8 +138,8 @@ try {
     $walker=[Windows.Automation.TreeWalker]::ControlViewWalker
     while($copy.Current.ControlType -ne [Windows.Automation.ControlType]::DataItem){$copy=$walker.GetParent($copy);if(-not $copy){throw 'Copy row unavailable'}}
     Select-Item $copy
-    Click (Find-Name $main 'Bearbeiten')
-    Click (Find-Name $main 'Vault entsperren')
+    Click (Find-Id $main 'Page.Projects.ProjectEditButton')
+    Click (Find-Id $main 'Page.Editor.EditorUnlockVaultButton')
     [void](Wait-Until { @(Elements $main ([Windows.Automation.ControlType]::Text) | Where-Object {$_.Current.Name -like 'Dialog Copy ·*'}).Count -gt 0 } 'reopened copy header')
     Stop-Phase; Start-Phase 'verify-copy' -Headless
     $steps.Add('Copy via real name dialog, selected header, process restart and UI reopen; payload/source hashes verified.')

@@ -195,7 +195,8 @@ public partial class MainWindow
             TeamUi.Click(window.savePolicy);
             TeamUi.Check(window.error.Text == "" && !window.savePolicy.IsEnabled && window.exportPolicy.IsEnabled &&
                 window.delegatesTab.IsEnabled, "Signiertes Speichern fehlgeschlagen. " + window.error.Text);
-            var signed = GroupEnrollmentPackages.Validate(GroupAdministrationWindow.Authority(path, library).ExportPublic()).Policy;
+            var original = GroupAdministrationWindow.Authority(path, library).ExportPublic();
+            var signed = GroupEnrollmentPackages.Validate(original).Policy;
             TeamUi.Check(signed.People.Length == 8 && signed.Groups.Length == 3 && signed.Delegations.Length == 0 &&
                 signed.People.All(p => !p.AllowKeyLibraryCopy && !p.AllowKeyLibraryView) &&
                 !signed.People.Single(p => p.Id == firstPerson.Id).Devices.Single(d => d.Fingerprint == device.Fingerprint).Enabled,
@@ -224,6 +225,17 @@ public partial class MainWindow
             TeamUi.Check(window.peopleGrid.Items.Count == 1 && window.grid.Items.Count == 1 &&
                 window.deviceGrid.Items.Count == 2 && window.groupSummary.Text.Contains("Lokal 3"),
                 "Neuladen einer gefilterten Verwaltung blendet Gruppen oder Geräte aus.");
+            // Prepare a signed input for the recipient's import, without invoking or answering
+            // the administrator's separate native warning for offline revocation.
+            var changed = signed.People.Select(p => p.Id != firstPerson.Id ? p : p with
+            {
+                AllowKeyLibraryView = true,
+                Devices = p.Devices.Select(d => d with { Enabled = d.Fingerprint == device.Fingerprint }).ToArray()
+            }).ToArray();
+            var update = GroupAdministrationWindow.Authority(path, library).UpdateDirectory(changed, signed.Groups,
+                GroupEnrollmentPackages.Validate(original).Checkpoint);
+            VerifyPersonalUpdate(directory, original, update, first, second, checks);
+
             window.CreateAdministration();
             TeamUi.Check(window.findGroup.Text == "" && window.findPerson.Text == "" && window.groupSummary.Text == "" &&
                 !window.rights.IsExpanded && window.peopleGrid.Items.Count + window.grid.Items.Count + window.deviceGrid.Items.Count == 0,

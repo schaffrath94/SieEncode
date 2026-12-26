@@ -57,7 +57,8 @@ internal sealed class GroupEnrollmentWindow : Window
         {
             var value = Normalize(fingerprint.Text);
             var complete = value.Length == 64 && value.All(char.IsAsciiHexDigit);
-            hint.Text = complete ? "Format vollständig. Bitte den unabhängigen Abgleich bestätigen." :
+            hint.Text = confirmed.IsChecked == true ? "Abgleich bestätigt. Sie können die Verwaltung registrieren." :
+                complete ? "Format vollständig. Bitte den unabhängigen Abgleich bestätigen." :
                 "Erwartet werden 64 Hex-Zeichen (SHA-256). Leerzeichen sind erlaubt.";
             confirmed.IsEnabled = complete;
             save.IsEnabled = complete && confirmed.IsChecked == true;
@@ -90,7 +91,7 @@ internal sealed class GroupEnrollmentWindow : Window
                 DialogResult = true;
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or CryptographicException or ArgumentException or UnauthorizedAccessException or InvalidOperationException)
-            { error.Text = exception.Message; }
+            { confirmed.IsChecked = false; error.Text = exception.Message; }
         };
         footer.Children.Add(cancel); footer.Children.Add(save);
         bottom.Children.Add(footer); root.Children.Add(bottom);

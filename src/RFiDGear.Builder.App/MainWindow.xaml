@@ -70,7 +70,7 @@
                   <Border Height="1" Background="#E1E8E9" Margin="0,14,0,14"/>
                   <TextBlock Text="Schlüsselstatus" FontWeight="SemiBold"/>
                   <TextBlock x:Name="HomePilotVaultState" Text="Projekt auswählen" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,8"/>
-                  <Button x:Name="HomeVaultButton" Content="Projekt und Vault prüfen" Tag="Editor" Click="HomeAccess_Click" HorizontalAlignment="Left" IsEnabled="False"/>
+                  <Button x:Name="HomeVaultButton" Content="Projekt und Vault prüfen" Tag="Editor" Click="Navigate_Click" HorizontalAlignment="Left" IsEnabled="False"/>
                 </StackPanel>
               </GroupBox>
               <GroupBox Grid.Column="1" Header="Systemstatus">
@@ -82,7 +82,7 @@
                   <TextBlock x:Name="HomePilotSetupState" Text="Wird geprüft …" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,12"/>
                   <TextBlock Text="RFiDGear Runtime" FontWeight="SemiBold"/>
                   <TextBlock x:Name="HomeRFiDGearState" Text="Nicht geprüft" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,12"/>
-                  <Button Content="Einstellungen und Integration" Tag="Settings" Click="OpenWorkplace_Click" HorizontalAlignment="Left"/>
+                  <Button x:Name="HomeWorkplaceButton" Content="Einstellungen und Integration" Tag="Settings" Click="Navigate_Click" HorizontalAlignment="Left"/>
                 </StackPanel>
               </GroupBox>
             </Grid>
@@ -553,6 +553,7 @@
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding GroupList}" TextWrapping="Wrap" FontSize="15" Margin="0,4"/>
                             <TextBlock Text="{Binding CustomerScope}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding DisplayRights}" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,2"/>
                             <TextBlock Text="{Binding Identity}" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"/>
                           </StackPanel>

@@ -65,7 +65,7 @@ public partial class MainWindow
             var dialog = new OpenFileDialog { Title = "Neuen signierten Gruppenstand wählen", Filter = "Gruppenregistrierung (*.group-enrollment.json)|*.group-enrollment.json" };
             if (dialog.ShowDialog(this) != true) return;
             var package = GroupEnrollmentPackages.Read(GroupDelegationTransport.ReadFile(dialog.FileName));
-            if (new GroupPolicyUpdateWindow(this, package, localGroupTrustDirectory).ShowDialog() == true)
+            if (new GroupPolicyUpdateWindow(this, package, localGroupTrustDirectory, listPersonalIdentities).ShowDialog() == true)
             {
                 UpdateVaultSetupStatus();
                 SetStatus("Signierten Gruppenstand lokal übernommen. Die Hauptverwaltung oder andere Windows-Benutzer wurden dadurch nicht geändert. Zugriff auf konkrete Projekte weiterhin gesondert prüfen.");
