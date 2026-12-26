@@ -1,21 +1,20 @@
 # Offline-Gruppen einrichten
 
-Entwicklungsstand auf `codex/offline-vault-groups`, noch nicht Teil von 1.2.1.
-Die vollständige Bedienungs- und Mehrbenutzerabnahme steht aus.
-Diese Anleitung ist unter **Einstellungen → Offline-Gruppenverwaltung →
-Schritt-für-Schritt-Anleitung öffnen** erreichbar und wird mit dem Installer
-als lokale Datei mitgeliefert.
+Interner Entwicklungsstand auf `codex/offline-vault-groups`. Die praktische
+Mehrbenutzerabnahme dieser Fassung steht aus. Die aktuelle
+[Anleitung zur Schlüsselbibliothek](SCHLUESSELBIBLIOTHEK-1.0.md) enthält
+zusätzlich die Kundenzuordnung und ein Beispiel mit drei überlappenden Gruppen.
 
 ## Wer macht was?
 
 Zum Öffnen von Teamprojekten bleiben Sie in Ihrem eigenen Windows-Profil.
-**Gruppenverwaltung registrieren** und **Registrierte Gruppen aktualisieren**
-finden Sie direkt in den Einstellungen unter **Offline-Gruppenverwaltung**.
-Für Verwaltungsaufgaben klappen Sie dort den passenden Abschnitt auf:
+**Ersten Gruppenstand registrieren** und **Aktualisierten Gruppenstand importieren**
+finden Sie in **Einstellungen** unter **2 · Teamzugriff und Offline-Gruppen**.
+Wählen Sie für weitere Aufgaben den passenden Abschnitt.
 
-- **Personen, Geräte und Gruppen für das Team verwalten** öffnet die Funktionen für die Hauptverwaltung. Eine bestehende Bibliothek verwalten Sie in dem Windows-Profil, das ihren privaten Verwaltungsschlüssel enthält.
-- **Vollmacht anfordern oder zugewiesene Gruppen bearbeiten** führt zu **Mein Gruppenverwaltungsplatz**. Hier beginnen Sie auch dann, wenn Sie Ihre erste Vollmacht erst beantragen.
-- **Hauptverwaltung an eine andere Person übergeben** enthält die Vorbereitung der Nachfolge und den Import des autorisierten Wechsels.
+- **Ich verwalte Personen und Gruppen · Hauptverwaltung** → **Schlüssel, Kunden und Gruppen verwalten**. Verwenden Sie für bestehende Bibliotheken das Windows-Profil mit dem zugehörigen privaten Verwaltungsschlüssel.
+- **Ich bearbeite Gruppen mit einer Vollmacht** → **Meinen Gruppenverwaltungsplatz öffnen**. Hier können Sie eine Vollmacht beantragen.
+- **Recovery und Wechsel der Hauptverwaltung · Spezialfälle** enthält die Einrichtung des Recovery-Zugangs und die Vorbereitung einer Nachfolge.
 
 | Rolle | Aufgabe |
 | --- | --- |
@@ -30,23 +29,32 @@ benötigt für normale Projektarbeit eine eigene Gruppenmitgliedschaft.
 ## Einmalig durch den Hauptverwalter
 
 1. Gemeinsame Projekt- und Profilordner in **Einstellungen** auswählen und speichern.
-2. Unter **Offline-Gruppen verwalten** eine neue Verwaltung erstellen. Damit
-   entsteht eine Bibliotheks-ID und der eigene öffentliche Stand wird lokal registriert.
-   Für ein bestehendes Team dessen Verwaltung verwenden, keine Ersatzverwaltung anlegen.
-3. **Privaten Schlüssel sichern** ausführen. Die private Sicherung und ihre
-   Passphrase getrennt verwahren; beides gehört nicht in den allgemein zugänglichen Projektordner.
-4. Personen anlegen, deren öffentliche Geräteeinladungen aufnehmen und die
+2. In der Hauptverwaltung nur für ein neues Team unter **Recovery und Verwaltung**
+   den Abschnitt **Nur bei Neugründung · eigene Hauptverwaltung anlegen** öffnen.
+   **Neue unabhängige Hauptverwaltung erstellen** erzeugt die Bibliotheks-ID
+   und registriert den öffentlichen Stand lokal. Für bestehende Teams die
+   ursprüngliche Verwaltung verwenden.
+3. Unter **Erweitert · Schlüssel sichern, Wiederherstellung und Nachfolge**
+   auf **Privaten Schlüssel sichern** klicken. Die Sicherung und ihre
+   Passphrase getrennt und außerhalb des Projektordners aufbewahren.
+4. Unter **Personen und Geräte** auf **Person hinzufügen** klicken, den Namen
+   eingeben und **Geräteeinladung zur Person hinzufügen** wählen. Die
    Fingerabdrücke unabhängig mit den Personen vergleichen. Eine Person kann
    mehrere Geräte haben und mehreren Gruppen angehören. Jeder Gerätezugang
    braucht einen eigenen Schlüssel. Ein neues Zertifikat für denselben Schlüssel
    ersetzt keine neue Geräteidentität und wird auch bei deaktiviertem Altzugang abgewiesen.
-5. Gruppen anlegen, Personen zuordnen und **Gruppen signiert speichern** wählen.
+5. Unter **Gruppen** über **Gruppe hinzufügen** eine Gruppe benennen.
+   **Mitglieder zuordnen** öffnen und die Personen anhaken. Alternativ unter
+   **Personen und Geräte** eine Person wählen und über **Gruppen zuordnen**
+   mehrere Gruppen auf einmal auswählen. In beiden Fällen **In Entwurf übernehmen**
+   und nach Prüfung **Änderungen signiert speichern** wählen.
 6. Unter **Separate Recovery-Identität einrichten** für die registrierte Bibliothek
    einen eigenen Recovery-Schlüssel erzeugen und verschlüsselt sichern. Die
    öffentliche Recovery-Einladung exportieren. Die Hauptverwaltung nimmt diese
-   unter **Separate Recovery-Zugänge** nach unabhängigem Fingerabdruckabgleich auf.
+   unter **Recovery und Verwaltung** → **Separate Recovery-Zugänge** nach
+   unabhängigem Fingerabdruckabgleich auf. Wiederherstellung getrennt prüfen.
    Der private Recovery-Schlüssel muss für die normale Einrichtung nicht installiert werden.
-7. **Gespeicherten Stand öffentlich exportieren**. Nur diese öffentliche
+7. **Aktuellen Gruppenstand für Kollegen exportieren**. Nur diese öffentliche
    Registrierung an Kollegen verteilen. Bibliotheks-ID und Verwaltungsfingerabdruck
    zusätzlich über einen unabhängig bestätigten Weg abgleichen, beispielsweise persönlich.
 
@@ -64,13 +72,13 @@ die ganze Bibliothek; sie sind nicht auf eine dieser Gruppen begrenzt.
 ## Einmalig auf jedem Arbeitsplatz
 
 1. Dieselben gemeinsamen Projekt- und Profilordner einstellen.
-2. In **Vault-Ersteinrichtung starten** eine vorhandene persönliche Identität
-   auswählen; nur bei Bedarf eine neue anlegen. **Öffentliche Einladung exportieren**
-   und an den Hauptverwalter geben. Für Gruppen-Vaults muss die bisherige Teamliste
-   nicht ergänzt oder gespeichert werden. Danach den Dialog schließen.
-3. Nach Aufnahme durch den Hauptverwalter **Gruppenverwaltung registrieren** wählen,
+2. Unter **1 · Mein persönlicher Vault-Zugang** auf **Persönlichen Zugang einrichten**
+   oder **Eigenen Zugang ansehen / Einladung exportieren** klicken. Vorhandene
+   Identität wählen oder bei Bedarf eine neue anlegen. Über **Öffentliche Einladung
+   exportieren** die öffentliche Datei an die Hauptverwaltung geben.
+3. Nach Aufnahme durch die Hauptverwaltung **Ersten Gruppenstand registrieren** wählen,
    dessen öffentliche Datei laden und den unabhängig erhaltenen Fingerabdruck bestätigen.
-4. Spätere öffentliche Stände über **Registrierte Gruppen aktualisieren** übernehmen.
+4. Spätere öffentliche Stände über **Aktualisierten Gruppenstand importieren** übernehmen.
    Ein gemeinsamer Projektordner ersetzt diesen lokalen Import nicht.
 
 Die Registrierung allein erteilt keine Mitgliedschaft. Jede neue Geräteidentität
@@ -81,21 +89,20 @@ benötigen keine neue persönliche Identität.
 
 Für diesen Ablauf ist die Person bereits im Verzeichnis angelegt und hat die Bibliothek auf ihrem Arbeitsplatz registriert. Wer Projekte lediglich öffnen oder bearbeiten soll, braucht hierfür keine Verwaltungsvollmacht.
 
-1. **Am Arbeitsplatz der beauftragten Person:** Unter **Einstellungen → Mein Gruppenverwaltungsplatz** die Bibliothek auswählen und **Bibliothek laden** klicken. Den eigenen Namen auswählen und **Person und Arbeitsplatz laden** klicken. Den Namen in der Statuszeile prüfen. **Öffentliche Verwaltungseinladung exportieren** wählen und die Datei mit der Endung `.group-delegate.json` an die Hauptverwaltung geben. Den angezeigten Fingerabdruck auf einem zweiten Weg übermitteln, etwa telefonisch.
-2. **Bei der Hauptverwaltung:** Unter **Offline-Gruppen verwalten** die bestehende Bibliothek öffnen. In der Gruppentabelle nur **Lokal** markieren. Bei gleichnamigen Gruppen die stabile Gruppen-ID prüfen. Unter **Gruppenverwalter und Vollmachten → Verwaltungseinladung für ausgewählte Gruppen freigeben** die Einladungsdatei öffnen. Im Bestätigungsdialog Person und Gruppen prüfen, den separat erhaltenen Fingerabdruck eingeben und bestätigen. Die Freigabe wird dabei signiert gespeichert.
-3. **Bei der Hauptverwaltung:** **Gespeicherten Stand öffentlich exportieren** wählen und die exportierte Datei an die beauftragte Person geben.
-4. **Wieder am Arbeitsplatz der beauftragten Person:** Unter **Einstellungen → Registrierte Gruppen aktualisieren** diese Datei übernehmen. Unter **Mein Gruppenverwaltungsplatz** Bibliothek und Person erneut laden. Jetzt muss unter **Meine freigegebene Gruppe** ausschließlich **Lokal** stehen.
-5. **Bei der nächsten Änderung:** Die beauftragte Person bearbeitet „Lokal“ und wählt **Änderung signieren und exportieren**. Die Hauptverwaltung öffnet die Datei über **Signierte Gruppenänderung prüfen und übernehmen**, prüft die angezeigten Unterschiede und bestätigt. Den neuen Stand wie in Schritt 3 und 4 verteilen und importieren.
+1. **Am Arbeitsplatz der beauftragten Person** unter **Einstellungen** → **Ich bearbeite Gruppen mit einer Vollmacht** auf **Meinen Gruppenverwaltungsplatz öffnen** klicken. Bei mehreren Bibliotheken zuerst die richtige wählen und **Bibliothek laden** drücken. Eigene Person prüfen und bei Bedarf **Meine Person laden** wählen. Über **Einladung an Hauptverwaltung exportieren** die öffentliche `.group-delegate.json` an die Hauptverwaltung geben. Den Fingerabdruck unabhängig übermitteln, etwa telefonisch.
+2. **Bei der Hauptverwaltung** unter **Schlüssel, Kunden und Gruppen verwalten** die bestehende Bibliothek öffnen. Zuerst offene Änderungen signiert speichern. Dann **Vollmachten** → **Verwaltungseinladung freigeben** wählen und die Einladungsdatei öffnen. Nur **Lokal** markieren. Bei gleichnamigen Gruppen die Gruppen-ID prüfen. **Auswahl prüfen** wählen, Person und Gruppen prüfen und den unabhängig erhaltenen Verwaltungsfingerabdruck bestätigen. Die Freigabe wird dabei signiert gespeichert.
+3. **Bei der Hauptverwaltung:** **Aktuellen Gruppenstand für Kollegen exportieren** wählen und die exportierte Datei an die beauftragte Person geben.
+4. **Am Arbeitsplatz der beauftragten Person** über **Einstellungen** → **Aktualisierten Gruppenstand importieren** die Datei übernehmen. **Meinen Gruppenverwaltungsplatz öffnen**, Bibliothek und Person prüfen. Jetzt muss unter **Meine freigegebene Gruppe** ausschließlich **Lokal** stehen.
+5. Die beauftragte Person wählt **Lokal**. Die Mitgliederliste zeigt die aktuellen Zuordnungen. Eine Zeile anzuklicken ändert sie nicht. Für Änderungen **Mitglieder zuordnen** öffnen, Haken prüfen und **In Entwurf übernehmen** wählen. Zum Umbenennen den Gruppennamen doppelt anklicken. **Änderung signieren und exportieren** erzeugt einen Antrag. Die Hauptverwaltung öffnet ihn unter **Vollmachten** über **Signierte Gruppenänderung prüfen und übernehmen**, prüft die Unterschiede und entscheidet. Nach Freigabe den neuen Stand wie in Schritt 3 und 4 verteilen und importieren.
 
-**Vollmacht entziehen:** In **Gruppenverwalter und Vollmachten** den Eintrag mit der richtigen Person und Gruppe markieren, **Ausgewählte Vollmacht entziehen** wählen und bestätigen. Nach Export und Import des neuen Standes die Person erneut laden. Bei dieser einzigen Vollmacht muss die Liste der freigegebenen Gruppen jetzt leer sein. Ein offline gebliebener Arbeitsplatz kann bis zur Aktualisierung noch die alte Vollmacht anzeigen.
+**Vollmacht entziehen:** In **Vollmachten** den Eintrag mit der richtigen Person und Gruppe markieren, **Ausgewählte Vollmacht entziehen** wählen und bestätigen. Nach Export und Import des neuen Standes die Person erneut laden. Bei dieser einzigen Vollmacht muss die Liste der freigegebenen Gruppen jetzt leer sein. Ein offline gebliebener Arbeitsplatz kann bis zur Aktualisierung noch die alte Vollmacht anzeigen.
 
 ## Projekte und Änderungen im Alltag
 
-Im Projekteditor **Als neues Gruppenprojekt erstellen / migrieren** wählen,
+Im Projekteditor **Gruppen-Vault für dieses Projekt einrichten** wählen,
 Bibliothek und Gruppe auswählen und einen neuen Projektnamen angeben. Der
 Ersteller benötigt normalen Gruppenzugang und die Bibliothek einen aktiven
-Recovery-Zugang. Eine Migration erzeugt eine neue Projektkopie; das Original
-und seine bisherigen Zugänge bleiben erhalten.
+Recovery-Zugang. Bestehende Projekte bleiben unverändert.
 
 Gruppenprojekte öffnen mit der persönlichen Windows-Identität. Eine
 Recovery-Passphrase je Gruppenprojekt entfällt. Die Passphrasen privater
@@ -115,8 +122,10 @@ noch ein Empfängerabgleich kann solche Kopien aus der Ferne sperren.
 
 ## Angekündigter Wechsel der Hauptverwaltung (Entwicklungsstand)
 
-Beim Nachfolger in den Einstellungen **Nachfolge der Hauptverwaltung vorbereiten**
-öffnen. Die bisherige Bibliothek muss bereits registriert und aktuell sein:
+Am Arbeitsplatz des Nachfolgers unter **Einstellungen** →
+**Recovery und Wechsel der Hauptverwaltung · Spezialfälle** den Punkt
+**Verwaltungsnachfolge vorbereiten** öffnen. Die bisherige Bibliothek muss
+bereits registriert und aktuell sein.
 
 1. Bibliothek auswählen und einmalig **Neuen Nachfolgeschlüssel vorbereiten** wählen.
    Bei erneutem Öffnen wird die vorhandene Vorbereitung verwendet.
@@ -135,7 +144,8 @@ Die bisherige Hauptverwaltung prüft und autorisiert die öffentliche Anfrage:
 
 1. In der Gruppenverwaltung die betreffende Bibliothek auswählen und offene
    Änderungen zuerst signiert speichern.
-2. **Nachfolgeranfrage prüfen und autorisieren** wählen und die öffentliche
+2. Unter **Recovery und Verwaltung** → **Erweitert · Schlüssel sichern, Wiederherstellung und Nachfolge**
+   auf **Nachfolgeranfrage prüfen und autorisieren** klicken und die öffentliche
    `.group-successor.json` öffnen. Keine private Sicherung entgegennehmen.
 3. Den neuen Fingerabdruck separat mit dem Nachfolger abgleichen und eingeben.
    Die Anzeige aus der Datei allein genügt nicht als unabhängige Bestätigung.
@@ -148,10 +158,10 @@ Die bisherige Hauptverwaltung prüft und autorisiert die öffentliche Anfrage:
 Beim Nachfolger anschließend:
 
 1. Den Vorbereitungsdialog schließen und in den Einstellungen
-   **Angekündigten Verwaltungswechsel importieren** wählen. Die zurückerhaltene
+   **Bestätigten Verwaltungswechsel importieren** wählen. Die zurückerhaltene
    Übergabedatei und Bibliothek prüfen, den unabhängig bestätigten Fingerabdruck
    eingeben und den Import bestätigen.
-2. **Nachfolge der Hauptverwaltung vorbereiten** erneut öffnen und dieselbe
+2. **Verwaltungsnachfolge vorbereiten** erneut öffnen und dieselbe
    Bibliothek auswählen. Der Dialog erkennt den bereits registrierten neuen Schlüssel.
 3. **Nach importierter Übergabe lokal aktivieren** wählen und bestätigen.
    Eine passende bisherige lokale Verwaltung wird zuerst geschützt archiviert;

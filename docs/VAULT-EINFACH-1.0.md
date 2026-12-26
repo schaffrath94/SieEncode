@@ -8,7 +8,7 @@ Ein **Projekt** beschreibt, *was* auf eine Karte geschrieben werden soll. Der **
 
 > Persönliche Identität vorhanden ≠ Gruppenmitgliedschaft ≠ Zugriff auf jeden Projekt-Vault.
 
-Der normale Vorgang ist: **persönliche Identität einmalig einrichten → Hauptverwaltung erteilt Teamfreigabe → signierten Gruppenstand importieren → neues Gruppenprojekt mit der freigegebenen Gruppe erstellen → Vault beim Arbeiten mit berechtigtem Windows-Zugang öffnen.** SieEncode speichert Kartenschlüssel im Vault, nicht offen in der Projektdefinition.
+Beginnen Sie mit dem persönlichen Zugang und der Teamfreigabe. Danach wählen Sie die passende Quelle. Für gemeinsam gepflegte Schlüssel verwenden Sie die [Schlüsselbibliothek](SCHLUESSELBIBLIOTHEK-1.0.md). Der folgende Projekt-Vault-Ablauf gilt für einen eigenen, unabhängigen Schlüsselbestand eines Projekts.
 
 ## Begriffe ohne Fachchinesisch
 
@@ -25,15 +25,15 @@ Der normale Vorgang ist: **persönliche Identität einmalig einrichten → Haupt
 
 ## Beispiel: Hauptverwaltung und zwei Kodierer
 
-1. **Verwaltung:** Unter `Einstellungen → 2 · Teamzugriff und Offline-Gruppen → Ich verwalte Personen und Gruppen` bei einem neuen Team einmalig eine Hauptverwaltung erstellen. **Nur ein tatsächlich neues Team benötigt einen neuen Verwaltungsschlüssel.**
+1. Die zuständige Verwaltung öffnet `Einstellungen → 2 · Teamzugriff und Offline-Gruppen → Ich verwalte Personen und Gruppen · Hauptverwaltung → Schlüssel, Kunden und Gruppen verwalten`. Nur bei einem neuen Team unter **Recovery und Verwaltung** eine unabhängige Hauptverwaltung erstellen und den privaten Verwaltungsschlüssel getrennt sichern.
 2. **Alle Beteiligten:** Unter `Einstellungen → 1 · Mein persönlicher Vault-Zugang` den eigenen Zertifikatszugang einmalig anlegen, falls keiner vorhanden ist. Bei mehreren vorhandenen Identitäten ausdrücklich wählen. **Nicht für jedes Projekt neue Zertifikate erzeugen.**
 3. **Kollegen:** Die öffentliche Einladung exportieren und an die Verwaltung geben. Den Fingerabdruck **über einen zweiten unabhängigen Weg** bestätigen, nicht einfach nur aus der Datei ablesen.
-4. **Verwaltung:** Die Einladungen den vorgesehenen Personen/Geräten zuordnen und die Gruppe „Kodierer Aachen“ freigeben. Außerdem eine **separate Recovery-Identität** einrichten, deren öffentliche Einladung freigeben und deren private Sicherung getrennt geschützt aufbewahren. Änderungen **signiert speichern**, dann den **öffentlichen Gruppenstand exportieren**.
+4. Die Verwaltung öffnet **Personen und Geräte**, wählt **Person hinzufügen** und dann **Geräteeinladung zur Person hinzufügen**. Fingerabdruck unabhängig vergleichen. Unter **Gruppen** über **Gruppe hinzufügen** die Gruppe „Kodierer Aachen“ anlegen. Mit **Mitglieder zuordnen** die Personen anhaken, **In Entwurf übernehmen** und **Änderungen signiert speichern** wählen. Eine getrennte Recovery-Identität einrichten, sichern und die Wiederherstellung prüfen. Die öffentliche Einladung über **Recovery und Verwaltung** → **Separate Recovery-Zugänge** freigeben. **Aktuellen Gruppenstand für Kollegen exportieren** wählen.
 5. **Kollegen:** Unter `2 · Teamzugriff und Offline-Gruppen` die signierte Datei bei der ersten Nutzung registrieren, bei späteren Änderungen **aktualisieren**. Auch den Verwaltungsfingerabdruck unabhängig prüfen. Der Dateitransfer oder das Anmelden bei Windows allein aktiviert keine neue Gruppenmitgliedschaft.
 6. **Projektverantwortlicher mit aktiver Gruppenzugehörigkeit:** `Neues Projekt` wählen, Grundprofil, Werte und Kartenschlüssel vorbereiten. Im Projekteditor `Gruppen-Vault für dieses Projekt einrichten` öffnen, Bibliothek und Gruppe wählen, neuen Projektnamen prüfen und die Erstellung ausdrücklich bestätigen. SieEncode kontrolliert die aktuelle Richtlinie, den eigenen berechtigten privaten Zugang und mindestens einen aktiven Recovery-Zugang, bevor das neue verschlüsselte Projekt veröffentlicht wird.
 7. **Beim täglichen Arbeiten:** Berechtigter Windows-Benutzer öffnet das Projekt. SieEncode prüft den lokalen signierten Gruppenstand, das zum Projekt gehörende Vault und den passenden privaten Schlüssel. Danach lassen sich Schlüssel für die lokale Sitzung verwenden. Die spätere Kartenkodierung verlangt weiterhin eigene Karten-/Reader- und Laufprüfungen.
 
-**Für ein rein persönliches Projekt** kann stattdessen der persönliche Projekt-Vault mit einem lokalen Zertifikat und getrennter Recovery-Passphrase verwendet werden. Die Gruppenverwaltung wird dann nicht benötigt. Der Gruppenweg ist der vorgesehene Weg, wenn mehrere Kollegen gemeinsam ein Projekt nutzen.
+**Für ein rein persönliches Projekt** mit eigenem Schlüsselbestand kann der persönliche Projekt-Vault mit einem lokalen Zertifikat und getrennter Recovery-Passphrase verwendet werden. Die Gruppenverwaltung wird dann nicht benötigt.
 
 ## Was passiert, wenn etwas fehlt?
 

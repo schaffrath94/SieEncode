@@ -71,14 +71,33 @@ selektiv übernehmen. Keine Upstream-Übernahme ist Teil dieses Runner-Schritts.
 Runtime-Start, Studio-/Runtime-Vertrag und Kartenabläufe brauchen unterschiedliche
 Nachweise. Bestandene Softwaretests ersetzen keine reale Hardwareabnahme.
 
-## Externe Dialogprüfung (Stand 17.11.2026)
+## Externe Dialogprüfung
 
-Im Studio-Repository mit PowerShell 7 ausführen:
+In der freigegebenen Windows-Testumgebung mit sichtbarem Desktop und
+PowerShell 7 im Studio-Repository ausführen. Die normalen Anwendungen zuerst
+schließen. Das Projekt muss bereits wiederhergestellt sein, beispielsweise
+durch `./Test-CI.ps1`. Der zweite Befehl bedient echte Dialoge der
+synthetischen Testanwendung.
 
 ```powershell
 ./tools/Build-DialogTests.ps1
 ./tools/Invoke-Checks.ps1 -Suite AppDialogs -Executable ./artifacts/dialog-test-build/SieEncode.DialogTests.exe
 ```
+
+Die Dialogvariante hat eigene Build- und Zwischenverzeichnisse unter
+`bin/DialogTests` und `obj/DialogTests`. Das Skript vergleicht vor und nach
+dem Bau die SHA-256-Werte einer vorhandenen regulären Studio-EXE und -DLL.
+Die erzeugte Testanwendung wird getrennt von einem Installer verwendet.
+
+Für die neue Teamverwaltung wechselt der Runner zwischen **Gruppen**,
+**Personen und Geräte** und **Vollmachten**. Er sucht die Person und ihr
+zweites Gerät nach Namen und prüft den Entzug anhand des gespeicherten
+Standes. Die externe Prüfung dieser Dialogfassung ist noch offen. Das
+[Bedienprotokoll](design/TEAMVERWALTUNG-ABNAHME-1.0.md) beschreibt die
+zusätzlichen Schritte für getrennte Konten und das erstmalige Erteilen
+einer Vollmacht.
+
+### Frühere Fassung vom 17.11.2026
 
 Der separate Testbuild verwendet ausschließlich synthetische Identitäten und eine eigene Bibliothek. Der Lauf `20261117-221516-06c52093` bestätigte Projektkopie einschließlich Neustart, unveränderte Quelle, Mitgliedsentzug und gezielte Deaktivierung des zweiten Geräts. Der Delegationstest erreichte den Exportdialog. Gesamtstatus dieses Laufs war FAILED, weil die erwartete Exportdatei fehlte. Der JSON-Bericht jedes Laufs weist abgeschlossene Teilschritte einzeln aus. Die Prüfung verwendet ein Windows-Konto und eine vorbereitete Vollmacht.
 

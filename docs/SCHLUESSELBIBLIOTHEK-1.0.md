@@ -93,7 +93,8 @@ Diese Bedienrechte sind von der Verschlüsselung der Kundenbereiche getrennt.
 ## Ich richte eine neue Bibliothek als Hauptverwaltung ein
 
 1. In der Hauptverwaltung die richtige Bibliothek auswählen. Nur bei echter
-   Neugründung „Nur bei Neugründung · eigene Hauptverwaltung anlegen“ →
+   Neugründung „Recovery und Verwaltung“ öffnen und dort
+   „Nur bei Neugründung · eigene Hauptverwaltung anlegen“ →
    „Neue unabhängige Hauptverwaltung erstellen“ verwenden. Unter „Erweitert ·
    Schlüssel sichern, Wiederherstellung und Nachfolge“ den privaten
    Verwaltungsschlüssel über „Privaten Schlüssel sichern“ getrennt sichern.
@@ -101,8 +102,9 @@ Diese Bedienrechte sind von der Verschlüsselung der Kundenbereiche getrennt.
    anlegen. „Geräteeinladung zur Person hinzufügen“ wählen, öffentliche Datei
    öffnen und den vollständigen Fingerabdruck unabhängig prüfen. Auch die
    Hauptverwaltung braucht ein eigenes freigegebenes persönliches Gerät.
-3. „Gruppe hinzufügen“ verwenden oder eine vorhandene Gruppe wählen. Person
-   markieren und „Ausgewählte Person zur Gruppe hinzufügen“ wählen.
+3. Unter „Gruppen“ mit „Gruppe hinzufügen“ eine Gruppe benennen oder eine
+   vorhandene wählen. „Mitglieder zuordnen“ öffnen, die vorgesehenen Personen
+   anhaken und „In Entwurf übernehmen“ wählen. Danach
    „Änderungen signiert speichern“ und die bestätigte Revision prüfen.
    „Aktuellen Gruppenstand für Kollegen exportieren“ liefert die öffentliche
    Registrierung für die Teammitglieder.
@@ -111,8 +113,9 @@ Diese Bedienrechte sind von der Verschlüsselung der Kundenbereiche getrennt.
    Spezialfälle“ den Punkt „Separate Recovery-Identität einrichten“ wählen.
    „Neuen Recovery-Schlüssel erzeugen und privat sichern“ wählen. Die Sicherung
    getrennt aufbewahren und die Wiederherstellung vor der Verwendung prüfen.
-   Dann „Öffentliche Recovery-Einladung exportieren“ verwenden. In der Hauptverwaltung unter „Separate
-   Recovery-Zugänge“ die „Separate Recovery-Einladung freigeben“. Fingerabdruck
+   Dann „Öffentliche Recovery-Einladung exportieren“ verwenden. In der
+   Hauptverwaltung unter „Recovery und Verwaltung“ → „Separate Recovery-Zugänge“
+   die „Separate Recovery-Einladung freigeben“. Fingerabdruck
    unabhängig prüfen und den signierten Stand kontrollieren.
    Die Freigabe gilt bibliotheksweit. Nach der Änderung den aktuellen
    öffentlichen Stand erneut exportieren und im Team aktualisieren.
@@ -131,6 +134,72 @@ Diese Bedienrechte sind von der Verschlüsselung der Kundenbereiche getrennt.
 Ein Verwaltungsschlüssel allein erlaubt weder die Nutzung sämtlicher
 Kundendaten noch die Anzeige oder das Kopieren eines Werts.
 
+## Ich ordne Personen und Gruppen zu
+
+Eine Person nur einmal anlegen. Ein zweiter Rechner ist ein weiteres Gerät
+derselben Person. Ein weiteres Team ist eine zusätzliche Gruppenmitgliedschaft.
+
+- **Eine Person, mehrere Gruppen**. Unter „Personen und Geräte“ die Person
+  suchen und markieren. „Gruppen zuordnen“ öffnen, alle gewünschten Gruppen
+  anhaken und „In Entwurf übernehmen“ wählen. Vorhandene Haken bleiben erhalten.
+- **Eine Gruppe, mehrere Personen**. Unter „Gruppen“ die Gruppe auswählen,
+  „Mitglieder zuordnen“ öffnen und die Personen anhaken. „Filter löschen“
+  zeigt die ganze Liste. Die Suche behält auch ausgeblendete Haken bei.
+  Unten die Anzahl neuer und entfernter Zuordnungen prüfen. „Abbrechen“
+  verwirft nur diese Auswahl.
+- **Gleicher Name**. Namen allein reichen zur Identifikation nicht aus.
+  Die vollständige Personen-ID abgleichen. „Person öffnen“ führt aus der
+  Mitgliederliste direkt zur ausgewählten Person. Für ein Gerät die Zeile
+  markieren und den vollständigen Fingerabdruck unter der Tabelle abgleichen.
+- **Änderung abschließen**. „Änderungen signiert speichern“ wählen. Nach der
+  Bestätigung die Revision prüfen, „Aktuellen Gruppenstand für Kollegen
+  exportieren“ wählen und den Stand durch die Kollegen importieren lassen.
+  Vorhandene Projekt-Vaults mit geändertem Empfängerkreis separat abgleichen.
+
+**Beispiel für den Test mit acht Personen**
+
+| Gruppe | Angehakte Personen | Anzahl |
+| --- | --- | ---: |
+| Lokal | 1, 2, 3, 4, 5, 6, 7, 8 | 8 |
+| Lokal 2 | 3, 4, 5, 8 | 4 |
+| Lokal 3 | 1, 2, 3, 6, 7, 8 | 6 |
+
+Zur Gegenprobe Person 3 öffnen. Sie muss alle drei Gruppen sehen, Person 4
+nur Lokal und Lokal 2. Wer noch kein aktives Gerät hat, kann zugeordnet
+werden, braucht zum Arbeiten aber zusätzlich den passenden privaten Zugang.
+Kundenfreigaben und der tatsächlich verfügbare Bestand bleiben maßgeblich.
+
+**Was soll entzogen werden?**
+
+- Nur eine Gruppe entfällt. Unter „Gruppen“ das betreffende Mitglied markieren
+  und „Mitglied aus Gruppe entfernen“ wählen. Die übrigen Gruppen bleiben erhalten.
+- Nur ein Rechner entfällt. Unter „Personen und Geräte“ die richtige Person
+  und das Gerät prüfen, dann „Gerät deaktivieren“ wählen.
+- Der persönliche Zugang entfällt für alle Gruppen. „Person deaktivieren“
+  wählen. Die Zuordnungen bleiben für eine spätere Aktivierung bestehen.
+  Verwaltungsvollmachten gesondert prüfen und bei Bedarf entziehen.
+
+Auch hier die Änderung signieren und verteilen. Historische Offline-Kopien
+können lesbar bleiben. Bei Verdacht auf einen Schlüsselverlust müssen auch
+die betroffenen Karten- und Leserschlüssel kontrolliert gewechselt werden.
+
+**Wer darf was verwalten?**
+
+Mitgliedschaft allein erteilt keine Vollmacht. Für eine begrenzte Vollmacht
+erst offene Änderungen signieren. Dann unter „Vollmachten“ auf
+„Verwaltungseinladung freigeben“ klicken und die öffentliche Datei
+`.group-delegate.json` der beauftragten Person wählen. Die Gruppen sind
+zunächst leer. Nur die ausdrücklich beauftragten Gruppen markieren,
+„Auswahl prüfen“ wählen, Person und Umfang prüfen und den unabhängig
+erhaltenen Verwaltungsfingerabdruck bestätigen. Den neuen signierten Stand
+verteilen. Spätere Anträge über „Signierte Gruppenänderung prüfen und übernehmen“
+einzeln prüfen. Für einen Entzug „Ausgewählte Vollmacht entziehen“ verwenden.
+
+Unter „Personen und Geräte“ → „Kunden und Schlüsselrechte“ gehören
+„Klartext anzeigen“ und „Klartext kopieren“ zur markierten Person.
+Beide sind bei neuen Personen aus. Kopieren setzt die Anzeige voraus.
+Wird die Anzeige abgewählt, entfällt auch die Kopierfreigabe.
+
 ## Ich ändere Versionen oder Freigaben
 
 - „Neue Version erzeugen“ oder „Neue Version importieren“ legt die nächste
@@ -139,10 +208,12 @@ Kundendaten noch die Anzeige oder das Kopieren eines Werts.
 - „Status ändern ▾“ → „Version ablösen“ oder „Als kompromittiert sperren“
   betrifft die markierte Version. Die Änderung ist dauerhaft. Sie ändert
   keinen bereits verwendeten Kartenschlüssel und entwertet keine alten Kopien.
-- In der Hauptverwaltung „Kundentrennung vorbereiten“ nur mit vollständig
+- In der Hauptverwaltung unter „Recovery und Verwaltung“ die Aktion
+  „Kundentrennung vorbereiten“ nur mit vollständig
   zentral abgeglichenem Bestand verwenden. Der erste Entwurf gibt bisherigen
   aktiven Gruppenmitgliedern mit aktivem Gerät zunächst alle Kunden, auch
-  künftige. Für jede Person „Kundenfreigabe der Person bearbeiten“ öffnen.
+  künftige. Für jede Person „Personen und Geräte“ → „Kunden und Schlüsselrechte“
+  → „Kundenfreigabe der Person bearbeiten“ öffnen.
   „Nur ausgewählte Kunden“ oder „Keine Kundenfreigabe“ bewusst wählen, dann
   „In Entwurf übernehmen“. Mindestens einen vollständig befugten Zugang
   erhalten. „Änderungen signiert speichern“ öffnet die letzte Prüfung.
