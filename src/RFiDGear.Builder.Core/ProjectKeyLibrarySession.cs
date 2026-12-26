@@ -11,6 +11,37 @@ public sealed record ProjectKeyLibrarySessionBasis(Guid LibraryId, string GroupI
 
 public static class ProjectKeyLibrarySession
 {
+    // Choose before contacting the service. One TLS identity must own the
+    // resulting project session. A pending transfer retains its pinned device.
+    public static X509Certificate2 SelectForSync(ProjectKeyLibrarySelection binding, VerifiedGroupPolicy policy,
+        string group, IEnumerable<X509Certificate2> devices, string? pendingFingerprint, DateTimeOffset now)
+    {
+        if (binding.LibraryId != policy.Policy.LibraryId)
+            throw new CryptographicException("Projekt gehört zu einer anderen Bibliothek.");
+        var customers = RequiredCustomers(binding);
+        X509Certificate2? member = null;
+        foreach (var device in devices)
+        {
+            if (pendingFingerprint is not null && pendingFingerprint != CertificateVaultService.Fingerprint(device))
+                continue;
+            try
+            {
+                var actor = KeyLibraryDisclosure.RequireMember(policy, group, device, now);
+                member ??= device;
+                RequireCustomers(policy.Policy, actor.PersonId, customers);
+                return device;
+            }
+            catch (CryptographicException) { }
+        }
+        // A newly signed policy may grant access. A partial member can only
+        // request that refresh. Resolve always checks the resulting scope again.
+        return member ?? throw new CryptographicException("Kein aktives persönliches Gerät für diesen Abgleich verfügbar.");
+    }
+
+    private static Guid[] RequiredCustomers(ProjectKeyLibrarySelection binding) =>
+        binding.Bindings.Select(b => b.CustomerId ?? binding.CustomerId)
+            .Append(binding.CustomerId).Distinct().OrderBy(id => id).ToArray();
+
     public static (ProjectDefinition Hydrated, ProjectKeyLibrarySessionBasis Basis) Resolve(
         ProjectDefinition project, ProfileLibrary profiles, string path,
         OfflineGroupTrustStore trust, string group, X509Certificate2 identity, DateTimeOffset now)
@@ -22,8 +53,7 @@ public static class ProjectKeyLibrarySession
         if (policy.Policy.LibraryId != binding.LibraryId)
             throw new CryptographicException("Projekt gehört zu einer anderen Bibliothek.");
         var actor = KeyLibraryDisclosure.RequireMember(policy, group, identity, now);
-        var customers = binding.Bindings.Select(b => b.CustomerId ?? binding.CustomerId)
-            .Append(binding.CustomerId).Distinct().OrderBy(id => id).ToArray();
+        var customers = RequiredCustomers(binding);
         RequireCustomers(policy.Policy, actor.PersonId, customers);
         var file = ConcurrentFileWriter.Capture(path);
         if (!file.Exists) throw new FileNotFoundException("Freigegebene lokale Schlüsselbibliothek fehlt.");

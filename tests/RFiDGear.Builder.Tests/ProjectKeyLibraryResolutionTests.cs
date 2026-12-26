@@ -254,7 +254,22 @@ internal static class ProjectKeyLibraryResolutionTests
             var path = Path.Combine(directory, "library.json");
             var signed = ScopedKeyLibraryVault.Protect(vault, enrolled, authority, "keys", now);
             File.WriteAllBytes(path, KeyLibrarySyncWire.Write(signed));
-            var result = ProjectKeyLibrarySession.Resolve(project, profiles, path, trust, "keys", full, now);
+            var current = trust.LoadOffline();
+            X509Certificate2 Select(X509Certificate2[] identities, string? pending = null) =>
+                ProjectKeyLibrarySession.SelectForSync(project.Project.KeyLibrary!, current, "keys", identities, pending, now);
+            var active = Select([recovery, a, b, full]);
+            if (active != full || Select([b, a, full], CertificateVaultService.Fingerprint(a)) != a)
+                throw new Exception("Sync did not retain the correct identity for the project or pending transfer.");
+            Reject<CryptographicException>(() => Select([full], CertificateVaultService.Fingerprint(a)));
+            Reject<CryptographicException>(() => Select([recovery]));
+            Reject<CryptographicException>(() => ProjectKeyLibrarySession.SelectForSync(
+                project.Project.KeyLibrary!, current, "keys", [full], null, now.AddDays(2)));
+            // A partial identity can receive policy changes, not borrow another
+            // identity's customer permissions to open this project.
+            var partial = Select([a, b]);
+            Reject<CryptographicException>(() => ProjectKeyLibrarySession.Resolve(
+                project, profiles, path, trust, "keys", partial, now));
+            var result = ProjectKeyLibrarySession.Resolve(project, profiles, path, trust, "keys", active, now);
             if (!result.Hydrated.TransientKeyLibraryResolution || result.Basis.Customers.Length != 2 ||
                 result.Basis.DeviceFingerprint != CertificateVaultService.Fingerprint(full) ||
                 result.Basis.CatalogRevision != vault.Catalog.Revision)

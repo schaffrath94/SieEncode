@@ -55,6 +55,13 @@ public partial class MainWindow
         var identities = listPersonalIdentities();
         try
         {
+            var devices = identities.Select(i => i.Certificate).ToArray();
+            if (CentralGroupPolicyWorkflow.Endpoint(expectedLibrary) is not null)
+            {
+                var pending = CentralGroupPolicyWorkflow.Pending(expectedLibrary);
+                devices = [ProjectKeyLibrarySession.SelectForSync(project.Project.KeyLibrary, trust.LoadOffline(),
+                    choice.GroupId, devices, pending?.PendingDeviceFingerprint, DateTimeOffset.UtcNow)];
+            }
             // The existing station entry points are synchronous. Run the
             // existing async transport off the dispatcher, with bounded wait.
             // Local offline operation remains possible on connectivity failure.
@@ -63,7 +70,7 @@ public partial class MainWindow
             try
             {
                 syncStatus = Task.Run(() => CentralGroupPolicyWorkflow.RefreshMemberAsync(expectedLibrary,
-                    choice.GroupId, trust, identities.Select(i => i.Certificate),
+                    choice.GroupId, trust, devices,
                     allowPolicyAdoption: !File.Exists(Path.Combine(localGroupTrustDirectory, "Administrations",
                         expectedLibrary.ToString("N") + ".admin.bin")),
                     cancellationToken: deadline.Token)).GetAwaiter().GetResult();
@@ -73,12 +80,12 @@ public partial class MainWindow
                 throw new InvalidOperationException("Zentralabgleich nicht rechtzeitig abgeschlossen. Keine neue Sitzung aus einem möglicherweise veralteten Bibliotheksstand; bitte erneut öffnen.");
             }
             CentralGroupPolicyWorkflow.RequireNoPending(expectedLibrary);
-            foreach (var identity in identities)
+            foreach (var device in devices)
             {
                 try
                 {
                     var resolved = ProjectKeyLibrarySession.Resolve(project, profiles, choice.Path,
-                        trust, choice.GroupId, identity.Certificate, DateTimeOffset.UtcNow);
+                        trust, choice.GroupId, device, DateTimeOffset.UtcNow);
                     RequireNoProjectVault(sourcePath);
                     if (ConcurrentFileWriter.Capture(sourcePath) != sourceFile)
                         throw new ConcurrentFileChangeException(sourcePath);
