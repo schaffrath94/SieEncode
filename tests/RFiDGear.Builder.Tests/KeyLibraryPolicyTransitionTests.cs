@@ -204,6 +204,8 @@ internal static class KeyLibraryPolicyTransitionTests
             Reject<CryptographicException>(() => memberJournal.StageReceived(memberTrust, memberCursor,
                 before, snapshot, removed));
             memberJournal.StageReceived(memberTrust, memberCursor, before, snapshot, retained);
+            Reject<CryptographicException>(() => memberJournal.ResumeAsync(
+                new LostReplyTransport(restarted, added, now), memberTrust, memberCursor, added).GetAwaiter().GetResult());
             if (!memberJournal.HasPending || !memberJournal.IsReceiveOnly ||
                 memberTrust.LoadOffline().Checkpoint != oldPolicy.Checkpoint)
                 throw new Exception("Member adoption was not staged read-only.");
@@ -288,7 +290,7 @@ internal static class KeyLibraryPolicyTransitionTests
             Reject<CryptographicException>(() => OfflineGroupAdministrationStore.ProposeDelegationGrant(
                 recoveryBase, delegateInvitation, new string('0', 64), "delegate", ["keys"]));
 
-            void ApplySpecial(OfflineGroupPolicy draft)
+            void ApplySpecial(OfflineGroupPolicy draft, bool staleReadAfterAck = false)
             {
                 var oldCheckpoint = trust.LoadOffline().Checkpoint;
                 var oldFile = ConcurrentFileWriter.Capture(localPath);
@@ -298,9 +300,21 @@ internal static class KeyLibraryPolicyTransitionTests
                     ConcurrentFileWriter.Capture(localPath) != oldFile || restarted.ReadHead() != liveHead)
                     throw new Exception("Special proposal mutated live state before central acceptance.");
                 reopened.Stage(trust, cursor, liveHead, prepared, retained, true);
-                var unreliable = new LostReplyTransport(restarted, retained, now);
-                Reject<IOException>(() => reopened.ResumeAsync(unreliable, trust, cursor, retained,
-                    administration: administration).GetAwaiter().GetResult());
+                var unreliable = new LostReplyTransport(restarted, retained, now)
+                    { StaleAfterAck = staleReadAfterAck ? liveHead : null };
+                void ResumeSpecial() => reopened.ResumeAsync(unreliable, trust, cursor, retained,
+                    administration: administration).GetAwaiter().GetResult();
+                if (staleReadAfterAck)
+                {
+                    Reject<ConcurrentFileChangeException>(ResumeSpecial);
+                    reopened = new KeyLibraryPolicyTransitionJournal(journalPath, id, localPath, journalProtection);
+                    Reject<CryptographicException>(ResumeSpecial);
+                    if (unreliable.Submissions != 1 || cursor.ReadReconciledHead() != liveHead ||
+                        ConcurrentFileWriter.Capture(localPath) != oldFile)
+                        throw new Exception("Stale read after acknowledged policy change caused a second submission or local changes.");
+                    unreliable.HeadOverride = null;
+                }
+                else Reject<IOException>(ResumeSpecial);
                 if (!reopened.HasPending || administration.RequireLocalAuthority(trust) != oldCheckpoint)
                     throw new Exception("Special action did not retain recoverable intent.");
                 var result = reopened.ResumeAsync(unreliable, trust, cursor, retained,
@@ -314,7 +328,7 @@ internal static class KeyLibraryPolicyTransitionTests
             }
 
             ApplySpecial(OfflineGroupAdministrationStore.ProposeRecoveryGrant(recoveryBase,
-                invitation, newFingerprint));
+                invitation, newFingerprint), staleReadAfterAck: true);
             var both = trust.LoadOffline();
             var bothVault = GroupVaultService.Read(liveTransfer.EncryptedVault);
             _ = KeyLibraryVault.Unprotect(bothVault, both, "keys", [recovery], recovery: true);
@@ -430,6 +444,7 @@ internal static class KeyLibraryPolicyTransitionTests
     {
         public int Submissions { get; private set; }
         public CentralKeyLibraryHead? HeadOverride { get; set; }
+        public CentralKeyLibraryHead? StaleAfterAck { get; init; }
         public Task<CentralKeyLibraryHead> ReadHeadAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(HeadOverride ?? center.ReadHead());
 
@@ -437,7 +452,12 @@ internal static class KeyLibraryPolicyTransitionTests
             CancellationToken cancellationToken = default)
         {
             Submissions++;
-            _ = center.AcceptPolicyTransition(transition, member, now);
+            var accepted = center.AcceptPolicyTransition(transition, member, now);
+            if (StaleAfterAck is not null)
+            {
+                HeadOverride = StaleAfterAck;
+                return Task.FromResult(accepted);
+            }
             throw new IOException("Synthetic connection interruption after durable central commit.");
         }
     }

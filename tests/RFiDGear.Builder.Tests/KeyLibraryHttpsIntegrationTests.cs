@@ -116,7 +116,9 @@ internal static class KeyLibraryHttpsIntegrationTests
             var revoked = Enroll(policy with { Revision = 2, People = [memberA], Groups = [new(Group, "Keys", ["first"])] });
             var change = new SignedKeyLibraryPolicyTransition(revoked, Transfer(revoked, advanced, nextCatalog));
             await RejectAsync<CryptographicException>(() => b.ChangePolicyAsync(change, token));
-            confirmed = await a.ChangePolicyAsync(change, token);
+            var issuer = new Workstation(Folder("issuer"), enrollment, adminPin);
+            await issuer.ReceiveAsync(a, first, advanced, 2, token);
+            confirmed = await issuer.ChangeAsync(a, wrongPin, b, first, advanced, change, token);
             await RejectAsync<CryptographicException>(() => b.ReadHeadAsync(token));
             await local.ReceiveAsync(a, first, confirmed, 2, token);
             replay = KeyLibraryDownloadAuthorization.Sign(confirmed, first, DateTimeOffset.UtcNow);
@@ -179,6 +181,23 @@ internal static class KeyLibraryHttpsIntegrationTests
             trust.Enroll(enrollment.AdministratorPublicKey, pin, enrollment.Policy);
             cursor = new(Path.Combine(directory, "cursor"), id, protection);
             journal = new(Path.Combine(directory, "journal"), id, path, protection);
+        }
+
+        internal async Task<CentralKeyLibraryHead> ChangeAsync(KeyLibraryHttpsTransport transport,
+            KeyLibraryHttpsTransport differentPin, KeyLibraryHttpsTransport differentDevice, X509Certificate2 device,
+            CentralKeyLibraryHead previous, SignedKeyLibraryPolicyTransition change, CancellationToken token)
+        {
+            journal.Stage(trust, cursor, previous, change, device, true, transport.Endpoint);
+            foreach (var other in new[] { differentPin, differentDevice })
+                await RejectAsync<CryptographicException>(() => journal.ResumeAsync(other, trust, cursor, device, token));
+            if (!journal.HasPending || cursor.ReadReconciledHead() != previous ||
+                await transport.ReadHeadAsync(token) != previous)
+                throw new Exception("Unapproved endpoint or device altered a staged policy change.");
+            var result = await journal.ResumeAsync(transport, trust, cursor, device, token);
+            if (journal.HasPending || cursor.ReadReconciledHead() != result ||
+                KeyLibraryMergeReferenceStore.Find(path, result) is null)
+                throw new Exception("Issuer did not complete the exact policy change.");
+            return result;
         }
 
         internal async Task ReceiveAsync(KeyLibraryHttpsTransport transport, X509Certificate2 device,

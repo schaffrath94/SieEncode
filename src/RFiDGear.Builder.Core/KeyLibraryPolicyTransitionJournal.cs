@@ -31,6 +31,9 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
         CentralKeyLibraryHead Expected, SignedKeyLibraryPolicyTransition Transition)
     {
         public CentralKeyLibraryHead? ReceivedHead { get; init; }
+        public bool CentralConfirmed { get; init; }
+        public string? DeviceFingerprint { get; init; }
+        public KeyLibrarySyncEndpoint? Endpoint { get; init; }
     }
     private sealed record State(string Format, int Version, Guid LibraryId, string VaultPath,
         Pending? Intent, CentralKeyLibraryHead? Completed);
@@ -43,10 +46,11 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
     public GroupEnrollmentPackage? PendingEnrollment => Read().State?.Intent?.Transition.Enrollment;
     public GroupEnrollmentPackage? PendingPreviousEnrollment => Read().State?.Intent?.Previous;
     public CentralKeyLibraryHead? PendingExpected => Read().State?.Intent?.Expected;
+    public string? PendingDeviceFingerprint => Read().State?.Intent?.DeviceFingerprint;
 
     public void Stage(OfflineGroupTrustStore trust, CentralKeyLibraryCursorStore cursor,
         CentralKeyLibraryHead expected, SignedKeyLibraryPolicyTransition transition,
-        X509Certificate2 retainedIdentity, bool confirmed)
+        X509Certificate2 retainedIdentity, bool confirmed, KeyLibrarySyncEndpoint? endpoint = null)
     {
         if (!confirmed)
             throw new InvalidOperationException("Richtlinienwechsel muss ausdrücklich bestätigt werden.");
@@ -57,7 +61,11 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
         // Freeze exactly the signed bytes that will later be submitted.
         var frozen = KeyLibrarySyncWire.Read<SignedKeyLibraryPolicyTransition>(
             KeyLibrarySyncWire.Write(transition), KeyLibrarySyncWire.MaximumEncryptedBytes);
-        var pending = new Pending(previous, expected, frozen);
+        var pending = new Pending(previous, expected, frozen)
+        {
+            DeviceFingerprint = CertificateVaultService.Fingerprint(retainedIdentity),
+            Endpoint = endpoint
+        };
         var target = ExpectedResult(pending);
         cursor.RequirePolicyTransitionBase(expected, target);
         var local = ConcurrentFileWriter.Capture(vaultPath);
@@ -79,7 +87,7 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
     /// service. This journal can never send a policy change on this path.</summary>
     public void StageReceived(OfflineGroupTrustStore trust, CentralKeyLibraryCursorStore cursor,
         CentralKeyLibraryHead baseline, CentralKeyLibrarySnapshot snapshot,
-        X509Certificate2 personalIdentity)
+        X509Certificate2 personalIdentity, KeyLibrarySyncEndpoint? endpoint = null)
     {
         var (old, revision) = Read();
         if (old?.Intent is not null)
@@ -88,7 +96,11 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
         var frozen = KeyLibrarySyncWire.Read<CentralKeyLibrarySnapshot>(
             KeyLibrarySyncWire.Write(snapshot), KeyLibrarySyncWire.MaximumEncryptedBytes);
         var pending = new Pending(previous, baseline, new(frozen.Enrollment, frozen.Transfer))
-            { ReceivedHead = frozen.Head };
+        {
+            ReceivedHead = frozen.Head,
+            DeviceFingerprint = CertificateVaultService.Fingerprint(personalIdentity),
+            Endpoint = endpoint
+        };
         var target = ExpectedResult(pending);
         cursor.RequirePolicyTransitionBase(baseline, target);
         var local = ConcurrentFileWriter.Capture(vaultPath);
@@ -123,6 +135,12 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
         var (state, revision) = Read();
         var pending = state?.Intent ??
             throw new InvalidOperationException("Kein vorbereiteter Richtlinienwechsel vorhanden.");
+        var https = transport as KeyLibraryHttpsTransport;
+        if (pending.Endpoint != https?.Endpoint ||
+            https is not null && pending.DeviceFingerprint != https.DeviceFingerprint ||
+            pending.DeviceFingerprint is not null &&
+                CertificateVaultService.Fingerprint(retainedIdentity) != pending.DeviceFingerprint)
+            throw new CryptographicException("Zentralverbindung oder persönlicher Zugang weicht vom bestätigten Richtlinienwechsel ab.");
         var target = ExpectedResult(pending);
         if (administration is not null)
         {
@@ -136,22 +154,34 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
         cursor.RequirePolicyTransitionBase(pending.Expected, target);
         var local = RequireLocalState(pending, target, trust);
         var remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false);
-        if (remote == pending.Expected && pending.ReceivedHead is null)
+        var submitting = remote == pending.Expected && pending.ReceivedHead is null;
+        if (submitting)
         {
             // A partial local installation is only legal AFTER the remote commit.
-            if (local.Sha256 != pending.Expected.CiphertextSha256 ||
+            if (pending.CentralConfirmed || local.Sha256 != pending.Expected.CiphertextSha256 ||
                 trust.LoadOffline().Checkpoint != pending.Expected.Policy ||
                 !cursor.HasUploadBase(pending.Expected))
                 throw new CryptographicException("Zentrale ist auf den vorherigen Stand zurückgefallen.");
             RequireUnchangedJournal(revision);
             _ = RequireLocalState(pending, target, trust);
-            var accepted = await transport.ChangePolicyAsync(pending.Transition, cancellationToken)
+            var outgoing = KeyLibrarySyncWire.Read<SignedKeyLibraryPolicyTransition>(
+                KeyLibrarySyncWire.Write(pending.Transition), KeyLibrarySyncWire.MaximumEncryptedBytes);
+            remote = await transport.ChangePolicyAsync(outgoing, cancellationToken)
                 .ConfigureAwait(false);
-            if (accepted != target)
+            if (remote != target)
                 throw new CryptographicException("Zentrale hat nicht den exakt vorbereiteten Richtlinienwechsel bestätigt.");
-            remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false);
         }
         if (remote != target)
+            throw new ConcurrentFileChangeException("Zentraler Richtlinienwechsel");
+        // The normal cursor cannot cross a policy epoch until its matching
+        // vault is installed. Persist the exact acknowledgement in the protected
+        // intent first, including when a retry observes a previously lost reply.
+        if (pending.ReceivedHead is null && !pending.CentralConfirmed)
+        {
+            pending = pending with { CentralConfirmed = true };
+            revision = Save(state! with { Intent = pending }, revision);
+        }
+        if (submitting && await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false) != target)
             throw new ConcurrentFileChangeException("Zentraler Richtlinienwechsel");
         cancellationToken.ThrowIfCancellationRequested();
         RequireUnchangedJournal(revision);
@@ -201,7 +231,8 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
 
     private CentralKeyLibraryHead ExpectedResult(Pending pending)
     {
-        if (pending.Expected.LibraryId != libraryId || libraryId == Guid.Empty)
+        if (pending.Expected.LibraryId != libraryId || libraryId == Guid.Empty ||
+            pending.Endpoint is not null && KeyLibrarySyncEndpointStore.Validate(pending.Endpoint).LibraryId != libraryId)
             throw new CryptographicException("Richtlinienwechsel gehört zu einer anderen Bibliothek.");
         if (pending.ReceivedHead is { } received)
         {
@@ -272,7 +303,7 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
         finally { CryptographicOperations.ZeroMemory(raw); }
     }
 
-    private void Save(State state, FileRevision expected)
+    private FileRevision Save(State state, FileRevision expected)
     {
         var raw = KeyLibrarySyncWire.Write(state);
         try
@@ -282,7 +313,7 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
             var bytes = protection.Protect(raw);
             if (bytes.Length is <= 0 or > MaximumProtectedBytes)
                 throw new InvalidDataException("Geschütztes Richtlinienjournal ist zu groß.");
-            ConcurrentFileWriter.Write(path, expected, temporary =>
+            return ConcurrentFileWriter.Write(path, expected, temporary =>
             {
                 using var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 file.Write(bytes);

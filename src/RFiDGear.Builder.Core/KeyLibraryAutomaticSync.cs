@@ -218,7 +218,8 @@ public static class KeyLibraryAutomaticSync
         var snapshot = await transport.DownloadSnapshotAsync(proof, cancellationToken).ConfigureAwait(false);
         if (snapshot.Head != remote)
             throw new ConcurrentFileChangeException("Zentrale Schlüsselbibliothek");
-        journal.StageReceived(trust, cursor, baseline, snapshot, personalIdentity);
+        journal.StageReceived(trust, cursor, baseline, snapshot, personalIdentity,
+            (transport as KeyLibraryHttpsTransport)?.Endpoint);
         var confirmed = await journal.ResumeAsync(transport, trust, cursor, personalIdentity,
             cancellationToken).ConfigureAwait(false);
         return new(KeyLibrarySyncOutcome.PolicyDownloaded, confirmed);

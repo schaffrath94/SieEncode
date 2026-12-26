@@ -159,7 +159,8 @@ internal static class CentralGroupPolicyWorkflow
             ? SelectRetained(identities, current, current, group)
             : SelectRetained(identities,
                 GroupEnrollmentPackages.Validate(pending.PendingPreviousEnrollment!).Policy,
-                GroupEnrollmentPackages.Validate(pending.PendingEnrollment!).Policy, group);
+                GroupEnrollmentPackages.Validate(pending.PendingEnrollment!).Policy, group,
+                fingerprint: pending.PendingDeviceFingerprint);
         try
         {
             using var transport = new KeyLibraryHttpsTransport(new Uri(endpoint.HttpsOrigin), id,
@@ -224,7 +225,8 @@ internal static class CentralGroupPolicyWorkflow
             var transition = administration.PrepareKeyLibraryPolicyTransition(trust, head,
                 prior, identity, DateTimeOffset.UtcNow, true, proposed);
             var journal = Journal(id, head.GroupId);
-            journal.Stage(trust, cursor, head, transition, identity, true);
+            if (Endpoint(id) != endpoint) throw new ConcurrentFileChangeException("Zentralverbindung des Richtlinienwechsels");
+            journal.Stage(trust, cursor, head, transition, identity, true, endpoint);
             return await journal.ResumeAsync(transport, trust, cursor, identity,
                 cancellationToken, administration);
         }
@@ -246,7 +248,8 @@ internal static class CentralGroupPolicyWorkflow
         var identities = WindowsVaultIdentityService.List().ToArray();
         try
         {
-            var identity = SelectRetained(identities.Select(i => i.Certificate), previous, next, group, requireFull: !journal.IsReceiveOnly);
+            var identity = SelectRetained(identities.Select(i => i.Certificate), previous, next, group,
+                requireFull: !journal.IsReceiveOnly, fingerprint: journal.PendingDeviceFingerprint);
             using var transport = new KeyLibraryHttpsTransport(new Uri(endpoint.HttpsOrigin), id,
                 endpoint.ServerCertificateSha256, identity);
             return await journal.ResumeAsync(transport, trust, Cursor(id), identity,
@@ -256,8 +259,10 @@ internal static class CentralGroupPolicyWorkflow
     }
 
     private static X509Certificate2 SelectRetained(IEnumerable<X509Certificate2> identities,
-        OfflineGroupPolicy previous, OfflineGroupPolicy next, string group, bool requireFull = false) =>
-        identities.FirstOrDefault(c => c.HasPrivateKey && IsMember(previous, group, c) &&
+        OfflineGroupPolicy previous, OfflineGroupPolicy next, string group, bool requireFull = false,
+        string? fingerprint = null) =>
+        identities.FirstOrDefault(c => c.HasPrivateKey &&
+            (fingerprint is null || CertificateVaultService.Fingerprint(c) == fingerprint) && IsMember(previous, group, c) &&
             IsMember(next, group, c) && (!requireFull ||
                 (HasFullScope(previous, c) && HasFullScope(next, c)))) ??
         throw new CryptographicException("Ein auf diesem Arbeitsplatz verfügbarer persönlicher Zugang muss in beiden Gruppenständen berechtigt bleiben.");
