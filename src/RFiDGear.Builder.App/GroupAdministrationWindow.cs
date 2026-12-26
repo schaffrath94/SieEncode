@@ -337,7 +337,20 @@ internal sealed partial class GroupAdministrationWindow : Window
         if (current.Checkpoint != checkpoint)
             throw new InvalidOperationException("Verwaltungsstand wurde geändert. Bitte neu laden.");
         var proposed = propose(current);
-        if (MessageBox.Show(this,
+        // Delegated membership edits can reactivate an existing grant to
+        // all future customers. Review them against the exact catalog too.
+        CentralKeyLibraryHead? reviewedHead = null;
+        if (proposed.CustomerScopesEnabled && CustomerScopeReviewWindow.MembershipChanged(current.Policy, proposed))
+        {
+            var basis = ReadScopeBasis();
+            if (CustomerScopeReviewWindow.MembershipChanged(current.Policy, proposed, basis.Head.GroupId))
+            {
+                if (new CustomerScopeReviewWindow(this, basis.Head, basis.Catalog, current.Policy, proposed)
+                    .ShowDialog() != true) return;
+                reviewedHead = basis.Head;
+            }
+        }
+        if (reviewedHead is null && MessageBox.Show(this,
             description + "\n\nDie Schlüsselbibliothek wird für den neuen Stand frisch verschlüsselt und zentral bestätigt. Historische Kopien und bereits bekannte Schlüsselwerte werden nicht rückwirkend gesperrt.\n\nZentral übernehmen?",
             Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         try
@@ -346,7 +359,7 @@ internal sealed partial class GroupAdministrationWindow : Window
             policySyncing = true; IsEnabled = false;
             status.Text = "Berechtigungsänderung wird vorbereitet und zentral bestätigt …";
             var head = await CentralGroupPolicyWorkflow.SaveAsync(id, store!, OwnTrust(id),
-                proposed, endpoint, expectedPolicy: current.Checkpoint);
+                proposed, endpoint, expectedPolicy: current.Checkpoint, reviewedHead: reviewedHead);
             dirty = false;
             LoadAdministration(id, synchronizeOwnRegistration: false);
             lastSignedAccessReduction = true;

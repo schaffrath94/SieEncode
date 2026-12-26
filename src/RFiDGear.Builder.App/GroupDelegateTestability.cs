@@ -73,6 +73,12 @@ public partial class MainWindow
                 .Select(g => g with { Members = g.Members.Reverse().ToArray() }).ToArray() };
             if (GroupAdministrationWindow.DescribeDelegatedChanges(updated.Policy, reordered).Length != 0)
                 throw new Exception("Delegate approval preview treats ordering as an access change.");
+            var secondGroup = updated.Policy.Groups.Single(g => g.Id != "lokal").Id;
+            if (!CustomerScopeReviewWindow.MembershipChanged(before, updated.Policy) ||
+                !CustomerScopeReviewWindow.MembershipChanged(before, updated.Policy, "lokal") ||
+                CustomerScopeReviewWindow.MembershipChanged(before, updated.Policy, secondGroup) ||
+                CustomerScopeReviewWindow.MembershipChanged(updated.Policy, reordered))
+                throw new Exception("Delegated access review missed the affected group or confused membership with ordering.");
             if (updated.Policy.Groups[0].Members.Length != 2 || updated.Policy.Groups[0].Name != "Lokal bearbeitet" || updated.Policy.Groups[1].Name != "Nicht freigegeben")
                 throw new Exception("Delegate UI exchange lost edits or changed another group.");
             trust.AcceptPackageUpdate(package, trust.LoadOffline().Checkpoint);

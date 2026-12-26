@@ -381,7 +381,8 @@ public partial class MainWindow
                 "Vollzugang ist in der Vorschau nicht eindeutig oder ohne Prüfung freigegeben.");
             people.SelectedIndex = 1;
             Check(detail.Text.Contains(partial.Id, StringComparison.Ordinal) && detail.Text.Contains(south.ToString("D"), StringComparison.Ordinal) &&
-                !detail.Text.Contains(north.ToString("D"), StringComparison.Ordinal) && detail.Text.Contains("Nur Anzeigen", StringComparison.Ordinal),
+                !detail.Text.Contains(north.ToString("D"), StringComparison.Ordinal) && detail.Text.Contains("Nur Anzeigen", StringComparison.Ordinal) &&
+                detail.Text.Contains(partial.Devices.Single().Fingerprint, StringComparison.Ordinal),
                 "Kunden- oder Bedienfreigabe in der Vorschau verwechselt.");
             people.SelectedIndex = 2;
             Check(detail.Text.Contains("deaktiviert", StringComparison.Ordinal), "Ruhender Vollzugang nicht erkennbar.");

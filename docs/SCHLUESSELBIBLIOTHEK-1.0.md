@@ -154,6 +154,10 @@ Kundendaten noch die Anzeige oder das Kopieren eines Werts.
   übernehmen“ wählen. Hat sich der Bestand inzwischen geändert, neu abgleichen
   und die Vorschau erneut prüfen. Eine Rückkehr zur gemeinsamen Entschlüsselung
   ist nicht vorgesehen.
+- Ändert ein signierter Antrag eines Gruppenverwalters die Mitgliedschaft
+  der Bibliotheksgruppe, erscheint bei aktiver Kundentrennung dieselbe
+  Prüfung. Prüfen Sie beim Hinweis „Zugang neu“ besonders die bereits
+  hinterlegten Kundenrechte und die Fingerabdrücke der aktiven Geräte.
 - „Aktivitätsprotokoll ansehen“ öffnet die lokalen und verfügbaren zentralen
   Nachweise. Eine ausstehende Nachmeldung ist noch keine zentrale Bestätigung.
 

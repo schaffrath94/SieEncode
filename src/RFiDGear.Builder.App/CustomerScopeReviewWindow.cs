@@ -9,6 +9,18 @@ internal sealed class CustomerScopeReviewWindow : Window
 {
     private sealed record Row(string Id, string Label, OfflineVaultPerson? Before, OfflineVaultPerson? After);
 
+    internal static bool MembershipChanged(OfflineGroupPolicy current, OfflineGroupPolicy proposed, string? groupId = null)
+    {
+        var after = proposed.Groups.ToDictionary(g => g.Id, StringComparer.Ordinal);
+        foreach (var group in current.Groups)
+        {
+            if (groupId is not null && group.Id != groupId) continue;
+            if (!after.Remove(group.Id, out var updated) ||
+                !group.Members.ToHashSet(StringComparer.Ordinal).SetEquals(updated.Members)) return true;
+        }
+        return groupId is null ? after.Count > 0 : after.ContainsKey(groupId);
+    }
+
     internal CustomerScopeReviewWindow(Window owner, CentralKeyLibraryHead head, KeyLibrarySnapshot catalog,
         OfflineGroupPolicy current, OfflineGroupPolicy proposed)
     {
@@ -48,7 +60,9 @@ internal sealed class CustomerScopeReviewWindow : Window
             var before = previous.GetValueOrDefault(id);
             var after = next.GetValueOrDefault(id);
             var label = after is null ? "Entfernt" : Active(after, members) ? Scope(after) : "Ohne Gruppenzugang";
-            return new Row(id, $"{after?.Name ?? before!.Name} · {label}", before, after);
+            var change = Active(before, oldMembers) == Active(after, members) ? "" :
+                Active(after, members) ? "Zugang neu · " : "Zugang entfällt · ";
+            return new Row(id, $"{change}{after?.Name ?? before!.Name} · {label}", before, after);
         }).OrderByDescending(r => Active(r.After, members) && r.After!.AllKeyLibraryCustomers)
             .ThenByDescending(r => Active(r.After, members))
             .ThenBy(r => r.Label, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Id, StringComparer.Ordinal).ToArray();
@@ -64,7 +78,8 @@ internal sealed class CustomerScopeReviewWindow : Window
             var assigned = scoped && !person.AllKeyLibraryCustomers
                 ? string.Concat(person.KeyLibraryCustomers.OrderBy(id => customers[id], StringComparer.CurrentCultureIgnoreCase)
                     .ThenBy(id => id).Select(id => $"\n• {customers[id]} · {id:D}")) : "";
-            return $"{person.Name} · {state}\nKundenbereich · {scope}\nBedienrechte · {rights}{assigned}";
+            var devices = string.Concat(person.Devices.Where(d => d.Enabled).Select(d => $"\n• {d.Name} · {d.Fingerprint}"));
+            return $"{person.Name} · {state}\nKundenbereich · {scope}\nBedienrechte · {rights}{assigned}\nAktive Geräte{devices}";
         }
 
         static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) };
