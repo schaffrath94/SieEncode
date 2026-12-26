@@ -1,12 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$LegalRoot = (Join-Path $PSScriptRoot '../legal'),
+    [string]$LegalRoot,
     [string]$Studio,
     [string]$Runtime
 )
 
 # A check of the shipped files and their notices, not legal clearance.
 $ErrorActionPreference = 'Stop'
+if (!$LegalRoot) { $LegalRoot = Join-Path $PSScriptRoot '../legal' }
 if ([bool]$Studio -ne [bool]$Runtime) { throw 'Supply both Studio and Runtime for a payload check.' }
 
 function Get-NoticeHash([string]$Path) {
