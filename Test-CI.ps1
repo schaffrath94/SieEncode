@@ -12,7 +12,10 @@ try {
     $env:LOCALAPPDATA = Join-Path $PSScriptRoot 'tmp/ci/localappdata'
     # A previous focused run must never silently reduce the milestone suite.
     $env:SIEENCODE_TEST_FILTER = $null
-    if (!$LocalSyncOnly) { & ./tools/Test-DistributionNoticesRegression.ps1 }
+    if (!$LocalSyncOnly) {
+        & ./tools/Test-DistributionNoticesRegression.ps1
+        & ./tools/Test-ReleaseInputsRegression.ps1
+    }
     $tests = 'tests/RFiDGear.Builder.Tests/RFiDGear.Builder.Tests.csproj'
     & dotnet build $tests -c Release --configfile NuGet.Config
     if ($LASTEXITCODE -ne 0) { throw 'Test build failed.' }

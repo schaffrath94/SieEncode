@@ -1,0 +1,103 @@
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReleaseInputs.ps1')
+$builder = Join-Path (Split-Path $PSScriptRoot -Parent) 'Build-Release.ps1'
+$base = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$root = Join-Path $base ('SieEncode-inputs-' + [Guid]::NewGuid().ToString('N'))
+$source = Join-Path $root 'input'
+$staged = Join-Path $root 'staged'
+$failuresChecked = [Collections.Generic.List[string]]::new()
+
+function Assert-InputRejected([string]$reason, [scriptblock]$action) {
+    try { $null = & $action }
+    catch {
+        if ($_.Exception.Message -notlike "*$reason*") { throw }
+        $failuresChecked.Add($reason)
+        return
+    }
+    throw "Expected package input refusal: $reason"
+}
+
+function Read-TestInputs([string]$version, [string]$label = '1.0.0-test.1') {
+    # Never invoke WiX, publish, signing, or cleanup of any release output.
+    & $builder -CheckInputsOnly -WixBin '' -RuntimeSource $source -SkipPortable -PackageVersion $label -MsiProductVersion $version -WarningAction SilentlyContinue
+}
+
+try {
+    [void][IO.Directory]::CreateDirectory($source)
+    foreach ($name in 'SieEncode.Runtime.exe','SieEncode.Runtime.dll') {
+        [IO.File]::WriteAllText((Join-Path $source $name), 'synthetic input ' + $name)
+    }
+    $identityPath = Join-Path $source 'BUILD-IDENTITY.json'
+    $id = [ordered]@{
+        schemaVersion = '1.0'
+        createdUtc = '2026-01-02T03:04:05.0000000Z'
+        sourceRoot = 'local-only-source'
+        sourceCommit = 'a' * 40
+        sourceHadUncommittedChanges = $false
+        testsExecuted = $true
+        executable = Get-SieEncodeRuntimeFile $source 'SieEncode.Runtime.exe'
+        assembly = Get-SieEncodeRuntimeFile $source 'SieEncode.Runtime.dll'
+    }
+    function Write-TestIdentity { $id | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $identityPath -Encoding UTF8 }
+    Write-TestIdentity
+    $identityHash = (Get-FileHash -LiteralPath $identityPath).Hash
+    $before = Read-TestInputs '1.3.1'
+    if (!$before.versionIncreases -or $before.upgradeCode -ne '{3AEDCDB0-0E05-4D4F-AEF7-5436C27CB880}' -or
+        ($before | ConvertTo-Json -Depth 5) -match 'local-only-source|sourceRoot' -or
+        (Get-FileHash -LiteralPath $identityPath).Hash -ne $identityHash) { throw 'Input probe changed or leaked local information.' }
+    if ((Read-TestInputs '1.3.0').versionIncreases) { throw 'Same-version candidate described as a newer release.' }
+    if (!(Read-TestInputs '255.255.65535').versionIncreases) { throw 'Valid limit rejected.' }
+    Assert-InputRejected 'MSI downgrade' { Read-TestInputs '1.1.14' }
+    foreach ($version in '','1.3','1.3.0.1','1.3.-1','256.0.0','1.256.0','1.3.65536') {
+        Assert-InputRejected 'MSI ProductVersion' { Read-TestInputs $version }
+    }
+    Assert-InputRejected 'PackageVersion' { Read-TestInputs '1.3.1' '' }
+    Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source $root @($source) }
+    Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source $root @((Join-Path $source 'out')) }
+    Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source $root @($root) }
+    Assert-InputRejected 'separate' { Assert-SieEncodeReleasePaths $source $root @((Join-Path $root '../outside')) }
+
+    Copy-Item -LiteralPath $source -Destination $staged -Recurse
+    Assert-SieEncodeRuntimeCopy $staged $before.runtime
+    $stagedExe = Join-Path $staged 'SieEncode.Runtime.exe'
+    [IO.File]::AppendAllText($stagedExe, 'changed')
+    Assert-InputRejected 'mismatch' { Assert-SieEncodeRuntimeCopy $staged $before.runtime }
+    $replacement = Get-SieEncodeRuntimeFile $staged 'SieEncode.Runtime.exe'
+    $id.executable = $replacement
+    $stagedId = Join-Path $staged 'BUILD-IDENTITY.json'
+    $id | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $stagedId -Encoding UTF8
+    Assert-InputRejected 'source changed' { Assert-SieEncodeRuntimeCopy $staged $before.runtime }
+    # Exercise the metadata transition only. This does not sign a binary.
+    $before.runtime['preSigningExecutableSha256'] = $before.runtime.executable.sha256
+    $before.runtime['executable'] = $replacement
+    $before.runtime | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $stagedId -Encoding UTF8
+    Assert-SieEncodeRuntimeCopy $staged $before.runtime
+
+    $id.executable = Get-SieEncodeRuntimeFile $source 'SieEncode.Runtime.exe'
+    $id.assembly.file = '../SieEncode.Runtime.dll'
+    Write-TestIdentity
+    Assert-InputRejected 'mismatch' { Read-TestInputs '1.3.1' }
+    $id.assembly.file = 'SieEncode.Runtime.dll'
+    $id.testsExecuted = 'false'
+    Write-TestIdentity
+    Assert-InputRejected 'metadata' { Read-TestInputs '1.3.1' }
+    $id.testsExecuted = $false
+    $id.sourceHadUncommittedChanges = $true
+    Write-TestIdentity
+    $legacy = Read-TestInputs '1.3.1'
+    if ($legacy.runtime.testsExecuted -or !$legacy.runtime.sourceHadUncommittedChanges) { throw 'Provenance flags lost.' }
+    $dll = Join-Path $source 'SieEncode.Runtime.dll'
+    [IO.File]::WriteAllText($dll, ('x' * $id.assembly.bytes))
+    Assert-InputRejected 'mismatch' { Read-TestInputs '1.3.1' }
+    Write-Host "PASS package input checks, $($failuresChecked.Count) negative cases, no MSI or signing"
+}
+finally {
+    if (Test-Path -LiteralPath $root) {
+        $resolved = (Resolve-Path -LiteralPath $root).Path
+        if ($resolved -ne $root -or (Split-Path $resolved -Parent) -ne $base.TrimEnd([IO.Path]::DirectorySeparatorChar) -or
+            (Split-Path $resolved -Leaf) -notmatch '\ASieEncode-inputs-[0-9a-f]{32}\z') { throw 'Unexpected fixture path.' }
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}

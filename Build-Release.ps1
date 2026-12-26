@@ -3,13 +3,14 @@ param(
     [string]$RuntimeSource = '',
     [string]$ArtifactsPath = '',
     [string]$WixBin = $env:WIX_BIN,
-    [string]$PackageVersion = '1.1.0-rc15',
-    [string]$MsiProductVersion = '1.1.14',
+    [string]$PackageVersion = '',
+    [string]$MsiProductVersion = '',
     [string]$CodeSigningCertificateThumbprint = '',
     [string]$TimestampUrl = 'http://timestamp.digicert.com',
     [switch]$RequireSignature,
     [switch]$AcceptanceCandidateRuntime,
-    [switch]$SkipPortable
+    [switch]$SkipPortable,
+    [switch]$CheckInputsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,12 +32,47 @@ $package = [IO.Path]::GetFullPath((Join-Path $artifacts 'package'))
 $studio = Join-Path $release 'Studio'
 $runtime = Join-Path $release 'Runtime'
 $wixWork = Join-Path $artifacts 'wix'
+. (Join-Path $root 'tools/ReleaseInputs.ps1')
+if ($PackageVersion -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z') {
+    throw 'Eine ausdrückliche Paketversion angeben (-PackageVersion).'
+}
+# Internal candidates 1.3.0-offline-groups.2 through .7 share this numeric
+# version and UpgradeCode. The Studio label can follow a different sequence.
+$previousMsi = [version]'1.3.0'
+$nextMsi = Get-SieEncodeMsiVersion $MsiProductVersion
+if ($nextMsi -lt $previousMsi) { throw "MSI downgrade: $nextMsi < $previousMsi" }
+if ($nextMsi -eq $previousMsi) { Write-Warning 'Gleichversioniertes MSI. Für eine eindeutige Upgradefolge eine höhere MSI-Version wählen.' }
+$upgradeCode = '{3AEDCDB0-0E05-4D4F-AEF7-5436C27CB880}'
+[xml]$wixDefinition = Get-Content -LiteralPath (Join-Path $root 'installer/Product.wxs') -Raw
+if ([guid]$wixDefinition.Wix.Product.UpgradeCode -ne [guid]$upgradeCode) {
+    throw 'UpgradeCode passt nicht zur SieEncode-Produktfamilie.'
+}
+$portableParent = Join-Path $artifacts 'portable'
+$testKitParent = Join-Path $artifacts 'pilot-testkit-package'
+$outputs = @($release, $package, $wixWork, $testKitParent)
+if (!$SkipPortable) { $outputs += $portableParent }
+Assert-SieEncodeReleasePaths $RuntimeSource (Join-Path $root 'artifacts') $outputs
+$runtimeIdentity = Get-SieEncodeRuntimeIdentity $RuntimeSource
+if ($runtimeIdentity.sourceHadUncommittedChanges -or !$runtimeIdentity.testsExecuted) {
+    Write-Warning 'Die Runtime meldet lokale Änderungen oder ausgelassene Buildtests. Die Prüfsummen allein sind keine Freigabe.'
+}
+if ($CheckInputsOnly) {
+    [pscustomobject]@{
+        packageVersion = $PackageVersion
+        msiProductVersion = $MsiProductVersion
+        upgradeCode = $upgradeCode
+        versionIncreases = $nextMsi -gt $previousMsi
+        runtime = $runtimeIdentity
+    }
+    return
+}
 if ([string]::IsNullOrWhiteSpace($WixBin)) { throw 'WiX 3 bin directory must be supplied with -WixBin or WIX_BIN.' }
 $wixBin = [IO.Path]::GetFullPath($WixBin)
 $signingEnabled = -not [string]::IsNullOrWhiteSpace($CodeSigningCertificateThumbprint)
 if ($RequireSignature -and -not $signingEnabled) { throw 'Release-Signatur ist vorgeschrieben, aber kein Zertifikat-Thumbprint wurde angegeben.' }
-if ($PackageVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw "Ungültige Paketversion: $PackageVersion" }
-if ($MsiProductVersion -notmatch '^\d+\.\d+\.\d+$') { throw "Ungültige MSI-Produktversion: $MsiProductVersion" }
+foreach ($tool in @('heat.exe','candle.exe','light.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $wixBin $tool))) { throw "WiX-Werkzeug fehlt: $tool" }
+}
 $packageVersionFilePart = $PackageVersion -replace '[^0-9A-Za-z.-]', '-'
 
 function Find-SignTool {
@@ -81,16 +117,6 @@ foreach ($path in @($release, $package, $wixWork)) {
     New-Item -ItemType Directory -Path $path | Out-Null
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $RuntimeSource 'SieEncode.Runtime.exe'))) {
-    throw "Freigegebene Runtime wurde nicht gefunden: $RuntimeSource"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $RuntimeSource 'BUILD-IDENTITY.json'))) {
-    throw "Runtime besitzt keinen reproduzierbaren BUILD-IDENTITY-Nachweis: $RuntimeSource"
-}
-foreach ($tool in @('heat.exe','candle.exe','light.exe')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $wixBin $tool))) { throw "WiX-Werkzeug fehlt: $tool" }
-}
-
 $env:DOTNET_CLI_HOME = Join-Path $root '.dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $root '.nuget-packages'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
@@ -110,13 +136,14 @@ if ($AcceptanceCandidateRuntime) { $publishArguments += '-p:DefineConstants=SIEE
 if ($LASTEXITCODE -ne 0) { throw "SieEncode Studio Publish fehlgeschlagen: $LASTEXITCODE" }
 
 Copy-Item -LiteralPath $RuntimeSource -Destination $runtime -Recurse
+Assert-SieEncodeRuntimeCopy $runtime $runtimeIdentity
 Copy-Item -LiteralPath (Join-Path $root 'legal') -Destination (Join-Path $studio 'Legal') -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination (Join-Path $studio 'Docs') -Recurse
 foreach ($releaseDocument in @('VERSION','LICENSE.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md')) {
     Copy-Item -LiteralPath (Join-Path $root $releaseDocument) -Destination (Join-Path $studio $releaseDocument)
 }
 $PackageVersion | Set-Content -LiteralPath (Join-Path $studio 'VERSION') -Encoding UTF8
-foreach ($requiredReleaseDocument in @('VERSION','LICENSE.md','Legal\THIRD-PARTY-NOTICES.md','Legal\components.json','Docs\design\RFIDGEAR-RECHTE-2026-12-26.md','Docs\SCHLUESSELBIBLIOTHEK-1.0.md','Docs\VAULT-EINFACH-1.0.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
+foreach ($requiredReleaseDocument in @('VERSION','LICENSE.md','Legal\THIRD-PARTY-NOTICES.md','Legal\components.json','Docs\design\RFIDGEAR-RECHTE-2026-12-26.md','Docs\ERSTES-PROJEKT.md','Docs\SCHLUESSELBIBLIOTHEK-1.0.md','Docs\VAULT-EINFACH-1.0.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $studio $requiredReleaseDocument) -PathType Leaf)) {
         throw "Release-Dokument fehlt im publizierten Studio: $requiredReleaseDocument"
     }
@@ -129,7 +156,11 @@ if ($signingEnabled) {
     $script:signTool = Find-SignTool
     Sign-And-Verify (Join-Path $studio 'SieEncode.exe')
     Sign-And-Verify (Join-Path $runtime 'SieEncode.Runtime.exe')
+    $runtimeIdentity['preSigningExecutableSha256'] = $runtimeIdentity.executable.sha256
+    $runtimeIdentity['executable'] = Get-SieEncodeRuntimeFile $runtime 'SieEncode.Runtime.exe'
 }
+$runtimeIdentity | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runtime 'BUILD-IDENTITY.json') -Encoding UTF8
+Assert-SieEncodeRuntimeCopy $runtime $runtimeIdentity
 
 $heat = Join-Path $wixBin 'heat.exe'
 $candle = Join-Path $wixBin 'candle.exe'
@@ -182,6 +213,10 @@ $versionValues = @(Get-MsiValues "SELECT Value FROM Property WHERE Property='Pro
 if ($versionValues.Count -ne 1 -or $versionValues[0] -ne $MsiProductVersion) {
     throw "MSI-Pruefung fehlgeschlagen: ProductVersion ist nicht $MsiProductVersion."
 }
+$upgradeValues = @(Get-MsiValues "SELECT Value FROM Property WHERE Property='UpgradeCode'" 1)
+if ($upgradeValues.Count -ne 1 -or $upgradeValues[0] -ne $upgradeCode) {
+    throw 'MSI-Pruefung fehlgeschlagen: abweichender UpgradeCode.'
+}
 $componentValues = @(Get-MsiValues "SELECT Directory_,KeyPath FROM Component WHERE Component='StartMenuShortcuts'" 2)
 if ($componentValues.Count -ne 2 -or $componentValues[0] -ne 'ApplicationProgramsFolder' -or -not $componentValues[1]) {
     throw 'MSI-Pruefung fehlgeschlagen: RFiDGear-kompatible StartMenuShortcuts-Komponente fehlt.'
@@ -209,7 +244,6 @@ Write-Host 'OK: MSI-Startmenuevertrag entspricht dem bewaehrten RFiDGear-EXE-Mus
 
 $releasePackages = @($msi)
 if (-not $SkipPortable) {
-$portableParent = Join-Path $artifacts 'portable'
 $portableRoot = Join-Path $portableParent 'SieEncode'
 Remove-DirectoryWithRetry $portableParent
 New-Item -ItemType Directory -Path $portableRoot | Out-Null
@@ -225,7 +259,6 @@ $pilotPackageHashLines += foreach ($file in $releasePackages) {
     '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash, [IO.Path]::GetFileName($file)
 }
 
-$testKitParent = Join-Path $artifacts 'pilot-testkit-package'
 $testKitRoot = Join-Path $testKitParent 'SieEncode-Abnahme-Kit'
 Remove-DirectoryWithRetry $testKitParent
 New-Item -ItemType Directory -Path $testKitRoot | Out-Null
