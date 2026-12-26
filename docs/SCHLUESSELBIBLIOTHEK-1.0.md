@@ -273,27 +273,69 @@ Wird die Anzeige abgewählt, entfällt auch die Kopierfreigabe.
 
 ## Ich verwende die Bibliothek in einem Projekt
 
-1. Einen neuen Entwurf ohne separaten Projekt-Vault öffnen und das gewünschte
-   Grundprofil sowie die Zusatzprofile wählen.
-2. „Schlüssel aus Bibliothek wählen“ öffnen. Bei einem bereits gebundenen
-   Projekt heißt die Schaltfläche „Bibliotheksschlüssel zuordnen“.
-3. Gruppe und persönlichen Zugang wählen. Für jeden Platz eine aktive Version
-   des passenden Typs auswählen. „bisheriger Transportschlüssel“ bezeichnet
-   den aktuellen Ausgangszustand. „Zielschlüssel“ bezeichnet den späteren
-   Zustand. Eine fehlende Version durch die Hauptverwaltung klären.
-4. Bei einer Warnung über mehrere Kunden jeden Platz erneut prüfen.
-   „Schlüsselzuordnung übernehmen“ wählen und das Projekt speichern.
-   Die Projektdatei hält Verweise auf IDs und Versionen. Sie enthält keinen
-   Klartextschlüssel. Andere Personen benötigen ihren eigenen freigegebenen
-   Bibliothekszugriff. Für die normale Nutzung brauchen sie keine Recovery-Phrase.
+1. Auf der Startseite „Neues Projekt“ wählen. Unter „1 · Projekt“ einen
+   eindeutigen Namen im Feld „Projektname“ eintragen und den „Kartenvorgang“ prüfen.
+   „Neue Karte vollständig aufbauen“ und „Bestehende Karte um Zusatzprofil
+   erweitern“ benötigen unterschiedliche Schlüsselplätze.
+2. Unter „2 · Profile“ das „Grundprofil“ und bei Bedarf Zusatzprofile wählen.
+   Bei einer Änderung die angezeigten Stände vergleichen und erst dann
+   „Aktuelle Profilstände verbindlich übernehmen“ wählen. Unter
+   „3 · Projektdaten“ die Pflichtfelder ausfüllen. Die separat aufgeführten
+   Daten je Karte gehören zur späteren Kodierung.
+3. Der Hinweis oben führt zum nächsten offenen Abschnitt. „Zu den Schlüsseln“
+   springt zu „4 · Schlüssel“. Für gemeinsam gepflegte Schlüssel „Schlüssel
+   aus Bibliothek wählen“ öffnen. Bei einem bereits gebundenen Projekt heißt
+   der Einstieg „Bibliotheksschlüssel zuordnen“. Fehlt noch der Zugang,
+   öffnet „Zugang einrichten“ die Einstellungen. Der Entwurf bleibt offen.
+4. Die vorgesehene Gruppe und bei Bedarf das persönliche Gerät wählen.
+   Mit „Kunde, Name oder ID“ die Liste einschränken. „Filter löschen“
+   zeigt wieder alle passenden aktiven Versionen. Eine frühere Auswahl
+   bleibt beim Filtern erhalten. „Zum nächsten offenen Platz“ führt zur
+   ersten fehlenden Zuordnung.
+5. Unter „Vor dem Lauf · bisherige Schlüssel“ die aktuell geltenden
+   Transportschlüssel auswählen. Unter „Nach dem Lauf · Zielschlüssel“
+   die gewünschten Zielversionen zuordnen. Anwendungsname, Kennung und
+   Schlüsselnummer vergleichen. „Rechte je Datei“ zeigt die im Profil
+   vorgesehenen endgültigen Dateirechte je Schlüssel. Die Berechtigungen
+   der Person in der Bibliothek sind davon unabhängig.
+6. „Auswahl prüfen“ öffnet die Zusammenfassung. Über „Bibliothek und Gerät
+   prüfen“ die Quelle vergleichen. „Vollständige IDs“ oder „Vollständige IDs
+   und Dateirechte“ zeigt die Einzelheiten. Sind mehrere Kunden beteiligt
+   oder ändert sich eine bestehende Zuordnung, die betroffenen Plätze
+   ausdrücklich bestätigen. Für Korrekturen „Auswahl bearbeiten“ wählen.
+   „Abbrechen“ lässt den Entwurf unverändert.
+7. „Schlüsselzuordnung übernehmen“ übernimmt die Verweise in den Entwurf.
+   Unter „Festgelegte Schlüsselversionen“ sind sie nachlesbar. Unter
+   „5 · Speichern und prüfen“ speichert „Projekt speichern“ die Verweise.
+   „Projekt sicher prüfen“ speichert offene Änderungen und prüft den
+   versionsgenauen Zugriff in einer temporären Sitzung ohne Kartenaktion.
+   Das Projekt enthält keine Schlüsselwerte und erhält keinen zweiten Vault.
+
+Eine neue Bibliotheksversion ändert bestehende Zuordnungen nicht. Fehlt
+eine Version, den freigegebenen Stand mit der Verwaltung klären. Bei
+bewusstem Wechsel über „Bibliotheksschlüssel zuordnen“ erneut prüfen und
+speichern. Jede Person benötigt für die Nutzung ihren eigenen freigegebenen
+Bibliothekszugriff. Im Alltag braucht sie keine Recovery-Passphrase.
+
+**Bei eigenen Projektschlüsseln** in einem neuen Entwurf unter „4 · Schlüssel“
+„Neue Schlüssel erzeugen“ wählen. Das erzeugt die Zielschlüssel. Den
+Ausgangszustand der Karte separat prüfen. Für ein Team „Gruppen-Vault für
+dieses Projekt einrichten“ wählen. Für einen persönlichen Vault zuerst
+„Zwischenspeichern“ und dann „Mehrbenutzerzugriff“ öffnen. Die gespeicherte
+Definition allein sichert keine Schlüssel. Einen vorhandenen Projekt-Vault
+über „Vault entsperren“ öffnen. Bei einem fehlenden Vault zuerst den
+ursprünglichen Speicherort klären. Neue Schlüssel stellen ihn nicht wieder her.
 
 ## Wenn etwas nicht passt
 
 - Keine Auswahl nach einem Gerätewechsel → Zugang neu wählen und die Plätze
   prüfen. Eine frühere Auswahl wird nicht auf ein anderes Gerät übertragen.
-- Bibliothek seit dem Öffnen geändert → „Aktualisieren“, danach Kunde,
-  Schlüssel-ID und Version erneut prüfen. Eine verworfene Änderung nur nach
-  Kontrolle neu eingeben.
+- Bibliothek während der Zuordnung geändert → „Neu laden“, anschließend
+  Kunde, Schlüssel-ID und Version erneut prüfen. In der Bibliotheksübersicht
+  heißt die Aktion „Aktualisieren“.
+- Zwei Schlüsselquellen am Projektpfad → Projektordner und Stand mit der
+  Verwaltung abgleichen. Beide Dateien erhalten und das richtige Projekt
+  erneut öffnen.
 - Zentrale nicht erreichbar → der bestätigte lokale Bestand kann offline
   verfügbar bleiben. Der angezeigte Stand kann älter als der Zentralstand sein.
 - Zentraler Konflikt → „Abgleich und Verbindung“ → „Verschlüsselte Bestände

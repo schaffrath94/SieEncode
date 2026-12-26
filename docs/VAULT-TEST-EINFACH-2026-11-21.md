@@ -22,10 +22,35 @@ Die Anzeige belegt eine lokale Gruppenzuordnung. Den tatsächlichen Zugriff am P
 
 ## C · Neues Gruppenprojekt und Zugang prüfen
 
-1. Mit einem für `Test-Lokal` berechtigten Benutzer **Neues Projekt** öffnen, Profil und Testwerte ausfüllen und Kartenschlüssel vorbereiten.
+1. Mit einem für `Test-Lokal` berechtigten Benutzer **Neues Projekt** öffnen. Unter `1 · Projekt` einen eindeutigen Namen eingeben, unter `2 · Profile` das Testprofil wählen. Pflichtfelder unter `3 · Projektdaten` ergänzen. `Zu den Schlüsseln` wählen. Beide Quellen müssen erreichbar sein. Für den Gruppen-Vault hier `Neue Schlüssel erzeugen` wählen.
 2. `Gruppen-Vault für dieses Projekt einrichten` wählen. Der Dialog muss ohne Registrierung, ohne Gruppenmitglieder oder ohne aktiven Recovery-Zugang den **konkreten fehlenden Schritt** erklären und Erstellung verweigern.
 3. Richtige Bibliothek und `Test-Lokal` auswählen, neuen eindeutigen Projektnamen eingeben, ausdrücklich bestätigen. Erwartung: neue Projekt-ID, verschlüsselter Projekt-Vault, authentisiertes Wiederöffnen; **kein** unverschlüsseltes Schlüsselmaterial in der Projektdefinition.
 4. **Kollege:** Freigegebenes neues Gruppenprojekt mit lokal importiertem Gruppenstand und eigenem Windows-Schlüssel öffnen. `Test-Andere` sowie unberechtigte Windows-Benutzer müssen zuverlässig abgewiesen werden. Bei einer Ablehnung soll die Oberfläche Hauptverwaltung/Freigabe/Import/Vault-Abgleich erklären, **nicht** zum Erzeugen neuer Kartenschlüssel auffordern.
+
+## C2 · Eigenes Testprojekt mit vorhandenen Bibliotheksschlüsseln
+
+Nur synthetische, freigegebene Schlüssel und ein Testprofil mit bekannten
+Dateirechten verwenden. Die Vorlage muss für jeden Typ eine aktive
+Version im Testbestand haben.
+
+1. `Neues Projekt` öffnen und die Schritte bis `4 · Schlüssel` wie in C
+   wiederholen. `Schlüssel aus Bibliothek wählen` öffnen. Gruppe und Gerät
+   prüfen. Noch kein Schlüsselplatz darf vorbelegt sein.
+2. Unter `Vor dem Lauf · bisherige Schlüssel` eine Version auswählen.
+   Nach einem anderen Kunden suchen. Die Auswahl muss erhalten bleiben.
+   `Filter löschen` und `Zum nächsten offenen Platz` wählen.
+3. Unter `Nach dem Lauf · Zielschlüssel` die Rollen über `Rechte je Datei`
+   mit dem Testprofil abgleichen. Nur die endgültigen Dateirechte dürfen
+   erscheinen. Alle Plätze belegen und `Auswahl prüfen` wählen.
+4. Bei mehreren Kunden muss die Übernahme bis zur Bestätigung gesperrt bleiben.
+   Mit `Auswahl bearbeiten` eine Version ändern. Erneut `Auswahl prüfen`
+   wählen und bei Bedarf neu bestätigen.
+5. `Schlüsselzuordnung übernehmen` wählen. Unter `Festgelegte Schlüsselversionen`
+   prüfen, dann `Projekt sicher prüfen`. Es dürfen kein separater Projekt-Vault
+   und keine bleibenden Kartenaufträge im Projektordner entstehen.
+6. Projekt schließen, erneut öffnen und mit `Bibliotheksschlüssel zuordnen`
+   die Versionen vergleichen. `Abbrechen` muss die Definition erhalten.
+   Keine Kartenvorgänge starten.
 
 ## D · Änderung und Entzug
 

@@ -97,6 +97,24 @@ Die Registrierung allein erteilt keine Mitgliedschaft. Jede neue Geräteidentit�
 muss zentral der richtigen Person zugeordnet werden. Updates der Anwendung
 benötigen keine neue persönliche Identität.
 
+## Wie bekommt das Projekt seine Schlüssel?
+
+**Neues Projekt** öffnen, **Projektname** und **Kartenvorgang** prüfen.
+Unter **2 · Profile** die Profile wählen und die geforderten Projektdaten
+ergänzen. **Zu den Schlüsseln** führt zur Wahl der Quelle.
+
+- Vorhandene Bibliothek nutzen → **Schlüssel aus Bibliothek wählen**,
+  Transportschlüssel und Zielschlüssel je Platz festlegen. **Auswahl prüfen**
+  → **Schlüsselzuordnung übernehmen** → **Projekt sicher prüfen**.
+  Die [Anleitung zur Zuordnung](SCHLUESSELBIBLIOTHEK-1.0.md#ich-verwende-die-bibliothek-in-einem-projekt)
+  erläutert Kunden, Versionen und die Prüfung ohne Kartenaktion.
+- Eigene Schlüssel im Team verwenden → **Neue Schlüssel erzeugen** →
+  **Gruppen-Vault für dieses Projekt einrichten**. Im Dialog die vorgesehene
+  Gruppe und den neuen Projektnamen prüfen. **Zwischenspeichern** allein
+  sichert die Schlüssel nicht.
+- Vorhandenes Gruppenprojekt weiterbearbeiten → **Vault entsperren**.
+  Bei einer fehlenden Datei den ursprünglichen Speicherort klären.
+
 ## Einer Person die Verwaltung von „Lokal“ übertragen
 
 Für diesen Ablauf ist die Person bereits im Verzeichnis angelegt und hat die Bibliothek auf ihrem Arbeitsplatz registriert. Wer Projekte lediglich öffnen oder bearbeiten soll, braucht hierfür keine Verwaltungsvollmacht.
