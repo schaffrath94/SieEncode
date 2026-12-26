@@ -16,6 +16,9 @@ public static class CentralKeyLibraryBackupService
     private const string Format = "SieEncode-Central-Cold-Backup";
     private const string StateName = "central-state.json";
     private const string ManifestName = "CENTRAL-BACKUP.json";
+    private const string InactiveName = "NOT-ACTIVATED.json";
+    private const string InactiveStatus = "CentralColdRecoveryNotActivated";
+    private sealed record InactiveMarker(string Status, CentralKeyLibraryBackupReference Reference, int AuditCount);
     private const int MaximumStateBytes = 32 * 1024 * 1024;
     private const int MaximumAuditBytes = 64 * 1024;
     private const int MaximumAuditRecords = 100000;
@@ -87,12 +90,8 @@ public static class CentralKeyLibraryBackupService
                     throw new CryptographicException("Audit-Sicherung wurde während der Wiederherstellung verändert.");
             RequireManifest(Inspect(staging, manifest.Head, manifest.AdministratorFingerprint), manifest);
             WriteNew(Path.Combine(staging, ManifestName), bytes);
-            WriteNew(Path.Combine(staging, "NOT-ACTIVATED.json"), KeyLibrarySyncWire.Write(new
-            {
-                Status = "CentralColdRecoveryNotActivated",
-                Reference = independentlyConfirmed,
-                AuditCount = manifest.Audit.Length
-            }));
+            WriteNew(Path.Combine(staging, InactiveName), KeyLibrarySyncWire.Write(
+                new InactiveMarker(InactiveStatus, independentlyConfirmed, manifest.Audit.Length)));
             return (independentlyConfirmed, manifest.Audit.Length);
         });
     }
@@ -105,6 +104,15 @@ public static class CentralKeyLibraryBackupService
     {
         ArgumentNullException.ThrowIfNull(independentlyConfirmed);
         return ReadConfirmedManifest(Path.GetFullPath(backupDirectory), independentlyConfirmed).Manifest.Audit.Length;
+    }
+
+    internal static void RequireIsolatedMarker(string source, CentralKeyLibraryBackupReference reference,
+        int auditCount)
+    {
+        var bytes = ReadBounded(Path.Combine(source, InactiveName), CentralKeyLibraryActivation.MaximumBytes);
+        var marker = KeyLibrarySyncWire.Read<InactiveMarker>(bytes, CentralKeyLibraryActivation.MaximumBytes);
+        if (marker.Status != InactiveStatus || marker.Reference != reference || marker.AuditCount != auditCount)
+            throw new CryptographicException("Isolierter Wiederherstellungsstand und bestätigte Sicherung stimmen nicht überein.");
     }
 
     private static (Manifest Manifest, byte[] Bytes) ReadConfirmedManifest(string source,
@@ -140,7 +148,7 @@ public static class CentralKeyLibraryBackupService
         RequireDirectory(parent);
         var source = Path.GetFullPath(isolatedDirectory);
         RequireDirectory(source);
-        RequireRegularFile(Path.Combine(source, "NOT-ACTIVATED.json"));
+        RequireRegularFile(Path.Combine(source, InactiveName));
         ArgumentNullException.ThrowIfNull(authorization);
         if (authorization.Payload is not { Length: > 0 and <= CentralKeyLibraryActivation.MaximumBytes } ||
             authorization.Signature is not { Length: >= 384 and <= 2048 })
@@ -158,11 +166,12 @@ public static class CentralKeyLibraryBackupService
         var staged = RestoreIsolated(source, parent, claim.Reference, claim.Reference.Head);
         try
         {
+            RequireIsolatedMarker(source, claim.Reference, staged.AuditCount);
             WriteNew(Path.Combine(staged.Directory, "CENTRAL-ACTIVATION.json"),
                 KeyLibrarySyncWire.Write(authorization));
             // The staging name itself is still blocked by the service startup gate.
             File.Delete(Path.Combine(staged.Directory, ManifestName));
-            File.Delete(Path.Combine(staged.Directory, "NOT-ACTIVATED.json"));
+            File.Delete(Path.Combine(staged.Directory, InactiveName));
             Directory.Move(staged.Directory, targetDirectory);
         }
         finally
@@ -204,17 +213,11 @@ public static class CentralKeyLibraryBackupService
 
     private static string[] CaptureAudit(string directory)
     {
-        if (!Directory.Exists(directory)) return [];
-        RequireDirectory(directory);
         var ids = new List<string>();
-        // Persistent writer lock files are not audit records. Reject unknown JSON
-        // names rather than silently dropping a potential accepted event.
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        foreach (var id in CentralKeyLibraryAuditStore.RecordIds(directory))
         {
-            var id = Path.GetFileNameWithoutExtension(file);
-            if (!KeyLibraryAuditReview.IsCursor(id) || ids.Count >= MaximumAuditRecords)
-                throw new InvalidDataException("Audit-Dateiname oder Anzahl ungültig.");
-            RequireRegularFile(file);
+            if (ids.Count >= MaximumAuditRecords)
+                throw new InvalidDataException("Zu viele Audit-Datensätze.");
             ids.Add(id);
         }
         return ids.OrderBy(id => id, StringComparer.Ordinal).ToArray();

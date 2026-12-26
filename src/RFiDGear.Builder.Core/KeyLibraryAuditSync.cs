@@ -72,6 +72,33 @@ public static class KeyLibraryAuditSync
 /// Server filesystem administration is trusted; no external audit anchor.</summary>
 public sealed class CentralKeyLibraryAuditStore(string directory)
 {
+    private static bool HasArchive(string path)
+    {
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(path); }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            throw new InvalidDataException("Ungültiges zentrales Audit-Verzeichnis.");
+        return true;
+    }
+
+    // Both review and cold backup must see the same set of accepted events.
+    // Exclude the persistent lock and temporary files used by the atomic writer.
+    internal static IEnumerable<string> RecordIds(string directory)
+    {
+        if (!HasArchive(directory)) yield break;
+        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+        {
+            if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) continue;
+            var id = Path.GetFileNameWithoutExtension(path);
+            if (!KeyLibraryAuditReview.IsCursor(id) || !path.EndsWith(".json", StringComparison.Ordinal) ||
+                (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new InvalidDataException("Ungültige Datei im zentralen Audit-Archiv.");
+            yield return id;
+        }
+    }
+
     public KeyLibraryAuditReceipt Accept(SignedKeyLibraryAudit report, X509Certificate2 identity,
         Guid libraryId, string groupId, VerifiedGroupPolicy current, DateTimeOffset now)
     {
@@ -94,6 +121,9 @@ public sealed class CentralKeyLibraryAuditStore(string directory)
             throw new CryptographicException("Audit-Meldung passt nicht zum aktuell authentifizierten Mitglied.");
         var hash = KeyLibraryAuditSync.Digest(frozen);
         var path = Path.Combine(Path.GetFullPath(directory), entry.EventId.ToString("N") + ".json");
+        if (HasArchive(directory) && (Directory.Exists(path) || File.Exists(path) &&
+            (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+            throw new InvalidDataException("Reguläre Audit-Datei erforderlich.");
         var receipt = new KeyLibraryAuditReceipt(entry.EventId, hash, now);
         var accepted = new AcceptedKeyLibraryAudit(receipt, frozen, identity.RawData, current.Checkpoint);
         var bytes = KeyLibrarySyncWire.Write(accepted);
@@ -111,26 +141,22 @@ public sealed class CentralKeyLibraryAuditStore(string directory)
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             var old = KeyLibrarySyncWire.ReadAsync<AcceptedKeyLibraryAudit>(stream, 64 * 1024).GetAwaiter().GetResult();
+            _ = KeyLibraryAuditReview.ValidateRecord(old, libraryId);
             if (old.Receipt.EventId != entry.EventId || old.Receipt.PayloadSha256 != hash ||
                 !old.Report.Payload.SequenceEqual(frozen.Payload) ||
                 !old.DeviceCertificate.SequenceEqual(identity.RawData))
                 throw;
-            _ = KeyLibraryAuditSync.Verify(old.Report, identity);
             return old.Receipt;
         }
     }
     internal KeyLibraryAuditPage ReadPage(KeyLibraryAuditQuery query)
     {
         KeyLibraryAuditReview.Validate(query);
-        if (!Directory.Exists(directory)) return new([], null);
         // Cursor order is by stable event ID, not by untrusted client time.
         // Retain at most Limit+1 names even for a large audit directory.
         var names = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        foreach (var id in RecordIds(directory))
         {
-            var id = Path.GetFileNameWithoutExtension(file);
-            if (!KeyLibraryAuditReview.IsCursor(id))
-                throw new InvalidDataException("Ungültiger Dateiname im zentralen Audit-Archiv.");
             if (string.CompareOrdinal(id, query.AfterId) <= 0) continue;
             names.Add(id);
             if (names.Count > query.Limit + 1) names.Remove(names.Max!);

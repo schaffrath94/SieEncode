@@ -88,7 +88,8 @@ public sealed class CentralKeyLibraryVolumeSession : IDisposable
         var center = new CentralKeyLibraryStore(Path.Combine(source, "central-state.json"), libraryId);
         _ = CentralKeyLibraryActivation.Verify(captured, center.ReadBackupEnrollment(),
             confirmedAdministratorFingerprint, StatePath, tlsCertificateSha256, now);
-        _ = CentralKeyLibraryBackupService.VerifyCold(source, claim.Reference);
+        var auditCount = CentralKeyLibraryBackupService.VerifyCold(source, claim.Reference);
+        CentralKeyLibraryBackupService.RequireIsolatedMarker(source, claim.Reference, auditCount);
         RequireRegularIfPresent(MarkerPath);
         if (File.Exists(MarkerPath)) RequireMarker();
         else WriteMarker();

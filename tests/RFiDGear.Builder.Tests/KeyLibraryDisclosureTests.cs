@@ -175,6 +175,22 @@ internal static class KeyLibraryDisclosureTests
             Directory.CreateDirectory(coldRecovery);
             var centralSource = Path.Combine(directory, "central-state.json");
             var sourceRevision = ConcurrentFileWriter.Capture(centralSource);
+            var invalidRecord = Directory.CreateDirectory(Path.Combine(centralSource + ".audit",
+                Guid.NewGuid().ToString("N") + ".json")).FullName;
+            Reject<InvalidDataException>(() => centralState.ReadAuditPage(signedQuery, copy, now));
+            Reject<InvalidDataException>(() => CentralKeyLibraryBackupService.CreateCold(centralSource,
+                coldWorkspace, centralHead, OfflineGroupTrustStore.AdministratorFingerprint(publicKey)));
+            Directory.Delete(invalidRecord);
+            if (Directory.EnumerateFileSystemEntries(coldWorkspace).Any())
+                throw new Exception("Invalid audit entry yielded a partial archive.");
+            var storedEvent = KeyLibraryAuditSync.Parse(signedAudit);
+            var storedPath = Path.Combine(centralSource + ".audit", storedEvent.EventId.ToString("N") + ".json");
+            var storedBytes = File.ReadAllBytes(storedPath);
+            var previousReceipt = KeyLibrarySyncWire.Read<AcceptedKeyLibraryAudit>(storedBytes, 64 * 1024);
+            File.WriteAllBytes(storedPath, KeyLibrarySyncWire.Write(previousReceipt with
+                { Receipt = previousReceipt.Receipt with { AcceptedAt = default } }));
+            Reject<CryptographicException>(() => centralState.AcceptAudit(signedAudit, copy, now));
+            File.WriteAllBytes(storedPath, storedBytes);
             var cold = CentralKeyLibraryBackupService.CreateCold(centralSource, coldWorkspace,
                 centralHead, OfflineGroupTrustStore.AdministratorFingerprint(publicKey));
             Reject<CryptographicException>(() => CentralKeyLibraryBackupService.RestoreIsolated(
@@ -216,6 +232,28 @@ internal static class KeyLibraryDisclosureTests
                 Guid.NewGuid(), cold.Reference, targetState, tlsPin, now, now.AddMinutes(15));
             var approval = CentralKeyLibraryActivation.Sign(activation, authority);
             var pin = OfflineGroupTrustStore.AdministratorFingerprint(publicKey);
+            var marker = Path.Combine(restoredCold.Directory, "NOT-ACTIVATED.json");
+            var originalMarker = File.ReadAllBytes(marker);
+            var cleanRoot = Directory.CreateDirectory(Path.Combine(directory, "unreserved-volume")).FullName;
+            using (var fresh = CentralKeyLibraryVolumeSession.Acquire(cleanRoot, id))
+            {
+                var firstApproval = CentralKeyLibraryActivation.Sign(activation with
+                    { RequestId = Guid.NewGuid(), TargetStatePath = fresh.StatePath }, authority);
+                Reject<IOException>(() => fresh.Restore(cold.Directory, firstApproval, pin, tlsPin, now));
+                File.WriteAllBytes(marker, KeyLibrarySyncWire.Write(new
+                {
+                    Status = "CentralColdRecoveryNotActivated",
+                    Reference = cold.Reference with { ManifestSha256 = new string('F', 64) },
+                    AuditCount = restoredCold.AuditCount
+                }));
+                Reject<CryptographicException>(() => fresh.Restore(restoredCold.Directory, firstApproval, pin, tlsPin, now));
+                Reject<CryptographicException>(() => CentralKeyLibraryBackupService.ActivateRecovered(
+                    restoredCold.Directory, targetState, approval, pin, tlsPin, now));
+                if (File.Exists(Path.Combine(cleanRoot, "CENTRAL-VOLUME.json")) ||
+                    Directory.Exists(Path.GetDirectoryName(fresh.StatePath)) || Directory.Exists(Path.GetDirectoryName(targetState)))
+                    throw new Exception("Unverified recovery marked or activated the destination.");
+                File.WriteAllBytes(marker, originalMarker);
+            }
             Reject<CryptographicException>(() => CentralKeyLibraryBackupService.ActivateRecovered(
                 restoredCold.Directory, targetState, CentralKeyLibraryActivation.Sign(activation, copyKey), pin, tlsPin, now));
             Reject<CryptographicException>(() => CentralKeyLibraryBackupService.ActivateRecovered(
