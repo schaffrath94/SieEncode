@@ -16,10 +16,13 @@ internal sealed class OfficialBridgeCheckRun
     internal string Revision { get; }
     internal string ArchiveSha256 { get; }
     internal string CardUid { get; }
-    internal string? RunId { get; private set; }
+    private string? singleRunId;
+    internal string? RunId => Card?.RunId ?? singleRunId;
+    internal OfficialBridgeCardApproval? Card { get; }
     internal IReadOnlyList<OfficialBridgeCheck> Checks { get; }
     internal int ConfirmedRequests { get; private set; }
     private bool closed;
+    internal bool RequestsClosed => closed;
 
     internal OfficialBridgeCheckRun(OfficialBridgeProtocol.Session host, OfficialBridgeCheckPlan plan,
         string archiveSha256, string path, string uid, int typeCode, JsonElement loaded, JsonElement scan, JsonElement provider)
@@ -53,18 +56,23 @@ internal sealed class OfficialBridgeCheckRun
         ArchiveSha256 = archiveSha256;
         CardUid = uid;
         Checks = Array.AsReadOnly(plan.Checks.ToArray());
+        if (host.CardApproval)
+        {
+            if (!host.Status.ApprovalCapabilitiesObserved) throw Invalid();
+            Card = new OfficialBridgeCardApproval(this, path, typeCode);
+        }
     }
 
     internal void ConfirmStart(JsonElement answer)
     {
         // A missing or ambiguous acknowledgement never opens a key callback.
-        if (closed || RunId is not null) { closed = true; throw Invalid(); }
+        if (closed || Card is not null || RunId is not null) { closed = true; throw Invalid(); }
         closed = true;
         OfficialBridgeProtocol.RejectDuplicates(answer);
         if (answer.GetProperty("requestId").GetString() != RequestId ||
             answer.GetProperty("state").GetString() != "running" || answer.GetProperty("duplicate").GetBoolean())
             throw Invalid();
-        RunId = RequiredId(answer, "runId");
+        singleRunId = RequiredId(answer, "runId");
         closed = false;
     }
 
@@ -73,9 +81,9 @@ internal sealed class OfficialBridgeCheckRun
         Func<OfficialBridgeCheck, bool> authorize)
     {
         if (closed) return false;
+        bool permitted = Card is null || Card.CanSupply;
         closed = true;
-        if (RunId is null || host.Instance != Instance || host.ConnectionId != ConnectionId ||
-            ArchiveSha256 != archiveSha256 || ConfirmedRequests >= Checks.Count)
+        if (!permitted || RunId is null || !Matches(host, archiveSha256) || ConfirmedRequests >= Checks.Count)
             return false;
         try
         {
@@ -85,9 +93,13 @@ internal sealed class OfficialBridgeCheckRun
             {
                 "DF_KEY_AES" => "aes128", "DF_KEY_DES" => "des", "DF_KEY_3K3DES" => "tripleDes3K", _ => null
             };
-            if (algorithm is null || request.GetProperty("source").GetString() != "bridge" ||
-                request.GetProperty("requestId").GetString() != RequestId || request.GetProperty("runId").GetString() != RunId ||
-                request.GetProperty("projectRevision").GetString() != Revision ||
+            bool sourceMatches = Card is null
+                ? request.GetProperty("source").GetString() == "bridge" &&
+                  request.GetProperty("requestId").GetString() == RequestId &&
+                  request.GetProperty("projectRevision").GetString() == Revision
+                : request.GetProperty("source").GetString() == "autoMode" &&
+                  !Present(request, "requestId") && !Present(request, "projectRevision");
+            if (algorithm is null || !sourceMatches || Present(request, "presenceId") || request.GetProperty("runId").GetString() != RunId ||
                 request.GetProperty("cardUid").GetString() != CardUid || request.GetProperty("interactive").GetBoolean() ||
                 request.GetProperty("taskIndex").GetString() != expected.TaskIndex.ToString(CultureInfo.InvariantCulture) ||
                 request.GetProperty("applicationId").GetInt32() != Convert.ToInt32(expected.ApplicationId, 16) ||
@@ -108,6 +120,13 @@ internal sealed class OfficialBridgeCheckRun
         }
     }
 
+    internal bool Matches(OfficialBridgeProtocol.Session host, string digest) =>
+        host.Instance == Instance && host.ConnectionId == ConnectionId && ArchiveSha256 == digest &&
+        host.CardApproval == (Card is not null);
+
+    private static bool Present(JsonElement value, string name) =>
+        value.TryGetProperty(name, out var item) && item.ValueKind != JsonValueKind.Null;
+
     internal bool CloseRequests()
     {
         bool complete = !closed && RunId is not null && ConfirmedRequests == Checks.Count;
@@ -115,11 +134,11 @@ internal sealed class OfficialBridgeCheckRun
         return complete;
     }
 
-    private static string RequiredId(JsonElement obj, string name)
+    internal static string RequiredId(JsonElement obj, string name)
     {
         var value = obj.GetProperty(name).GetString();
         return !string.IsNullOrWhiteSpace(value) && value.Length <= 256 ? value : throw Invalid();
     }
 
-    private static InvalidDataException Invalid() => new("Prüfauftrag konnte nicht eindeutig zugeordnet werden.");
+    internal static InvalidDataException Invalid() => new("Prüfauftrag konnte nicht eindeutig zugeordnet werden.");
 }

@@ -17,9 +17,8 @@ public sealed record OfficialBridgeObservation(
 }
 
 /// <summary>
-/// Read-only subset of the header-delimited RFiDGear v1 protocol. Studio targets .NET 8
-/// and never loads the external host or its .NET 10 assemblies. No general method invoker,
-/// callbacks, subscriptions, retries or authorization decisions.
+/// Bounded handshake for protocol 1. The status probe subscribes to nothing. A separate
+/// lab handshake accepts only the four events required for one approved presentation.
 /// </summary>
 internal static class OfficialBridgeProtocol
 {
@@ -34,12 +33,21 @@ internal static class OfficialBridgeProtocol
 
     private static InvalidDataException Invalid() => new("Ungültige Antwort der RFiDGear-Bridge.");
 
-    internal sealed record Session(string Instance, string ConnectionId, int MessageLimit, OfficialBridgeObservation Status);
+    internal sealed record Session(string Instance, string ConnectionId, int MessageLimit, OfficialBridgeObservation Status,
+        bool CardApproval = false);
+
+    private static readonly string[] CardNotices = ["autoModeChanged", "cardPresented", "cardPresentationEnded", "autoRunCompleted"];
 
     internal static async Task<OfficialBridgeObservation> ObserveAsync(Stream pipe, CancellationToken token) =>
         (await OpenAsync(pipe, token).ConfigureAwait(false)).Status;
 
-    internal static async Task<Session> OpenAsync(Stream pipe, CancellationToken token)
+    internal static Task<Session> OpenAsync(Stream pipe, CancellationToken token) =>
+        HandshakeAsync(pipe, [], token);
+
+    internal static Task<Session> OpenCardLabAsync(Stream pipe, CancellationToken token) =>
+        HandshakeAsync(pipe, CardNotices, token);
+
+    private static async Task<Session> HandshakeAsync(Stream pipe, string[] events, CancellationToken token)
     {
         try
         {
@@ -47,13 +55,14 @@ internal static class OfficialBridgeProtocol
             {
                 jsonrpc = "2.0", id = 1, method = "hello",
                 @params = new[] { new { clientName = "SieEncode", clientVersion = "1.0", protocolMajorMin = 1,
-                    protocolMajorMax = 1, events = Array.Empty<string>() } }
+                    protocolMajorMax = 1, events } }
             }), token).ConfigureAwait(false);
             using var hello = await ReadAsync(pipe, MessageLimit, token).ConfigureAwait(false);
             var info = Result(hello, 1);
             var protocol = info.GetProperty("protocol");
             if (info.GetProperty("product").GetString() != "RFiDGear" || protocol.GetProperty("major").GetInt32() != 1 ||
-                protocol.GetProperty("minor").GetInt32() < 0 || info.GetProperty("events").GetArrayLength() != 0)
+                protocol.GetProperty("minor").GetInt32() < 0 || info.GetProperty("events").GetArrayLength() != events.Length ||
+                !events.ToHashSet(StringComparer.Ordinal).SetEquals(info.GetProperty("events").EnumerateArray().Select(e => e.GetString() ?? "")))
                 throw Invalid();
             var instance = Id(info, "instanceId");
             var connectionId = Id(info, "sessionId");
@@ -86,7 +95,8 @@ internal static class OfficialBridgeProtocol
                 state.GetProperty("stale").GetBoolean(), state.GetProperty("readerInitializing").GetBoolean(), busy,
                 Required.Where(c => !capabilities.Contains(c)).ToArray(),
                 PerPresentation.Where(c => !capabilities.Contains(c)).ToArray());
-            return new(instance, connectionId, limit, observation);
+            if (events.Length != 0 && !observation.ApprovalCapabilitiesObserved) throw Invalid();
+            return new(instance, connectionId, limit, observation, events.Length != 0);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {

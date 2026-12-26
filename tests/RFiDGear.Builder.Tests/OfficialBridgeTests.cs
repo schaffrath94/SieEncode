@@ -86,6 +86,25 @@ internal static class OfficialBridgeTests
         var hello = Frame(Rpc(1, Hello()));
         var status = Frame(Rpc(2, Status()));
         var ok = Read(hello + status);
+        var subscribed = Hello();
+        string[] events = ["autoModeChanged", "cardPresented", "cardPresentationEnded", "autoRunCompleted"];
+        subscribed["events"] = JsonSerializer.SerializeToNode(events);
+        using (var wire = new Duplex(Frame(Rpc(1, subscribed)) + status))
+        {
+            var session = OfficialBridgeProtocol.OpenCardLabAsync(wire, CancellationToken.None).GetAwaiter().GetResult();
+            Require(session.CardApproval && session.Status.ApprovalCapabilitiesObserved);
+        }
+        foreach (var missing in events)
+        {
+            subscribed["events"] = JsonSerializer.SerializeToNode(events.Select(e => e == missing ? "other" : e));
+            using var wire = new Duplex(Frame(Rpc(1, subscribed)) + status);
+            try
+            {
+                _ = OfficialBridgeProtocol.OpenCardLabAsync(wire, CancellationToken.None).GetAwaiter().GetResult();
+                throw new Exception("Incomplete event subscription accepted.");
+            }
+            catch (InvalidDataException) { }
+        }
         Require(ok.IdleStatusObserved && ok.RequiredCapabilitiesObserved && ok.ApprovalCapabilitiesObserved);
         foreach (var name in Capabilities)
         {

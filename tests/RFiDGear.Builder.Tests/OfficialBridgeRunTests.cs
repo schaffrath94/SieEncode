@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
-internal static class OfficialBridgeRunTests
+internal static partial class OfficialBridgeRunTests
 {
     private static readonly OfficialBridgeCheckPlan Plan = OfficialBridgeLab.Project();
     private const string Instance = "lab-host";
@@ -21,7 +21,8 @@ internal static class OfficialBridgeRunTests
         if (!condition) throw new Exception($"Read-only bridge check failed near line {line}.");
     }
 
-    private static OfficialBridgeCheckRun Prepare(Action<JsonObject>? change = null)
+    private static OfficialBridgeCheckRun Prepare(Action<JsonObject>? change = null,
+        OfficialBridgeProtocol.Session? session = null)
     {
         var setup = Object(new
         {
@@ -31,7 +32,7 @@ internal static class OfficialBridgeRunTests
             provider = new { providerId = OfficialBridgeCheckPlan.Provider, ownRunsOnly = true }
         });
         change?.Invoke(setup);
-        return new(Session, Plan, Digest, Project, OfficialBridgeLab.Card, OfficialBridgeLab.CardType,
+        return new(session ?? Session, Plan, Digest, Project, OfficialBridgeLab.Card, OfficialBridgeLab.CardType,
             Json(setup["load"]!), Json(setup["scan"]!), Json(setup["provider"]!));
     }
 

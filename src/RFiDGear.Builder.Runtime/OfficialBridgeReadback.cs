@@ -10,19 +10,36 @@ internal enum BridgeCheckVerdict { Unconfirmed, Matched, Different, Authenticati
 internal static class OfficialBridgeReadback
 {
     internal static BridgeCheckVerdict Evaluate(OfficialBridgeCheckRun run, string instance, string archiveSha256,
-        JsonElement lookup)
+        JsonElement lookup) => EvaluateCore(run, instance, archiveSha256, lookup, null);
+
+    internal static BridgeCheckVerdict EvaluateCard(OfficialBridgeCheckRun run, OfficialBridgeProtocol.Session host,
+        string archiveSha256, JsonElement log) => EvaluateCore(run, host.Instance, archiveSha256, log, host);
+
+    private static BridgeCheckVerdict EvaluateCore(OfficialBridgeCheckRun run, string instance, string archiveSha256,
+        JsonElement lookup, OfficialBridgeProtocol.Session? cardHost)
     {
         bool complete = run.CloseRequests();
         if (instance != run.Instance || archiveSha256 != run.ArchiveSha256 || run.RunId is null)
             return BridgeCheckVerdict.Unconfirmed;
         try
         {
-            OfficialBridgeProtocol.RejectDuplicates(lookup);
-            if (Text(lookup, "state") != "completed") return BridgeCheckVerdict.Unconfirmed;
-            var result = lookup.GetProperty("result");
-            if (Text(result, "requestId") != run.RequestId || Text(result, "runId") != run.RunId ||
+            JsonElement result;
+            if (cardHost is not null && run.Card is not null)
+            {
+                result = run.Card.TakeResult(cardHost, archiveSha256, lookup);
+                if (run.Card.Aborted) return BridgeCheckVerdict.Unconfirmed;
+            }
+            else
+            {
+                if (cardHost is not null || run.Card is not null) return BridgeCheckVerdict.Unconfirmed;
+                OfficialBridgeProtocol.RejectDuplicates(lookup);
+                if (Text(lookup, "state") != "completed") return BridgeCheckVerdict.Unconfirmed;
+                result = lookup.GetProperty("result");
+                if (Text(result, "requestId") != run.RequestId || Text(result, "source") != "bridge" ||
+                    Present(result, "presenceId")) return BridgeCheckVerdict.Unconfirmed;
+            }
+            if (Text(result, "runId") != run.RunId ||
                 Text(result, "projectRevision") != run.Revision || Text(result, "cardUid") != run.CardUid ||
-                Text(result, "source") != "bridge" || Present(result, "presenceId") ||
                 Text(result, "failureReason") != "none" || result.GetProperty("resultSeq").GetInt64() <= 0 ||
                 Number(result, "totalTasks") != run.Checks.Count)
                 return BridgeCheckVerdict.Unconfirmed;

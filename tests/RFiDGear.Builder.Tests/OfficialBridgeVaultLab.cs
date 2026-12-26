@@ -88,23 +88,35 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         selected = Convert.FromHexString(hex);
     }
 
+    private bool updated;
+
+    internal void Revoke()
+    {
+        var update = policy with { Revision = 2, Groups = [policy.Groups.Single() with { Members = [] }] };
+        trust.AcceptUpdate(OfflineGroupPolicyService.Sign(update, administrator));
+        updated = true;
+    }
+
+    internal bool CanApprove()
+    {
+        if (RefusedAfterUpdate) return false;
+        try { ProjectKeyLibrarySession.RequireCurrent(basis, path, trust, device, DateTimeOffset.UtcNow); }
+        catch (InvalidOperationException) when (updated)
+        {
+            RefusedAfterUpdate = true;
+            return false;
+        }
+        if (updated) throw new InvalidOperationException("Stale session accepted.");
+        return true;
+    }
+
     internal bool Supply(OfficialBridgeCheck check, byte[] destination, bool revoke)
     {
         CryptographicOperations.ZeroMemory(destination);
         if (!Plan.Checks.Contains(check) || check.Algorithm != "DF_KEY_AES" || check.ApplicationId != "010203" ||
             destination.Length != selected.Length || RefusedAfterUpdate) return false;
-        if (revoke)
-        {
-            var update = policy with { Revision = 2, Groups = [policy.Groups.Single() with { Members = [] }] };
-            trust.AcceptUpdate(OfflineGroupPolicyService.Sign(update, administrator));
-        }
-        try { ProjectKeyLibrarySession.RequireCurrent(basis, path, trust, device, DateTimeOffset.UtcNow); }
-        catch (InvalidOperationException) when (revoke)
-        {
-            RefusedAfterUpdate = true;
-            return false;
-        }
-        if (revoke) throw new InvalidOperationException("Stale session accepted.");
+        if (revoke) Revoke();
+        if (!CanApprove()) return false;
         selected.CopyTo(destination, 0);
         return true;
     }

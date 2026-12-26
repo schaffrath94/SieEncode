@@ -7,7 +7,7 @@ using RFiDGear.Builder.Runtime;
 
 // Test executable only. Fixed project, fixed card, fresh synthetic AES key and a private
 // pipe name. Never accepts an installation, a project path, a vault or a key as input.
-internal static class OfficialBridgeLab
+internal static partial class OfficialBridgeLab
 {
     internal const string Card = "01020304050607";
     internal const int CardType = 0x5000;
@@ -32,8 +32,10 @@ internal static class OfficialBridgeLab
     [SupportedOSPlatform("windows")]
     internal static async Task<int> RunAsync(string suffix, string peer, string scenario)
     {
+        bool automatic = scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
+            or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
-            scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+            !automatic && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
                 "interrupted" or "afterClientExit" or "afterBridgeRestart")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-");
@@ -56,7 +58,7 @@ internal static class OfficialBridgeLab
                     return 0;
                 }
             }
-            using var vault = scenario is "library" or "revoked" ? new OfficialBridgeVaultLab(folder.FullName) : null;
+            using var vault = automatic || scenario is "library" or "revoked" ? new OfficialBridgeVaultLab(folder.FullName) : null;
             var plan = vault?.Plan ?? Project();
             string path = Path.Combine(folder.FullName, "check.rfPrj");
             Require(RfPrjSecretProtection.FindPlaintextSecretElements(plan.Project).Count == 0);
@@ -74,7 +76,8 @@ internal static class OfficialBridgeLab
             var run = await OfficialBridgeInspector.WithPeerAsync(pipe, peer, async (channel, token) =>
             {
                 current = "hello";
-                var session = await OfficialBridgeProtocol.OpenAsync(channel, token);
+                var session = automatic ? await OfficialBridgeProtocol.OpenCardLabAsync(channel, token)
+                    : await OfficialBridgeProtocol.OpenAsync(channel, token);
                 Require(session.Status.IdleStatusObserved && session.Status.RequiredCapabilitiesObserved);
                 var rpc = new Client(channel, session, token);
                 current = "load";
@@ -92,6 +95,11 @@ internal static class OfficialBridgeLab
                 }
 
                 Require(Digest() == digest);
+                if (automatic)
+                {
+                    await rpc.CheckCardAsync(job, scenario, Digest, receipt, vault!, key, stage => current = stage);
+                    return job;
+                }
                 current = "admit";
                 var start = await rpc.CallAsync("startRun", new
                 {
@@ -220,9 +228,10 @@ internal static class OfficialBridgeLab
         }, token);
     }
 
-    private static void RequireKeyRefusal(JsonElement lookup)
+    private static void RequireKeyRefusal(JsonElement lookup) => RequireKeyRefusalFromResult(lookup.GetProperty("result"));
+
+    private static void RequireKeyRefusalFromResult(JsonElement result)
     {
-        var result = lookup.GetProperty("result");
         Require(result.GetProperty("taskOutcomes").EnumerateArray().Any(task =>
             task.GetProperty("normalizedErrorCode").GetString() == "KeyUnavailable"));
     }
@@ -232,12 +241,54 @@ internal static class OfficialBridgeLab
         if (!condition) throw new InvalidDataException("Unexpected lab result.");
     }
 
+    // The lab host requests one key at a time. Never answer a repeated RPC ID,
+    // a parallel request or (in automatic mode) a request before both acknowledgements.
+    internal sealed class KeyInbox(OfficialBridgeCardApproval? card = null)
+    {
+        private readonly HashSet<string> ids = new(StringComparer.Ordinal);
+        private JsonElement pending;
+        private bool failed;
+        internal int Count => ids.Count;
+        internal bool Pending => pending.ValueKind != JsonValueKind.Undefined;
+
+        internal void Hold(JsonElement body)
+        {
+            Require(!failed);
+            failed = true;
+            OfficialBridgeProtocol.RejectDuplicates(body);
+            Require(!Pending && ids.Count < 3 && (card is null ||
+                (card.DecisionSent && !card.Completed && card.EndReason is null or "approved")) &&
+                body.GetProperty("jsonrpc").GetString() == "2.0" && body.GetProperty("method").GetString() == "resolveKey" &&
+                !body.TryGetProperty("error", out _) && !body.TryGetProperty("result", out _) &&
+                body.GetProperty("params").GetArrayLength() == 1 && body.TryGetProperty("id", out _));
+            var id = body.GetProperty("id");
+            string? identity = id.ValueKind switch
+            {
+                JsonValueKind.Number when id.TryGetInt64(out var number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                JsonValueKind.String => id.GetString(),
+                _ => null
+            };
+            Require(identity is { Length: <= 256 } && !string.IsNullOrWhiteSpace(identity) && ids.Add(identity));
+            pending = body.Clone();
+            failed = false;
+        }
+
+        internal bool TryTake(out JsonElement item)
+        {
+            item = default;
+            // A denied task may still be followed by a request requiring an explicit refusal.
+            if (failed || !Pending || card is { AdmissionConfirmed: false }) return false;
+            item = pending;
+            pending = default;
+            return true;
+        }
+    }
+
     // The test transport only ever connects to the private GUID pipe above.
-    private sealed class Client(Stream channel, OfficialBridgeProtocol.Session session, CancellationToken token)
+    private sealed partial class Client(Stream channel, OfficialBridgeProtocol.Session session, CancellationToken token)
     {
         private int sequence = 2;
-        private JsonElement pending;
-        private int callbacks;
+        private readonly KeyInbox single = new();
 
         internal async Task<JsonElement> CallAsync(string method, object arguments, bool expectRejection = false,
             Func<JsonElement, bool>? approve = null, byte[]? key = null)
@@ -248,31 +299,29 @@ internal static class OfficialBridgeLab
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method, @params = new[] { arguments } });
             Require(bytes.Length <= session.MessageLimit);
             await OfficialBridgeProtocol.WriteAsync(channel, bytes, token);
-            if (pending.ValueKind != JsonValueKind.Undefined)
+            if (single.TryTake(out var beforeReply))
             {
-                await AnswerAsync(pending, approve, key);
-                pending = default;
+                Require(method == "getRunResult" && approve is not null);
+                await AnswerAsync(beforeReply, approve, key);
             }
 
             while (true)
             {
                 using var packet = await OfficialBridgeProtocol.ReadAsync(channel, session.MessageLimit, token);
                 var body = packet.RootElement;
-                if (body.TryGetProperty("method", out var callback))
+                if (body.TryGetProperty("method", out _))
                 {
-                    OfficialBridgeProtocol.RejectDuplicates(body);
-                    Require(body.GetProperty("jsonrpc").GetString() == "2.0" && callback.GetString() == "resolveKey" &&
-                        !body.TryGetProperty("result", out _) && !body.TryGetProperty("error", out _) && ++callbacks <= 3);
+                    single.Hold(body);
                     if (method == "startRun")
                     {
                         // A key callback can overtake admission. No reply until the run ID is confirmed.
-                        Require(pending.ValueKind == JsonValueKind.Undefined && !expectRejection);
-                        pending = body.Clone();
+                        Require(!expectRejection);
                     }
                     else
                     {
                         Require(method == "getRunResult" && approve is not null);
-                        await AnswerAsync(body, approve, key);
+                        Require(single.TryTake(out var callback));
+                        await AnswerAsync(callback, approve, key);
                     }
                     continue;
                 }
@@ -290,16 +339,13 @@ internal static class OfficialBridgeLab
 
         internal async Task<JsonElement> TakeUnansweredCallbackAsync()
         {
-            if (pending.ValueKind == JsonValueKind.Undefined)
+            if (!single.Pending)
             {
                 using var packet = await OfficialBridgeProtocol.ReadAsync(channel, session.MessageLimit, token);
-                pending = packet.RootElement.Clone();
+                single.Hold(packet.RootElement);
             }
-            OfficialBridgeProtocol.RejectDuplicates(pending);
-            Require(pending.GetProperty("jsonrpc").GetString() == "2.0" &&
-                pending.GetProperty("method").GetString() == "resolveKey" &&
-                pending.GetProperty("params").GetArrayLength() == 1);
-            return pending.GetProperty("params")[0];
+            Require(single.TryTake(out var callback));
+            return callback.GetProperty("params")[0];
         }
 
         internal async Task<JsonElement> LookupAsync(string requestId, Func<JsonElement, bool>? approve, byte[]? key)
