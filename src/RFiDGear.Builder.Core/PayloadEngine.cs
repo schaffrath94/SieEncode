@@ -105,6 +105,21 @@ public static partial class PayloadEngine
     public static string ToHexFileText(ReadOnlySpan<byte> bytes)
         => string.Join(" ", bytes.ToArray().Select(value => value.ToString("X2", CultureInfo.InvariantCulture)));
 
+    // The profile format also accepts the literal digit used by the original recipes.
+    // A two-character entry is one ASCII byte. Taking its first character would
+    // turn the usual 30 (hex) into a repeated '3' for every short input.
+    internal static char? AsciiDigitPadding(RecipeStep step)
+    {
+        if (!string.IsNullOrEmpty(step.PadRight)) return null;
+        return step.PadLeft switch
+        {
+            null or "" => '0',
+            [>= '0' and <= '9' and var digit] => digit,
+            ['3', >= '0' and <= '9' and var digit] => digit,
+            _ => null
+        };
+    }
+
     private static string GetPaddedDigits(RecipeStep step, IReadOnlyDictionary<string, string> values, string aid, int fileId)
     {
         if (string.IsNullOrWhiteSpace(step.Source) || !values.TryGetValue(step.Source, out var value) || !DigitsRegex().IsMatch(value))
@@ -112,7 +127,9 @@ public static partial class PayloadEngine
         var width = step.Width ?? 0;
         if (width <= 0) throw new InvalidDataException($"AID {aid} File {fileId}: Breite muss >0 sein.");
         if (value.Length > width) throw new InvalidDataException($"Variable '{step.Source}' ist länger als {width} Stellen.");
-        var padding = string.IsNullOrEmpty(step.PadLeft) ? '0' : step.PadLeft[0];
+        var padding = step.Op == "asciiDigits"
+            ? AsciiDigitPadding(step) ?? throw new InvalidDataException($"AID {aid} File {fileId}: ASCII-Ziffern nur links mit 0–9 oder HEX 30–39 auffüllen.")
+            : string.IsNullOrEmpty(step.PadLeft) ? '0' : step.PadLeft[0];
         return value.PadLeft(width, padding);
     }
 

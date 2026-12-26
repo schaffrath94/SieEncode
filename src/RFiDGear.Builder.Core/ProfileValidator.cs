@@ -164,6 +164,8 @@ public static partial class ProfileValidator
                     if (step.Width is > 0) knownBytes += step.Width.Value;
                     break;
                 case "asciiDigits":
+                    if (PayloadEngine.AsciiDigitPadding(step) is null)
+                        issues.Add(new("RECIPE_ASCII_DIGIT_PADDING", $"AID {aid} File {file.Id}: ASCII-Ziffern nur links mit 0–9 oder HEX 30–39 auffüllen."));
                     if (step.Width is null or <= 0) issues.Add(new("RECIPE_ASCII_WIDTH", $"AID {aid} File {file.Id}: asciiDigits width muss >0 sein."));
                     else knownBytes += step.Width.Value;
                     break;

@@ -335,7 +335,7 @@ public partial class ProfileEditorWindow : Window
             selectedRecipe.Source = UsesSource(op) ? RecipeSource.SelectedValue?.ToString() : null;
             selectedRecipe.Value = UsesValue(op) ? (op is "fixedAscii" or "fixedUtf8" ? RecipeValue.Text : BlankToNull(RecipeValue.Text)) : null;
             selectedRecipe.Width = UsesWidth(op) ? OptionalInt(RecipeWidth.Text, "Breite") : null;
-            selectedRecipe.PadLeft = UsesDirectionalPadding(op) ? BlankToNull(RecipePadLeft.Text)?.ToUpperInvariant() : null;
+            selectedRecipe.PadLeft = UsesDirectionalPadding(op) || op == "asciiDigits" ? BlankToNull(RecipePadLeft.Text)?.ToUpperInvariant() : null;
             selectedRecipe.PadRight = UsesDirectionalPadding(op) ? BlankToNull(RecipePadRight.Text)?.ToUpperInvariant() : null;
             dirty = true; RefreshRecipes(selectedRecipe); ValidateAndShow(false);
         }
@@ -364,8 +364,11 @@ public partial class ProfileEditorWindow : Window
 
     private void UpdateRecipeOperationHelp()
     {
-        if (RecipeOperationHelp is null) return;
+        if (RecipeOperationHelp is null || RecipePadLeft is null || RecipePadRight is null) return;
         var op = ComboOrDefault(RecipeOperation, "fixedHex");
+        RecipePadLeft.IsEnabled = UsesDirectionalPadding(op) || op == "asciiDigits";
+        RecipePadRight.IsEnabled = UsesDirectionalPadding(op);
+        RecipePadLeftHeader.Text = op == "asciiDigits" ? "Links auffüllen (0–9 oder HEX 30–39)" : "Links auffüllen (HEX-Byte)";
         RecipeOperationHelp.Text = op switch
         {
             "fixedHex" => "Feste Bytes, z. B. A0 01 FF. Zwei HEX-Zeichen ergeben ein Byte.",
@@ -374,7 +377,7 @@ public partial class ProfileEditorWindow : Window
             "hexBytes" => "Eine Variable wird als rohe HEX-Bytefolge eingesetzt, nicht als sichtbare Zeichen.",
             "asciiText" => "Beliebiger lesbarer ASCII-Inhalt aus einer Variable; optional links oder rechts auffüllen.",
             "utf8Text" => "Unicode-Text aus einer Variable mit fester Bytebreite; optional auffüllen.",
-            "asciiDigits" => "Ziffernfolge als sichtbare Zeichen 0..9 (30..39 HEX), links auffüllbar.",
+            "asciiDigits" => "Rechtsbündige Ziffern. Leer, 0 oder HEX 30 füllt links mit Nullen auf. Bei vier Stellen wird aus 42 der Text 0042.",
             "bcdDigits" => "Je zwei Dezimalziffern werden in einem Byte gepackt, z. B. 1234 → 12 34.",
             "uintBigEndian" => "Vorzeichenlose Dezimalzahl, höchstwertiges Byte zuerst.",
             "uintLittleEndian" => "Vorzeichenlose Dezimalzahl, niedrigstwertiges Byte zuerst.",

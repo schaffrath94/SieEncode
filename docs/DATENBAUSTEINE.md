@@ -21,11 +21,23 @@ darstellbare Zeichen, bevor ein Projekt gespeichert wird.
 | Mit 00 auffüllen | `zeroPadToFileSize` | Rest der Datei wird `00` |
 | Mit Byte auffüllen | `padToFileSize` | Rest der Datei wird mit einem gewählten Byte gefüllt |
 
-Variable Bausteine besitzen eine feste Ausgabebreite in Byte. Bei HEX-, ASCII-
-und UTF-8-Variablen kann links oder rechts mit einem HEX-Byte aufgefüllt werden.
-Ohne Angabe verwendet ASCII ein Leerzeichen (`20`), UTF-8 und HEX verwenden
-`00`. Ein Inhalt, der nicht in die Breite passt, wird niemals abgeschnitten,
-sondern sperrt die Payload-Erzeugung mit einer verständlichen Fehlermeldung.
+Bei **Ziffern als ASCII** ist die Breite die Anzahl der Stellen. Die Ziffern
+stehen rechtsbündig. Für führende Nullen das linke Füllfeld leer lassen
+oder `0` bzw. das HEX-Byte `30` eintragen. Bei vier Stellen ergibt die
+Eingabe `42` den Text `0042` und die Bytes `30 30 34 32`. Zulässig sind
+einzelne Ziffern `0` bis `9` und ihre ASCII-Bytes `30` bis `39`.
+Andere Füllwerte und eine Angabe zum Auffüllen rechts blockieren die Prüfung.
+Für binäre Nullen am Dateiende gibt es **Mit 00 bis Dateigröße auffüllen**.
+
+Bei vorhandenen Testprofilen mit zweistelliger Füllangabe vor dem Einsatz die
+Bytevorschau mit einer kurzen Nummer prüfen. Frühere Stände verwendeten das
+erste Zeichen der Angabe. Dateien werden bei der Prüfung nicht umgeschrieben.
+
+Bei HEX-Bytes, ASCII-Text und UTF-8-Text ist die Breite in Byte angegeben.
+Hier kann links oder rechts mit einem HEX-Byte aufgefüllt werden. Ohne
+Angabe verwendet ASCII-Text ein Leerzeichen (`20`), UTF-8 und HEX verwenden
+`00`. Zu lange Inhalte sperren die Erzeugung. Bei BCD bezeichnet die
+Breite die gerade Stellenzahl, zwei Ziffern belegen ein Byte.
 
 Beispiel eines modularen Infofiles:
 

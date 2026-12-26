@@ -113,6 +113,7 @@ var tests = new (string Name, Action Run)[]
     ("Key-free semantic project and profile diff", TestProfileDiff),
     ("Understandable two-stage file settings", TestFileSettingsExplanation),
     ("Payload recipe operations", TestPayloadRecipes),
+    ("ASCII digits preserve width and decode hexadecimal padding", TestAsciiDigitPadding),
     ("Synthetic encoding compatibility matrix", TestSyntheticCompatibilityMatrix),
     ("rfPrj dependency graph validation", TestDependencyGraph),
     ("Key-free rfPrj profile import safety", TestRfPrjProfileImportSafety),
@@ -1539,6 +1540,42 @@ static void TestFileSettingsExplanation()
     Assert(!direct.IsTwoStage && !direct.IsRedundant && direct.MasteringSequence.Contains("kein ChangeFileSettings", StringComparison.Ordinal), "Direkter Endzustand wird falsch erklärt.");
     file.CreationSettings = new FileSettingsDefinition { Communication = file.Communication, Access = new AccessDefinition { Read = 1, Write = 3, ReadWrite = 3, Change = 0 } };
     Assert(FileSettingsExplanationService.Describe(file).IsRedundant, "Redundante Creation Settings werden nicht sichtbar markiert.");
+}
+
+static void TestAsciiDigitPadding()
+{
+    var variable = new VariableDefinition { Id = "cardNumber", Label = "Test", Type = "digits", Scope = "card", Required = true, MinLength = 1, MaxLength = 4 };
+    var profile = MinimalProfile("AsciiCheck", "base", "F00001", variable);
+    var file = profile.Applications.Single().Files.Single();
+    file.Size = 8;
+    var step = new RecipeStep { Op = "asciiDigits", Source = variable.Id, Width = 4 };
+    file.Coding!.Recipe = [new RecipeStep { Op = "fixedHex", Value = "AB" }, step,
+        new RecipeStep { Op = "fixedHex", Value = "CD" }, new RecipeStep { Op = "zeroPadToFileSize" }];
+    var values = new Dictionary<string, string> { [variable.Id] = "42" };
+    string Payload() => Convert.ToHexString(PayloadEngine.Build(file, values, "F00001"));
+    foreach (var pad in new string?[] { null, "", "0", "30" })
+    {
+        step.PadLeft = pad;
+        Assert(ProfileValidator.Validate(profile).Count == 0 && Payload() == "AB30303432CD0000",
+            "ASCII zero must be 30 hex, distinct from binary file padding.");
+    }
+    foreach (var pad in new[] { "9", "39" })
+    {
+        step.PadLeft = pad;
+        Assert(Payload() == "AB39393432CD0000", "Literal and hexadecimal digits must agree.");
+    }
+    values[variable.Id] = "0042";
+    Assert(Payload() == "AB30303432CD0000", "Existing leading digits changed.");
+    foreach (var invalid in new[] { "00", "20", "3A", "300", "x", "0x30" })
+    {
+        step.PadLeft = invalid;
+        Assert(ProfileValidator.Validate(profile).Any(i => i.Code == "RECIPE_ASCII_DIGIT_PADDING"), "Ambiguous fill was accepted.");
+        AssertThrows<InvalidDataException>(() => Payload());
+    }
+    step.PadLeft = null;
+    step.PadRight = "30";
+    Assert(ProfileValidator.Validate(profile).Any(i => i.Code == "RECIPE_ASCII_DIGIT_PADDING"), "Right padding silently ignored.");
+    AssertThrows<InvalidDataException>(() => Payload());
 }
 
 static void TestPayloadRecipes()
