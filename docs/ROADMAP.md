@@ -1,19 +1,56 @@
-# Development after RC15
+# SieEncode 1.0 · Fahrplan und offene Abnahmen
 
-> **Vor der Weitergabe von 1.0** sind die [offenen Rechte- und Herkunftsfragen](design/RFIDGEAR-RECHTE-2026-12-26.md) sowie die tatsächlich benötigten nativen Reader-Dateien mit dem vorgesehenen Paket abzugleichen. Die Runtime bleibt in dieser Phase unverändert.
+Stand 26.12.2026 für `codex/offline-vault-groups`. Das Ziel ist die erste
+Produktfreigabe. Frühere RC-, MSI- und Kollegenkandidaten dienen als
+Vergleichsstände. Die bisherige Freigabe eines Einzeltests gilt jeweils nur
+für die dazu dokumentierte Konfiguration.
 
-> **Hostingentscheidung 26.11.2026:** Die zentrale Schlüsselverwaltung muss vor dem ersten Release auf der vorhandenen SieTask AWS Fargate-Plattform integrierbar sein. Siehe [Hostingvertrag](design/SIETASK-FARGATE-HOSTING-1.0.md). Kein eigener Windows-Server als Produktvoraussetzung.
+## Was bis dahin zählt
 
-> **Aktuelle Priorität, 21.11.2026:** Erst das bestehende SieEncode als klar bedienbares, geprüftes erstes Release fertigstellen; **keine Runtime-/Upstream-Bridge-Migration vor dem Release**. Die aktuelle Arbeitsreihenfolge und die UX-/Abnahmekriterien stehen in [RELEASE-FIRST-UX-2026-11-21.md](design/RELEASE-FIRST-UX-2026-11-21.md). Der nachstehende RC15-Fahrplan ist historischer Ausgangspunkt und keine alternative Prioritätenliste.
+1. **Ein Studio für die tägliche Arbeit.** Personen, Geräte, Gruppen und
+   Vollmachten werden in Studio verwaltet. Die Zentrale arbeitet ohne eigene
+   Oberfläche. Die [Bedienanleitung](SCHLUESSELBIBLIOTHEK-1.0.md) beschreibt
+   beide Richtungen der Zuordnung am Beispiel von acht Personen.
+2. **Eine Schlüsselquelle pro Projekt.** Für gemeinsam gepflegte Schlüssel
+   die Bibliothek mit festen ID- und Versionsbezügen nutzen. Ein eigener
+   Projekt-Vault bleibt für unabhängige Bestände möglich. Eine bestehende
+   Bindung wird nie stillschweigend ersetzt. Offline nutzbar ist der zuletzt
+   berechtigt übernommene Bestand. Ein Entzug löscht keine alten Kopien.
+3. **Die bisherige Runtime beibehalten.** Der Wechsel zur offiziellen
+   RFiDGear-Bridge folgt frühestens nach der ersten Freigabe und einer
+   eigenen technischen und rechtlichen Prüfung. Bestehende PDF-Funktionen
+   bleiben erhalten. Die visuelle PDF-Überarbeitung ist zurückgestellt.
 
-1. Preserve RC15, establish independent private repositories and software CI.
-2. Agree on an integrated UI and reporting concept with the product owner.
-3. Implement UI navigation, project editing, vault setup and coding station flows
-   on separate branches; progressively extract responsibilities from large UI classes.
-4. Rework the PDF export for three explicit purposes: project target specification,
-   observed card inventory and target/actual acceptance comparison. Render and
-   visually verify all pages, including long tables and HEX data.
-5. Build a new acceptance candidate and bind hardware evidence to its exact hashes.
+## Stand und nächster Nachweis
 
-UI/PDF implementation has not started in the repository migration. RC15 behavior
-remains the reference. No software CI result substitutes for reader/card acceptance.
+| Bereich | Was vorliegt | Was noch zu belegen ist |
+| --- | --- | --- |
+| Studio und Berechtigungen | [Konsolidierung](design/KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md), lokale Regressionen und WPF-Tests mit synthetischen Daten | Bedienprobe der neuen Dialoge mit Datei- und Bestätigungsdialogen. Auf kleinen Bildschirmen und mit Windows-Skalierung prüfen. |
+| Team und Recovery | [Profiltest](design/SCHLUESSELBIBLIOTHEK-PROFILTEST.md) mit getrennten Prozessen und Datenverzeichnissen unter einem Windows-Konto | Zwei echte Benutzerprofile bzw. Arbeitsplätze, unabhängige Geräte, Wiederherstellung, Entzug und erneuter Abgleich. Für den VM-Test fehlt derzeit eine nutzbare lizenzierte Windows-Umgebung. |
+| Zentrale | HTTPS-Host und [SieTask-Hostingvertrag](design/SIETASK-FARGATE-HOSTING-1.0.md) | Freigegebener Linux-Container, Ingress mit Entra, Geräteidentität und TLS, EFS mit konkurrierenden Tasks, Wiederanlauf, Sicherung und Wiederherstellung mit unabhängiger Referenz. |
+| Weitergabe | [Rechte- und Herkunftsprüfung](design/RFIDGEAR-RECHTE-2026-12-26.md), Prüfskript für Pakethinweise | Rechte an Eigen- und Fremdanteilen, Empfängerkreis und native Reader-Dateien am konkreten Paket klären. Die [Upstream-Rückfrage](https://github.com/c3rebro/RFiDGear/issues/480) deckt nur einen Teil ab. |
+| Installation | RC15-Referenz und interne Testpakete | Versionsfolge festlegen, dann MSI mit Studio- und Runtime-Stand, Inhalt und SHA-256 festhalten. Neuinstallation, Upgrade, Start und Deinstallation mit Datenerhalt in einer isolierten Umgebung prüfen. |
+| Kartenbetrieb | Synthetische Stations- und Ergebnisprüfungen | [Hardwareabnahme](HARDWARE-ABNAHME.md) mit dem identifizierten Kandidaten, geeignetem Reader und freigegebenem Testtransponder. Auftragsstatus und unabhängiges Rücklesen getrennt belegen. |
+
+## Nächster gemeinsamer Teststand
+
+Die lokalen Softwareprüfungen zuerst abschließen. Für einen internen Test mit
+Kollegen die Weitergaberechte und den Versionspfad vor dem Verpacken klären.
+Die [Testschritte für die Verwaltung](design/TEAMVERWALTUNG-ABNAHME-1.0.md)
+lassen sich unabhängig von einer produktiven SieTask-Instanz mit synthetischen
+Daten vorbereiten. Die Plattform- und Hardwareabnahme bleibt für die Freigabe
+offen, bis echte Ergebnisse vorliegen.
+
+**Versionspfad vor dem MSI-Bau prüfen.** `VERSION` enthält `1.2.1`, das
+Studio-Projekt und der Standard für `PackageVersion` in
+[`Build-Release.ps1`](../Build-Release.ps1) verwenden `1.1.0-rc15`.
+`MsiProductVersion` hat den eigenen Vorgabewert `1.1.14`.
+Der Paketbau kann beide Werte getrennt setzen. Für die Produktbezeichnung 1.0
+die tatsächlich installierten MSI-Produktversionen der internen Teststände
+ermitteln und eine passende numerische Folge mit dem bestehenden
+[UpgradeCode](../installer/Product.wxs) prüfen. Die Versionsvorgaben sind
+keine Freigabe zum Überschreiben einer Installation.
+
+[Aktuelle Testbelege](design/AUTONOMOUS-PROGRESS.md) ·
+[UX-Entscheidungen und Historie](design/RELEASE-FIRST-UX-2026-11-21.md) ·
+[RC15-Referenz](baseline/README.md)

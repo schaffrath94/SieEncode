@@ -1,5 +1,23 @@
 # SieEncode · Entwicklungsstand
 
+## 26.12.2026 · Personen, Geräte, Gruppen und Vollmachten
+
+[Bedienanleitung](../SCHLUESSELBIBLIOTHEK-1.0.md) · [Testschritte für zwei Konten](TEAMVERWALTUNG-ABNAHME-1.0.md) · [Fahrplan](../ROADMAP.md)
+
+- Die Hauptverwaltung trennt Personen mit ihren Geräten, Gruppen, Vollmachten sowie Recovery und Verwaltung. Zuordnungen sind von beiden Seiten suchbar und werden erst nach ausdrücklicher Übernahme im Entwurf geändert. Im Gruppenverwaltungsplatz gilt dieselbe Auswahl. Der signierte Antrag eines Beauftragten erfordert weiterhin die Freigabe durch die Hauptverwaltung.
+- **Lokale Regressionen** am Anwendungsstand [74bdc86](https://github.com/schaffrath94/SieEncode/commit/74bdc86590076655df0050ff4a591238ecdba0f8) mit `Test-CI.ps1`. Fünf erfolgreiche Builds mit jeweils null Warnungen und Fehlern. 85/85 Testgruppen bestanden. KeyLibraryLab bestand 13/13 Phasen mit zwei Rollen unter **einem** Windows-Profil. Der Test der Pakethinweise bestand mit einer positiven und acht negativen Proben.
+- Beim anschließenden Build der Dialogvariante entfernte die inkrementelle Bereinigung die lokale Studio-DLL. [2d91ff1](https://github.com/schaffrath94/SieEncode/commit/2d91ff11d227634eb358df9d17315f7afc911d03) trennt die Ausgabe- und Zwischenverzeichnisse. In der Folge Studio → Dialogtest → Studio blieben die verglichenen SHA-256-Werte unverändert. Nur die Dialogvariante enthielt den Testarbeitsbereich und den Schalter `--dialog-tests`.
+- **Erneuter Studio-Test** nach der Buildkorrektur mit `--ui-smoke-test`. 83 Prüfmeldungen und fünf synthetische Modellprojekte erfolgreich. Darunter drei neue Prüfungen zur Teamverwaltung, zwei zum Gruppenverwaltungsplatz und neun zur Schlüsselbibliothek. Die wieder eingelesene signierte Matrix umfasste 8, 4 und 6 Mitglieder. Geprüft wurden auch gleichnamige Personen, einzelne Gerätesperre, Filter, Abbruch, Auswahlwechsel, getrennte Klartextrechte, Entzug und das Ablehnen eines veralteten Antrags. Der Fehlerbereich blieb beim Scrollen im 740 × 500 großen WPF-Testfenster stehen.
+- **Offen** bleiben der externe Dialoglauf und die praktische Prüfung mit getrennten Windows-Profilen, echter DPI-Skalierung und Wiederherstellung. Der native Runner wurde angepasst und syntaktisch geprüft, die separate Testanwendung gebaut. Die VM bleibt mangels nutzbarer Windows-Lizenz aus der Wertung. Kein MSI, keine Hardwareaktion, keine Runtime-Änderung, keine Veröffentlichung und kein Merge.
+
+Lokale Entwicklungsdateien am Buildstand `2d91ff1`. Die Prüfsummen gelten nur für diese Dateien.
+
+| Datei | SHA-256 |
+| --- | --- |
+| `SieEncode.dll` | `607261FFC218B40B3C46A3E8AAB867F7EFF3E0B9DB3217666B6FE3CD42E16DC5` |
+| `SieEncode.exe` | `BF3553B9A2386BDC43794FE8A0200DC200939ABCB999E841070C55F31F116B84` |
+| `SieEncode.DialogTests.dll` | `C3164067206E1EA81A1E9663DEF4DCA51B75075B6C7DBEB74631199ACA7481DA` |
+
 ## 26.12.2026 · Nachträgliche Verbindung, Rechtevorschau und Profiltest
 
 [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/ac57a33759603e703d0bcd683612cb7042f10158) auf `codex/offline-vault-groups`. Die [Bedienanleitung](../SCHLUESSELBIBLIOTHEK-1.0.md) beschreibt den Einstieg ohne vorhandenes Projekt und die Prüfung vor dem Signieren.

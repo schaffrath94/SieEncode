@@ -12,6 +12,7 @@ Keep customer data, real projects, vaults, private keys, installation settings a
 - `main` contains repository integration changes after that snapshot.
 - The existing [RFiDGear fork](https://github.com/schaffrath94/RFiDGear) remains the source for upstream contributions.
 - The [key library guide](docs/SCHLUESSELBIBLIOTHEK-1.0.md) covers setup, access, version selection and key-free project assignments.
+- The [1.0 roadmap](docs/ROADMAP.md) separates local software checks from open release decisions. The [team administration test](docs/design/TEAMVERWALTUNG-ABNAHME-1.0.md) covers overlapping groups, device changes and delegation.
 
 ## Build and test
 

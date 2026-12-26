@@ -1,12 +1,14 @@
 # Erste stabile SieEncode-Veröffentlichung: Oberfläche vor Runtime-Migration
 
-Stand: 21.11.2026. Arbeitsgrundlage für den bestehenden Entwicklungszweig, **keine Releasefreigabe**.
+> Die aktuellen Abnahmen und Prioritäten stehen im [Fahrplan für 1.0](../ROADMAP.md).
+> Diese Arbeitsgrundlage vom 21.11.2026 dokumentiert die einzelnen UX-Schritte.
+> Spätere Bibliotheksentscheidungen ergänzen den ursprünglichen Projekt-Vault-Ablauf.
 
 ## Verbindliche 1.0-Ausgangslage – erstmals veröffentlichtes SieEncode
 
 **Korrektur vom Nutzer:** Es gibt **noch keinen veröffentlichten SieEncode-Projektstand**, keine produktiven SieEncode-Projektdateien und **keine Projekt-Vaults aus einer früheren Veröffentlichung**. Wir entwickeln das **erste Release 1.0**. Nummerierte Kandidaten und historische technische Adapter sind ausschließlich Entwicklungsartefakte, **keine** installierten Vorversionen bei Kunden.
 
-Konsequenz: **Keine Altprojekt-Migration, keine alte Team-Empfängerliste und keine Wiederherstellung angeblich früher veröffentlichter Vaults in der normalen Bedienung oder Abnahme verlangen.** Der 1.0-Standardweg beginnt mit einem **neuen Projekt**: persönliche Windows-Identität → bei Teamnutzung von der Hauptverwaltung signierten Gruppenstand importieren → Projektprofil und Kartenschlüssel vorbereiten → Gruppen-Vault mit expliziter Gruppenauswahl und separat freigegebenem Recovery-Zugang neu anlegen → Vault wiederöffnen, prüfen und vor einer Kartenaktion autorisieren. Der persönliche Projekt-Vault ist eine zulässige Alternative bei echter Einzelnutzung.
+Neue Teamprojekte mit gemeinsam gepflegten Schlüsseln referenzieren freigegebene Versionen aus der Schlüsselbibliothek. Ein eigener Projekt-Vault ist für einen unabhängigen Bestand vorgesehen. Der unten beschriebene Gruppen-Vault-Ablauf gilt für diesen zweiten Weg. Die [Anleitung zur Schlüsselbibliothek](../SCHLUESSELBIBLIOTHEK-1.0.md) beschreibt die aktuelle Auswahl. Eine Altprojekt-Migration gehört zu keinem der beiden Einstiege.
 
 Technische Konvertierungs-/Leseroutinen können intern bestehen bleiben, aber sie begründen keinen freigegebenen Produktumfang und keinen zusätzlichen Pflicht-Testfall. Auch für neu angelegte 1.0-Projekte bleiben künftig Datenerhalt, Revisions-/Sicherungskonflikte und bewusst bestätigte Empfängeränderungen relevante Sicherheitsanforderungen.
 
