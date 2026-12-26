@@ -153,6 +153,13 @@ static async Task<int> RunAsync(string[] args)
                 Console.WriteLine(JsonSerializer.Serialize(version, RuntimeJsonOptions()));
                 return version.Version is null ? 2 : 0;
             }
+            case "inspect-official-bridge" when args.Length == 2:
+            {
+                if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Die Bridge-Prüfung benötigt Windows.");
+                var result = await OfficialBridgeInspector.InspectAsync(args[1]);
+                Console.WriteLine(JsonSerializer.Serialize(result, RuntimeJsonOptions()));
+                return result.Status.IdleStatusObserved && result.Status.RequiredCapabilitiesObserved ? 0 : 2;
+            }
             case "inspect-rfidgear-capabilities" when args.Length == 2:
             {
                 var report = new RFiDGearCapabilityInspector().Inspect(args[1]);
@@ -277,7 +284,7 @@ static string ReadPassphrase()
 
 static int Usage()
 {
-    Console.Error.WriteLine("RFiDGear.Builder.Cli: validate-project | sanitize-project | generate-key | build-payloads | inspect-rfprj | migrate-acceptance-project | build-support-projects | build-main-projects | build-contract-artifacts | preflight-output | preflight-operational | preflight-artifacts | export-task-map | export-coding-specification | export-card-report-pdf | inspect-rfidgear-version | inspect-rfidgear-capabilities | snapshot-rfidgear-log | diagnose-rfidgear-log | compare-rfprj | acceptance-report | card-preflight-evaluate | test-compatibility-matrix | vault-protect | vault-unprotect | audit-project-vault");
+    Console.Error.WriteLine("RFiDGear.Builder.Cli: validate-project | sanitize-project | generate-key | build-payloads | inspect-rfprj | migrate-acceptance-project | build-support-projects | build-main-projects | build-contract-artifacts | preflight-output | preflight-operational | preflight-artifacts | export-task-map | export-coding-specification | export-card-report-pdf | inspect-rfidgear-version | inspect-rfidgear-capabilities | inspect-official-bridge | snapshot-rfidgear-log | diagnose-rfidgear-log | compare-rfprj | acceptance-report | card-preflight-evaluate | test-compatibility-matrix | vault-protect | vault-unprotect | audit-project-vault");
     return 64;
 }
 

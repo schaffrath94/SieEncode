@@ -1,0 +1,91 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+
+namespace RFiDGear.Builder.Runtime;
+
+/// <summary>Selected files on disk and status of the matching pipe peer. No publisher or loaded-module attestation.</summary>
+public sealed record OfficialBridgeInspection(
+    string ExecutableSha256, string HostAssemblySha256, string ContractsSha256, OfficialBridgeObservation Status)
+{
+    public bool PipeProcessPathMatched => true;
+    public bool ProductiveBridgeApproved => false;
+}
+
+/// <summary>Explicit diagnostic for an already running official installation. Does not launch or reconfigure either engine.</summary>
+[SupportedOSPlatform("windows")]
+public static class OfficialBridgeInspector
+{
+    public static async Task<OfficialBridgeInspection> InspectAsync(string executable,
+        CancellationToken cancellationToken = default)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = deadline.Token;
+        try
+        {
+            var image = Path.GetFullPath(executable);
+            if (!string.Equals(Path.GetFileName(image), "RFiDGear.exe", StringComparison.OrdinalIgnoreCase) ||
+                new Uri(image).IsUnc || new DriveInfo(Path.GetPathRoot(image)!).DriveType != DriveType.Fixed)
+                throw new InvalidDataException();
+            var root = Path.GetDirectoryName(image)!;
+            for (var dir = new DirectoryInfo(root); dir is not null; dir = dir.Parent)
+                if (dir.LinkTarget is not null) throw new InvalidDataException();
+
+            // Keep the selected files open against replacement during the observation.
+            using var exe = Open(image);
+            using var host = Open(Path.Combine(root, "RFiDGear.dll"));
+            using var contract = Open(Path.Combine(root, "RFiDGear.Bridge.Contracts.dll"));
+            using var user = WindowsIdentity.GetCurrent();
+            var sid = user.User?.Value ?? throw new InvalidOperationException();
+            var exeHash = await HashAsync(exe, token).ConfigureAwait(false);
+            var hostHash = await HashAsync(host, token).ConfigureAwait(false);
+            var contractHash = await HashAsync(contract, token).ConfigureAwait(false);
+            var status = await ObserveEndpointAsync("RFiDGear.Bridge." + sid, image, token).ConfigureAwait(false);
+            return new(exeHash, hostHash, contractHash, status);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("RFiDGear-Bridge antwortet nicht rechtzeitig. Externe Steuerung und laufende Instanz prüfen.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Neither paths nor host error data are safe to print or forward.
+            throw new InvalidOperationException("RFiDGear-Bridge nicht bestätigt. Lokale Installation, laufende EXE, Windows-Benutzer und Bridge-Status prüfen.");
+        }
+    }
+
+    private static FileStream Open(string path)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length == 0 || file.LinkTarget is not null) throw new InvalidDataException();
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
+    }
+
+    private static async Task<string> HashAsync(FileStream file, CancellationToken token) =>
+        Convert.ToHexString(await SHA256.HashDataAsync(file, token).ConfigureAwait(false));
+
+    internal static async Task<OfficialBridgeObservation> ObserveEndpointAsync(
+        string pipeName, string expectedImage, CancellationToken token)
+    {
+        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
+        await pipe.ConnectAsync(token).ConfigureAwait(false);
+        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0)
+            throw new InvalidDataException("Bridge-Prozess nicht bestimmbar.");
+        using var peer = Process.GetProcessById(checked((int)pid));
+        if (peer.HasExited || !string.Equals(peer.MainModule?.FileName, expectedImage, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Anderer Bridge-Prozess.");
+        var response = await OfficialBridgeProtocol.ObserveAsync(pipe, token).ConfigureAwait(false);
+        if (peer.HasExited || !GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint endPid) || pid != endPid)
+            throw new InvalidDataException("Bridge-Prozess nicht mehr verfügbar.");
+        return response;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
+}

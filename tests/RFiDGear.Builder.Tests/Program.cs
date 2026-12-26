@@ -9,6 +9,26 @@ using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
 const string ContractPassphrase = "Cross-Runtime-Portable-Test";
+if (args is ["official-bridge-lab", var pipeSuffix, var peerImage])
+{
+    if (!OperatingSystem.IsWindows() || !Guid.TryParseExact(pipeSuffix, "N", out _)) return 2;
+    try
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var observed = OfficialBridgeInspector.ObserveEndpointAsync("SieEncode.OriginalLab." + pipeSuffix, peerImage,
+            limit.Token).GetAwaiter().GetResult();
+        if (!observed.IdleStatusObserved || !observed.ApprovalCapabilitiesObserved ||
+            observed.ProductiveBridgeApproved || observed.ProductiveWritingApproved ||
+            JsonSerializer.Serialize(observed).Contains("must-not-appear", StringComparison.Ordinal)) return 3;
+        Console.WriteLine("PASS official bridge observation");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Bridge lab failed: {ex.GetType().Name}");
+        return 1;
+    }
+}
 if (args is ["sync-https"])
 {
     try
@@ -54,6 +74,8 @@ if (args.Length == 2 && args[0] == "hardware-extension-upgrade-rollback")
 
 var tests = new (string Name, Action Run)[]
 {
+    ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
+    ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
     ("Administrator activation survives terminated child processes and restart", GroupActivationInterruptionTests.Verify),
     ("Explicit dual-signed administrator transition and unchanged-rights verification", GroupAdministratorTransitionTests.Verify),
     ("Portable private group backups, purpose isolation and current-policy restoration", GroupPrivateKeyBackupTests.Verify),
