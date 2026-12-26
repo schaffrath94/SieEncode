@@ -2,102 +2,101 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Media;
 using Microsoft.Win32;
 using RFiDGear.Builder.Core;
 
 namespace RFiDGear.Builder.App;
 
-internal sealed class GroupDelegateWindow : Window
+internal sealed partial class GroupDelegateWindow : Window
 {
     private sealed record PersonLabel(string Id, string Label);
     private readonly string directory;
-    private readonly ComboBox libraries = new();
-    private readonly ComboBox people = new() { DisplayMemberPath = nameof(PersonLabel.Label) };
     private readonly ObservableCollection<GroupAdministrationDraft> groups = [];
-    private readonly DataGrid grid = new() { AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false, MinHeight = 100, MaxHeight = 220 };
-    private readonly ListBox members = new() { SelectionMode = SelectionMode.Multiple, DisplayMemberPath = nameof(PersonLabel.Label), MinHeight = 100, MaxHeight = 220 };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
-    private readonly Button exportInvitationButton;
-    private readonly Button exportChangeButton;
+    private Dictionary<string, PersonLabel> memberLabels = new(StringComparer.Ordinal);
     private VerifiedGroupPolicy? loaded;
     private OfflineGroupTrustStore? trust;
     private string? personId;
     private string? grantId;
     private bool dirty;
-    private bool selectingMembers;
 
     internal GroupDelegateWindow(Window owner, string localDirectory)
     {
-        grid.Name = "GroupsGrid"; members.Name = "MembersList";
-        libraries.Name = "Libraries"; people.Name = "People"; status.Name = "DelegateStatus";
-        Owner = owner; Title = "Mein Gruppenverwaltungsplatz · Entwicklung";
-        Width = 900; Height = 800; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        InitializeComponent();
+        Owner = owner;
+        MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height);
+        Width = Math.Min(930, SystemParameters.WorkArea.Width);
+        Height = Math.Min(706, SystemParameters.WorkArea.Height);
         directory = Path.GetFullPath(localDirectory);
-        var root = new StackPanel { Margin = new Thickness(20) };
-        root.Children.Add(Note("Mein Gruppenverwaltungsplatz: Eigene Person auswählen, Freigabe anfordern und danach ausschließlich zugewiesene Gruppen bearbeiten. Bei nur einer Bibliothek wird der Gruppenstand automatisch geladen."));
-        root.Children.Add(Note("1 · Gruppenstand auswählen"));
-        root.Children.Add(libraries);
         libraries.ItemsSource = Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*.trust.bin")
             .Select(Path.GetFileName).Select(n => n!.Replace(".trust.bin", "", StringComparison.Ordinal))
             .Where(n => Guid.TryParseExact(n, "N", out _)).Select(Guid.Parse).ToArray() : [];
-        root.Children.Add(Action("Bibliothek laden", () =>
+        libraries.SelectionChanged += (_, _) => RefreshActions();
+        people.SelectionChanged += (_, _) => RefreshActions();
+        loadLibrary.Click += (_, _) => Run(() =>
         {
             if (libraries.SelectedItem is not Guid id) throw new InvalidOperationException("Bitte eine registrierte Bibliothek auswählen.");
             if (ConfirmDiscard()) LoadLibrary(id);
-        }));
-        root.Children.Add(Note("2 · Eigene Person auswählen"));
-        root.Children.Add(people);
-        root.Children.Add(Action("Meine Person laden", () =>
+        });
+        loadPerson.Click += (_, _) => Run(() =>
         {
             if (people.SelectedItem is not PersonLabel selected) throw new InvalidOperationException("Bitte die eigene Person auswählen.");
             if (ConfirmDiscard()) LoadPerson(selected.Id);
-        }));
-        exportInvitationButton = Action("Einladung an Hauptverwaltung exportieren", ExportInvitation);
-        exportInvitationButton.IsEnabled = false;
-        root.Children.Add(exportInvitationButton);
-        var backupActions = new StackPanel();
-        backupActions.Children.Add(Action("Privaten Verwaltungsschlüssel sichern", () => ShowPrivateBackup(false)));
-        backupActions.Children.Add(Action("Privaten Verwaltungsschlüssel wiederherstellen", () => ShowPrivateBackup(true)));
-        root.Children.Add(new Expander { Header = "Erweitert · Verwaltungsschlüssel sichern oder wiederherstellen", Content = backupActions, IsExpanded = false });
-        root.Children.Add(status);
-        root.Children.Add(Note("Bearbeitbar sind nur Ihre freigegebenen Gruppen. Personen und Geräte pflegt die Hauptverwaltung. Mitgliedschaften durch Auswahl umschalten; mehrere Personen sind möglich."));
-        grid.Columns.Add(new DataGridTextColumn { Header = "Meine freigegebene Gruppe", Binding = new Binding(nameof(GroupAdministrationDraft.Name)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Gruppen-ID", Binding = new Binding(nameof(GroupAdministrationDraft.Id)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        });
+        exportInvitationButton.Click += (_, _) => Run(ExportInvitation);
+        backup.Click += (_, _) => Run(() => ShowPrivateBackup(false));
+        restore.Click += (_, _) => Run(() => ShowPrivateBackup(true));
         grid.ItemsSource = groups;
-        grid.CellEditEnding += (_, e) => { if (e.EditAction == DataGridEditAction.Commit) dirty = true; };
-        grid.SelectionChanged += (_, _) => SelectMembers();
-        members.SelectionChanged += (_, _) =>
+        grid.CellEditEnding += (_, e) =>
         {
-            if (selectingMembers || grid.SelectedItem is not GroupAdministrationDraft group) return;
-            group.Members.Clear();
-            foreach (var person in members.SelectedItems.Cast<PersonLabel>()) group.Members.Add(person.Id);
+            if (e.EditAction != DataGridEditAction.Commit) return;
             dirty = true;
+            if (e.EditingElement is TextBox edited && grid.SelectedItem == e.Row.Item)
+            {
+                groupTitle.Text = $"Mitglieder · {edited.Text}";
+                groupTitle.ToolTip = edited.Text;
+            }
         };
-        root.Children.Add(Note("3 · Nach erteilter Vollmacht: Freigegebene Gruppen bearbeiten"));
-        root.Children.Add(grid); root.Children.Add(members);
-        exportChangeButton = Action("Änderung signieren und exportieren", ExportChange);
-        exportChangeButton.IsEnabled = false;
-        root.Children.Add(exportChangeButton);
-        root.Children.Add(Note("Exportierte Änderungen an die Hauptverwaltung weitergeben. Sie gelten erst nach deren Übernahme und Verteilung des neuen signierten Standes. Lokale Offline-Kopien können einen inzwischen erfolgten Entzug noch nicht kennen."));
-        root.Children.Add(Action("Schließen", Close));
-        // Keep actionable errors visible even if the user is scrolled up in a long group editor.
-        var layout = new DockPanel();
-        error.Margin = new Thickness(20, 8, 20, 8);
-        DockPanel.SetDock(error, Dock.Bottom);
-        layout.Children.Add(error);
-        layout.Children.Add(new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Content = layout;
+        grid.SelectionChanged += (_, _) => SelectMembers();
+        assignMembers.Click += (_, _) => Run(AssignMembers);
+        exportChangeButton.Click += (_, _) => Run(ExportChange);
+        close.Click += (_, _) => Close();
         Closing += (_, e) => { if (!ConfirmDiscard()) e.Cancel = true; };
-        // Safe, read-only convenience: one local library is unambiguous.
+        // Loading a single local registration does not create a key or grant.
         if (libraries.Items.Count == 1 && libraries.Items[0] is Guid onlyLibrary)
         {
             try { LoadLibrary(onlyLibrary); }
             catch (Exception exception) { error.Text = "Registrierten Gruppenstand nicht geladen: " + exception.Message; }
         }
+        RefreshActions();
         MainWindow.InitializeAutomationContract(this, "GroupDelegate");
+    }
+
+    private void RefreshActions()
+    {
+        var sameLibrary = libraries.SelectedItem is Guid id && id == loaded?.Policy.LibraryId;
+        var samePerson = sameLibrary && people.SelectedItem is PersonLabel selected && selected.Id == personId;
+        var authorized = samePerson && grantId is not null && groups.Count > 0;
+        loadLibrary.IsEnabled = libraries.SelectedItem is Guid;
+        people.IsEnabled = sameLibrary;
+        loadPerson.IsEnabled = sameLibrary && people.SelectedItem is PersonLabel;
+        invitationPanel.IsEnabled = exportInvitationButton.IsEnabled = samePerson;
+        editing.IsEnabled = exportChangeButton.IsEnabled = authorized;
+        assignMembers.IsEnabled = authorized && grid.SelectedItem is GroupAdministrationDraft;
+        selectionHint.Text = libraries.Items.Count == 0 ? "Zuerst in den Einstellungen den ersten Gruppenstand registrieren." :
+            !sameLibrary ? "Bibliothek auswählen und „Bibliothek laden“ wählen." :
+            people.Items.Count == 0 ? "Keine aktive Person. Bitte die Hauptverwaltung kontaktieren." :
+            !samePerson ? "Eigene Person auswählen und „Meine Person laden“ wählen." : "";
+        selectionHint.Visibility = samePerson ? Visibility.Collapsed : Visibility.Visible;
+        status.Visibility = samePerson || sameLibrary && personId is null && people.Items.Count > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        editing.Visibility = groupId.Visibility = authorized ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Run(Action operation)
+    {
+        try { error.Text = ""; operation(); }
+        catch (Exception exception) { error.Text = exception.Message; errorArea.ScrollToTop(); }
+        finally { RefreshActions(); }
     }
 
     internal void LoadLibrary(Guid id)
@@ -105,15 +104,12 @@ internal sealed class GroupDelegateWindow : Window
         var candidate = new OfflineGroupTrustStore(Path.Combine(directory, id.ToString("N") + ".trust.bin"), id, new WindowsGroupTrustProtection(id));
         var verified = candidate.LoadOffline();
         if (verified.Policy.Version != 2) throw new InvalidOperationException("Die Hauptverwaltung muss zuerst ein Personenverzeichnis bereitstellen.");
-        trust = candidate; loaded = verified; personId = null; grantId = null; groups.Clear(); members.ItemsSource = null;
-        people.ItemsSource = verified.Policy.People.Where(p => p.Enabled).Select(p =>
-            new PersonLabel(p.Id, verified.Policy.People.Count(other => other.Enabled &&
-                string.Equals(other.Name, p.Name, StringComparison.OrdinalIgnoreCase)) > 1
-                    ? p.Name + " · " + p.Id : p.Name)).ToArray();
+        trust = candidate; loaded = verified; personId = null; grantId = null;
+        groups.Clear(); members.ItemsSource = null; memberLabels.Clear();
+        SetActivePeople(verified.Policy, DuplicateNames(verified.Policy));
         libraries.SelectedItem = id; dirty = false;
-        exportInvitationButton.IsEnabled = false; exportChangeButton.IsEnabled = false;
-        status.Text = "Registrierter Gruppenstand · Revision " + verified.Policy.Revision +
-            ". Als Nächstes: Eigene Person wählen und laden.";
+        invitationPanel.IsExpanded = false;
+        status.Text = $"Registrierter Gruppenstand · Revision {verified.Policy.Revision}";
         // A registered person's name does not authorize anything. Automatically load only a
         // unique already-existing local delegate key; never manufacture one or guess between keys.
         var availablePeople = people.Items.Cast<PersonLabel>().ToArray();
@@ -128,7 +124,16 @@ internal sealed class GroupDelegateWindow : Window
             // No key (or no usable grant): preselect only, with an explicit loading action.
             people.SelectedItem = availablePeople[0];
         }
+        RefreshActions();
     }
+
+    private void SetActivePeople(OfflineGroupPolicy policy, HashSet<string> duplicates) =>
+        people.ItemsSource = policy.People.Where(p => p.Enabled).Select(p =>
+            new PersonLabel(p.Id, duplicates.Contains(p.Name.Trim()) ? $"{p.Name} · {p.Id}" : p.Name)).ToArray();
+
+    private static HashSet<string> DuplicateNames(OfflineGroupPolicy policy) =>
+        policy.People.GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(same => same.Count() > 1).Select(same => same.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     internal void LoadPerson(string id)
     {
@@ -143,21 +148,27 @@ internal sealed class GroupDelegateWindow : Window
             var invitation = KeyStore(current.Policy.LibraryId, id).ExportPublic();
             grant = current.Policy.Delegations.SingleOrDefault(g => g.PersonId == id && g.Enabled && g.SigningPublicKey.SequenceEqual(invitation.SigningPublicKey));
         }
+        var duplicates = DuplicateNames(current.Policy);
+        if (loaded?.Checkpoint != current.Checkpoint) SetActivePeople(current.Policy, duplicates);
         loaded = current; personId = id; grantId = grant?.Id;
         people.SelectedItem = people.Items.Cast<PersonLabel>().Single(p => p.Id == id);
+        grid.SelectedItem = null;
         groups.Clear();
-        foreach (var group in current.Policy.Groups.Where(g => grant?.GroupIds.Contains(g.Id, StringComparer.Ordinal) == true))
+        memberLabels = current.Policy.People.ToDictionary(p => p.Id, p => new PersonLabel(p.Id, p.Name +
+            (p.Enabled ? "" : " · inaktiv") + (duplicates.Contains(p.Name.Trim()) ? " · " + p.Id : "")), StringComparer.Ordinal);
+        var scope = grant?.GroupIds.ToHashSet(StringComparer.Ordinal);
+        foreach (var group in current.Policy.Groups.Where(g => scope?.Contains(g.Id) == true))
         {
             var draft = new GroupAdministrationDraft { Id = group.Id, Name = group.Name };
             foreach (var member in group.Members) draft.Members.Add(member);
             groups.Add(draft);
         }
         dirty = false;
-        exportInvitationButton.IsEnabled = true;
-        exportChangeButton.IsEnabled = grant is not null && groups.Count > 0;
-        status.Text = person.Name + " · Gruppenstand " + current.Policy.Revision + "\n" + (grant is null
-            ? "Noch keine aktive Vollmacht. Nächster Schritt: Einladung exportieren, Fingerabdruck unabhängig bestätigen lassen und nach Freigabe den aktuellen Gruppenstand importieren."
-            : "Vollmacht aktiv für " + groups.Count + " Gruppe(n). Bearbeiten und signierte Änderung zur Bestätigung senden.");
+        invitationPanel.IsExpanded = grant is null;
+        var name = duplicates.Contains(person.Name.Trim()) ? $"{person.Name} · {person.Id}" : person.Name;
+        status.Text = $"{name} · Gruppenstand {current.Policy.Revision}\n" + (grant is null
+            ? "Noch keine aktive Vollmacht. Einladung exportieren, Fingerabdruck unabhängig bestätigen lassen und nach Freigabe den aktuellen Gruppenstand importieren."
+            : $"Vollmacht aktiv für {groups.Count} Gruppe(n). Nur diese Gruppen können Sie bearbeiten.");
         grid.SelectedItem = groups.FirstOrDefault(); SelectMembers();
     }
 
@@ -191,7 +202,7 @@ internal sealed class GroupDelegateWindow : Window
     {
         RequirePerson();
         var exists = File.Exists(KeyPath(loaded!.Policy.LibraryId, personId!));
-        if (!exists && MessageBox.Show(this, "Einen separaten lokalen Verwaltungsschlüssel für diese Person erzeugen? Die Hauptverwaltung muss die Einladung danach unabhängig bestätigen; allein entsteht keine Berechtigung.", Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (!exists && MessageBox.Show(this, "Einen separaten lokalen Verwaltungsschlüssel für diese Person erzeugen? Die Hauptverwaltung muss die Einladung danach unabhängig bestätigen; allein entsteht keine Berechtigung.", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         var invitation = GetInvitation(allowCreate: !exists);
         if (SavePublic(GroupDelegationTransport.WriteInvitation(invitation), personId + ".group-delegate.json", "Verwaltungseinladung (*.group-delegate.json)|*.group-delegate.json"))
             status.Text = "Einladung gespeichert. Datei an die Hauptverwaltung weitergeben und Fingerabdruck über einen zweiten Weg bestätigen (z. B. telefonisch). Danach den aktualisierten Gruppenstand importieren.\nFingerabdruck:\n" + GroupDelegationTransport.InvitationFingerprint(invitation);
@@ -215,17 +226,33 @@ internal sealed class GroupDelegateWindow : Window
 
     private void SelectMembers()
     {
-        selectingMembers = true;
-        try
-        {
-            members.ItemsSource = loaded?.Policy.People.Select(p => new PersonLabel(p.Id,
-                p.Name + (p.Enabled ? "" : " · inaktiv") +
-                (loaded.Policy.People.Count(other => string.Equals(other.Name, p.Name, StringComparison.OrdinalIgnoreCase)) > 1
-                    ? " · " + p.Id : ""))).ToArray();
-            if (grid.SelectedItem is GroupAdministrationDraft group)
-                foreach (var person in members.Items.Cast<PersonLabel>().Where(p => group.Members.Contains(p.Id))) members.SelectedItems.Add(person);
-        }
-        finally { selectingMembers = false; }
+        var group = grid.SelectedItem as GroupAdministrationDraft;
+        groupTitle.Text = group is null ? "Mitglieder" : $"Mitglieder · {group.Name}";
+        groupTitle.ToolTip = group?.Name;
+        groupId.Text = group is null ? "" : $"Gruppen-ID · {group.Id}";
+        members.ItemsSource = group?.Members.Select(id => memberLabels[id]).ToArray();
+        RefreshActions();
+    }
+
+    private void AssignMembers()
+    {
+        RequirePerson();
+        if (grantId is null || grid.SelectedItem is not GroupAdministrationDraft group || !groups.Contains(group))
+            throw new InvalidOperationException("Bitte eine freigegebene Gruppe wählen.");
+        var previous = group.Members.ToHashSet(StringComparer.Ordinal);
+        var dialog = new GroupAssignmentWindow(this, "Mitglieder zuordnen", $"{group.Name} · {group.Id}",
+            "Die Auswahl ändert nur den Entwurf dieser Gruppe. Erst die Hauptverwaltung kann den signierten Antrag übernehmen.",
+            memberLabels.Values.Select(p => new GroupAssignmentWindow.Choice(
+                p.Id, p.Label, p.Id, previous.Contains(p.Id))));
+        if (dialog.ShowDialog() != true) return;
+        RequirePerson();
+        if (trust!.LoadOffline().Checkpoint != loaded!.Checkpoint)
+            throw new InvalidOperationException("Der Gruppenstand wurde geändert. Bitte die Bibliothek neu laden.");
+        group.Members.Clear();
+        foreach (var id in dialog.SelectedIds) group.Members.Add(id);
+        dirty = true;
+        SelectMembers();
+        status.Text = $"Entwurf für {group.Name} geändert. Nach der Prüfung „Änderung signieren und exportieren“ wählen.";
     }
     private string KeyPath(Guid libraryId, string id) => Path.Combine(directory, "Delegates", libraryId.ToString("N"), id + ".delegate.bin");
     private void ShowPrivateBackup(bool restore)
@@ -256,7 +283,5 @@ internal sealed class GroupDelegateWindow : Window
         if (people.SelectedItem is not PersonLabel selected || selected.Id != personId)
             throw new InvalidOperationException("Bitte zuerst die eigene Person auswählen und „Meine Person laden“ wählen.");
     }
-    private bool ConfirmDiscard() => !dirty || MessageBox.Show(this, "Nicht exportierte Gruppenänderungen verwerfen?", Title, MessageBoxButton.YesNo) == MessageBoxResult.Yes;
-    private Button Action(string text, Action action) { var button = new Button { Content = text }; button.Click += (_, _) => { try { error.Text = ""; action(); } catch (Exception e) { error.Text = e.Message; } }; return button; }
-    private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
+    private bool ConfirmDiscard() => !dirty || MessageBox.Show(this, "Nicht exportierte Gruppenänderungen verwerfen?", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 }

@@ -192,7 +192,11 @@ try {
     Stop-Phase; Start-Phase 'verify-revoked' -Headless
     Start-Phase 'delegate-revoked'
     $delegate=Window 'Mein Gruppenverwaltungsplatz · Entwicklung'
-    if((Elements (Find-Id $delegate 'GroupDelegate.GroupsGrid') ([Windows.Automation.ControlType]::DataItem)).Count -ne 0){throw 'Revoked delegate still has editable groups'}
+    $revokedStatus=Find-Id $delegate 'GroupDelegate.DelegateStatus'
+    if($revokedStatus.Current.Name -notlike '*keine aktive Vollmacht*'){throw 'Revoked delegate was not reported as inactive'}
+    if((Find-Id $delegate 'GroupDelegate.exportChangeButton').Current.IsEnabled){throw 'Revoked delegate can sign a change'}
+    $revokedGrid=$delegate.FindFirst([Windows.Automation.TreeScope]::Descendants,(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,'GroupDelegate.GroupsGrid')))
+    if($revokedGrid -and ($revokedGrid.Current.IsEnabled -or @(Elements $revokedGrid ([Windows.Automation.ControlType]::DataItem)).Count -gt 0)){throw 'Revoked delegate still has editable groups'}
     $steps.Add('Delegate scope/edit/native export, revocation in admin dialog and empty scope after process restart verified.')
     $status='PASSED'
 } catch { $failure=$_.Exception.Message }
