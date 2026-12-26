@@ -26,6 +26,7 @@ public static class OfficialBridgeInspector
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         var token = deadline.Token;
+        string? component = null;
         try
         {
             var image = Path.GetFullPath(executable);
@@ -38,8 +39,11 @@ public static class OfficialBridgeInspector
 
             // Keep the selected files open against replacement during the observation.
             using var exe = Open(image);
-            using var host = Open(Path.Combine(root, "RFiDGear.dll"));
-            using var contract = Open(Path.Combine(root, "RFiDGear.Bridge.Contracts.dll"));
+            component = "RFiDGear.dll";
+            using var host = Open(Path.Combine(root, component));
+            component = "RFiDGear.Bridge.Contracts.dll";
+            using var contract = Open(Path.Combine(root, component));
+            component = null;
             using var user = WindowsIdentity.GetCurrent();
             var sid = user.User?.Value ?? throw new InvalidOperationException();
             var exeHash = await HashAsync(exe, token).ConfigureAwait(false);
@@ -54,7 +58,9 @@ public static class OfficialBridgeInspector
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Neither paths nor host error data are safe to print or forward.
+            // Only fixed component names are safe here. Never forward a path or a host error.
+            if (component is not null)
+                throw new InvalidOperationException($"RFiDGear-Bridge nicht bestätigt. {component} fehlt oder lässt sich nicht prüfen. Eine vollständige Originalinstallation mit Bridge-Unterstützung auswählen.");
             throw new InvalidOperationException("RFiDGear-Bridge nicht bestätigt. Lokale Installation, laufende EXE, Windows-Benutzer und Bridge-Status prüfen.");
         }
     }

@@ -147,6 +147,26 @@ internal static class OfficialBridgeTests
     [SupportedOSPlatform("windows")]
     private static async Task CheckPeerAsync()
     {
+        // Incomplete or older installations fail locally. Give the component,
+        // never the user's path. These placeholders must never reach the pipe.
+        var lab = Directory.CreateTempSubdirectory("SieEncode-Components-");
+        try
+        {
+            string image = Path.Combine(lab.FullName, "RFiDGear.exe");
+            File.WriteAllBytes(image, [1]);
+            foreach (string component in new[] { "RFiDGear.dll", "RFiDGear.Bridge.Contracts.dll" })
+            {
+                try { await OfficialBridgeInspector.InspectAsync(image); throw new Exception("Incomplete bridge accepted."); }
+                catch (InvalidOperationException failure)
+                {
+                    Require(failure.Message.Contains(component, StringComparison.Ordinal));
+                    Require(!failure.Message.Contains(lab.Name, StringComparison.OrdinalIgnoreCase));
+                }
+                File.WriteAllBytes(Path.Combine(lab.FullName, component), [1]);
+            }
+        }
+        finally { lab.Delete(recursive: true); }
+
         // The wrong image must be refused before even sending the handshake.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         string name = "SieEncode.OriginalLab." + Guid.NewGuid().ToString("N");
