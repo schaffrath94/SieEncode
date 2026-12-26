@@ -1,0 +1,9 @@
+<Project>
+  <!-- Imported only for the explicit, software-only run in an isolated upstream test checkout.
+       No changes to the host, project files or production references. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'RFiDGear.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTests.cs" Link="SieEncodeOriginalTests.cs" />
+    <Reference Include="RFiDGear.Builder.RfPrj" HintPath="$(MSBuildThisFileDirectory)..\RFiDGear.Builder.Tests\bin\Release\net8.0\RFiDGear.Builder.RfPrj.dll" />
+    <Reference Include="RFiDGear.Builder.Core" HintPath="$(MSBuildThisFileDirectory)..\RFiDGear.Builder.Tests\bin\Release\net8.0\RFiDGear.Builder.Core.dll" />
+  </ItemGroup>
+</Project>

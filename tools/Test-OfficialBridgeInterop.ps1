@@ -1,0 +1,86 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+  Test Studio against a separate, reviewed upstream source checkout, never an installation.
+.DESCRIPTION
+  Windows only. Use a disposable clean RFiDGear checkout and installed SDKs 8 and 10.
+  The original test assembly supplies a scripted reader, an in-memory
+  provider and a private test client that refuses every bridge key request. A .NET 8 child observes only hello/getStatus on a random test pipe.
+  The official desktop application, Windows credential store and physical reader
+  are not used. No tests are added to the upstream checkout or product packages.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$OriginalDirectory,
+    [string]$OriginalDotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source,
+    [string]$OriginalNuGetConfig
+)
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows) { throw 'Windows is required for the official WPF test assembly.' }
+$studio = (Resolve-Path -LiteralPath (Split-Path $PSScriptRoot -Parent)).Path
+$original = (Resolve-Path -LiteralPath $OriginalDirectory).Path
+$sdk = (Resolve-Path -LiteralPath $OriginalDotnet).Path
+$studioSdk = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+$target = Join-Path $studio 'tests/OfficialBridge.Interop/SieEncode.Interop.targets'
+$project = Join-Path $original 'RFiDGear.Tests/RFiDGear.Tests.csproj'
+$testDir = Join-Path $studio 'tests/RFiDGear.Builder.Tests'
+$testDll = Join-Path $testDir 'bin/Release/net8.0/RFiDGear.Builder.Tests.dll'
+if ($OriginalNuGetConfig) { $OriginalNuGetConfig = (Resolve-Path -LiteralPath $OriginalNuGetConfig).Path }
+$commit = git -C $original rev-parse HEAD
+if ($LASTEXITCODE -or $commit -notin @(
+    '02ef5a22007a999e0512e774fa93c9def48bdc2c',
+    'f70eaa9439a17c8e334dd8fee47a07a032161605'
+)) { throw 'Review original host, fixture and scripted reader before testing a new source revision.' }
+$changed = git -C $original status --porcelain --untracked-files=normal
+if ($LASTEXITCODE -or $changed) { throw 'Use a clean upstream test checkout.' }
+
+$names = @('APPDATA','LOCALAPPDATA','TEMP','TMP','DOTNET_ROOT','DOTNET_CLI_TELEMETRY_OPTOUT',
+    'SIEENCODE_INTEROP_SHELLS','SIEENCODE_INTEROP_DOTNET','SIEENCODE_INTEROP_TESTS')
+$prior = @{}
+foreach ($name in $names) { $prior[$name] = [Environment]::GetEnvironmentVariable($name) }
+$lab = [IO.Directory]::CreateTempSubdirectory('SieEncode-Original-').FullName
+$build = Join-Path $lab 'build'
+Push-Location -LiteralPath $studio
+try {
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+    & $studioSdk build (Join-Path $testDir 'RFiDGear.Builder.Tests.csproj') -c Release --configfile (Join-Path $studio 'NuGet.Config') -v:q
+    if ($LASTEXITCODE) { throw 'Studio test client build failed.' }
+    $env:SIEENCODE_INTEROP_TESTS = $testDll
+    $env:SIEENCODE_INTEROP_DOTNET = $studioSdk
+    $env:SIEENCODE_INTEROP_SHELLS = Join-Path $studio 'assets/task-shells'
+    $env:DOTNET_ROOT = Split-Path $sdk -Parent
+    $env:APPDATA = $lab
+    $env:LOCALAPPDATA = $lab
+    $env:TEMP = $lab
+    $env:TMP = $lab
+    Set-Location -LiteralPath $original
+    $options = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
+        '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target",
+        '--filter', 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.',
+        '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
+    if ($OriginalNuGetConfig) { $options += "-p:RestoreConfigFile=$OriginalNuGetConfig" }
+    & $sdk @options
+    if ($LASTEXITCODE) { throw 'Original interoperability test failed.' }
+    [xml]$result = Get-Content -LiteralPath (Join-Path $lab 'interop.trx') -Raw
+    $cases = @($result.TestRun.Results.UnitTestResult)
+    if ($cases.Count -ne 24 -or @($cases.testName | Sort-Object -Unique).Count -ne 24 -or @($cases | Where-Object {
+        $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
+    }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
+    $changed = git -C $original status --porcelain --untracked-files=normal
+    if ($LASTEXITCODE -or $changed) { throw 'Unexpected changes in upstream checkout.' }
+    $loaded = Join-Path $build 'bin/RFiDGear.Tests/release/RFiDGear.dll'
+    "PASS 24/24, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+}
+finally {
+    Pop-Location
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $prior[$name]) }
+    # Retain the TRX, discard only this invocation's generated build tree.
+    if (Test-Path -LiteralPath $build -PathType Container) {
+        $folder = Get-Item -LiteralPath $build -Force
+        if ($folder.FullName -eq $build -and $folder.Parent.FullName -eq $lab -and
+            !$folder.LinkType -and !$folder.Parent.LinkType) {
+            Remove-Item -LiteralPath $folder.FullName -Recurse -Force
+        }
+    }
+    Write-Verbose "Isolated lab: $lab"
+}
