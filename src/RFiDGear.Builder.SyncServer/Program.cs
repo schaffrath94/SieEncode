@@ -4,6 +4,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.AspNetCore.Mvc;
 using RFiDGear.Builder.Core;
@@ -119,7 +120,11 @@ builder.WebHost.ConfigureKestrel(server =>
 {
     server.AddServerHeader = false;
     server.Limits.MaxRequestBodySize = KeyLibrarySyncWire.MaximumEncryptedBytes;
-    server.ListenAnyIP(port, endpoint =>
+    // Explicit local testing must not expose the synthetic service to the LAN.
+    if (hosting == "local") server.Listen(IPAddress.Loopback, port, ConfigureEndpoint);
+    else server.ListenAnyIP(port, ConfigureEndpoint);
+
+    void ConfigureEndpoint(ListenOptions endpoint) =>
         endpoint.UseHttps(https =>
         {
             https.ServerCertificate = serverCertificate;
@@ -131,7 +136,7 @@ builder.WebHost.ConfigureKestrel(server =>
             https.ClientCertificateValidation = (clientCertificate, _, _) =>
                 clientCertificate is not null &&
                 store.IsAuthorizedTlsMember(clientCertificate, DateTimeOffset.UtcNow);
-        }));
+        });
 });
 var app = builder.Build();
 
@@ -227,8 +232,13 @@ static X509Certificate2 LoadTlsCertificate(string password)
     var encoded = Environment.GetEnvironmentVariable("SIEENCODE_SYNC_TLS_PFX_BASE64");
     if (string.IsNullOrWhiteSpace(file) == string.IsNullOrWhiteSpace(encoded))
         throw new InvalidOperationException("Genau eine TLS-Zertifikatsquelle konfigurieren.");
+    // Windows Schannel needs a key container for the TLS handshake. Let .NET
+    // remove it on disposal, without PersistKeySet or adding a store entry.
+    var flags = OperatingSystem.IsWindows()
+        ? X509KeyStorageFlags.UserKeySet
+        : X509KeyStorageFlags.EphemeralKeySet;
     if (!string.IsNullOrWhiteSpace(file))
-        return new X509Certificate2(Path.GetFullPath(file), password, X509KeyStorageFlags.EphemeralKeySet);
+        return new X509Certificate2(Path.GetFullPath(file), password, flags);
     if (encoded is null || encoded.Length > 65536)
         throw new InvalidDataException("TLS-Zertifikatsmaterial ist ungültig oder zu groß.");
     byte[] bytes;
@@ -237,7 +247,7 @@ static X509Certificate2 LoadTlsCertificate(string password)
     try
     {
         if (bytes.Length == 0) throw new InvalidDataException("TLS-Zertifikatsmaterial fehlt.");
-        return new X509Certificate2(bytes, password, X509KeyStorageFlags.EphemeralKeySet);
+        return new X509Certificate2(bytes, password, flags);
     }
     finally { CryptographicOperations.ZeroMemory(bytes); }
 }

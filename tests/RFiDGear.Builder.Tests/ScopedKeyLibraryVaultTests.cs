@@ -91,7 +91,8 @@ internal static class ScopedKeyLibraryVaultTests
             var head0 = central.Register(enrolled, OfflineGroupTrustStore.AdministratorFingerprint(publicKey));
             var transfer = KeyLibrarySyncTransport.Sign(KeyLibrarySyncTransport.Prepare(enrolled,
                 "keys", head0.CentralRevision, head0.CiphertextSha256, 1, encrypted), encrypted, authority);
-            var head1 = central.Accept(transfer);
+            Reject<CryptographicException>(() => central.Accept(transfer, limitedCert, now));
+            var head1 = central.Accept(transfer, fullCert, now);
             var received = central.ReadAuthorizedSnapshot(KeyLibraryDownloadAuthorization.Sign(
                 head1, limitedCert, now), limitedCert, now);
             var localPath = Path.Combine(directory, "library.json");
@@ -108,7 +109,8 @@ internal static class ScopedKeyLibraryVaultTests
             var bytes2 = KeyLibrarySyncWire.Write(ScopedKeyLibraryVault.Protect(nextPayload, enrolled, authority, "keys", now));
             var transfer2 = KeyLibrarySyncTransport.Sign(KeyLibrarySyncTransport.Prepare(enrolled,
                 "keys", head1.CentralRevision, head1.CiphertextSha256, nextPayload.Catalog.Revision, bytes2), bytes2, authority);
-            var head2 = central.Accept(transfer2);
+            Reject<CryptographicException>(() => central.Accept(transfer2, noneCert, now));
+            var head2 = central.Accept(transfer2, fullCert, now);
             var file2 = KeyLibrarySyncClient.InstallDownloadedSnapshot(localPath, trust, "keys", head2,
                 transfer2, [limitedCert], file1);
             if (file2.Sha256 != head2.CiphertextSha256 ||

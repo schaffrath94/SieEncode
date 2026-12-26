@@ -9,6 +9,19 @@ using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
 const string ContractPassphrase = "Cross-Runtime-Portable-Test";
+if (args is ["sync-https"])
+{
+    try
+    {
+        KeyLibraryHttpsIntegrationTests.VerifyAsync().GetAwaiter().GetResult();
+        return 0;
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"HTTPS integration failed: {exception.GetType().Name} at {exception.StackTrace}");
+        return 1;
+    }
+}
 if (args.Length == 3 && args[0] == "group-activation-interruption")
 {
     GroupActivationInterruptionTests.RunChild(args[1], args[2]);

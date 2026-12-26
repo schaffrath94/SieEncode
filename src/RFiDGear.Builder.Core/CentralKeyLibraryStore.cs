@@ -128,8 +128,10 @@ public sealed class CentralKeyLibraryStore(string statePath, Guid expectedLibrar
         var (state, captured) = Read();
         var frozen = KeyLibrarySyncTransport.Capture(transfer);
         var claim = KeyLibrarySyncTransport.Verify(frozen, state.Enrollment);
-        if (authenticatedMember is not null && !IsAuthorizedTlsMember(state, authenticatedMember, now, claim.GroupId))
-            throw new CryptographicException("Arbeitsplatz hat keine aktuelle Berechtigung für die Zielgruppe.");
+        if (authenticatedMember is not null &&
+            (!IsAuthorizedTlsMember(state, authenticatedMember, now, claim.GroupId) ||
+             !HasFullScope(state.Enrollment, authenticatedMember)))
+            throw new CryptographicException("Für den Upload ist ein vollständiger Zugang zur Zielgruppe erforderlich.");
         var current = Head(state);
         if (claim.ExpectedCentralRevision != state.CentralRevision ||
             claim.ExpectedCentralCiphertextSha256 != current.CiphertextSha256 ||
@@ -174,10 +176,7 @@ public sealed class CentralKeyLibraryStore(string statePath, Guid expectedLibrar
         var current = Head(state);
         var enrollment = GroupEnrollmentPackages.Read(
             GroupEnrollmentPackages.Write(transition.Enrollment));
-        var transfer = transition.Rewrapped;
-        ArgumentNullException.ThrowIfNull(transfer);
-        var frozen = new SignedKeyLibrarySync(transfer.Claim.ToArray(),
-            transfer.Signature.ToArray(), transfer.EncryptedVault.ToArray());
+        var frozen = KeyLibrarySyncTransport.Capture(transition.Rewrapped);
         _ = KeyLibraryPolicyTransition.Verify(new(enrollment, frozen),
             state.Enrollment, current);
         var updated = state with
