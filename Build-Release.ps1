@@ -116,7 +116,7 @@ foreach ($releaseDocument in @('VERSION','LICENSE.md','README.md','PARITY.md','M
     Copy-Item -LiteralPath (Join-Path $root $releaseDocument) -Destination (Join-Path $studio $releaseDocument)
 }
 $PackageVersion | Set-Content -LiteralPath (Join-Path $studio 'VERSION') -Encoding UTF8
-foreach ($requiredReleaseDocument in @('VERSION','LICENSE.md','Legal\THIRD-PARTY-NOTICES.md','Legal\components.json','Docs\design\RFIDGEAR-RECHTE-2026-12-26.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
+foreach ($requiredReleaseDocument in @('VERSION','LICENSE.md','Legal\THIRD-PARTY-NOTICES.md','Legal\components.json','Docs\design\RFIDGEAR-RECHTE-2026-12-26.md','Docs\SCHLUESSELBIBLIOTHEK-1.0.md','Docs\VAULT-EINFACH-1.0.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $studio $requiredReleaseDocument) -PathType Leaf)) {
         throw "Release-Dokument fehlt im publizierten Studio: $requiredReleaseDocument"
     }

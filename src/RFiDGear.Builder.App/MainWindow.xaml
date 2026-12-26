@@ -500,7 +500,10 @@
               <Border x:Name="VaultSetupStatusBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,8"><StackPanel><TextBlock x:Name="VaultSetupStatusTitle" Text="Persönlicher Zugang wird geprüft …" FontWeight="SemiBold"/><TextBlock x:Name="VaultSetupStatusText" Text="Ein persönlicher Zugang gehört zu diesem Windows-Benutzer, nicht zu einem einzelnen Projekt." Foreground="#526B70" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></Border>
               <TextBlock Text="Den vorhandenen Zugang weiterverwenden. Nur wenn keiner vorhanden ist, einmalig neu anlegen. Für Teamprojekte die öffentliche Einladung nur bei Bedarf an die Hauptverwaltung weitergeben. Ein persönlicher Schlüssel erteilt noch keine Gruppen- oder Projektberechtigungen." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <TextBlock Text="Merken: 1. Persönlicher Zugang = mein Schlüssel. 2. Gruppe = Freigabe durch die Verwaltung. 3. Projekt-Vault = verschlüsselte Kartenschlüssel eines Projekts." Foreground="#174F55" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,5"/>
-              <Button Content="So funktioniert der Vault (1.0)" Tag="docs/VAULT-EINFACH-1.0.md" Click="OpenHelpDocument_Click" HorizontalAlignment="Left"/>
+              <WrapPanel>
+                <Button Content="So funktioniert der Vault (1.0)" Tag="docs/VAULT-EINFACH-1.0.md" Click="OpenHelpDocument_Click"/>
+                <Button Content="Anleitung zur Schlüsselbibliothek" Tag="docs/SCHLUESSELBIBLIOTHEK-1.0.md" Click="OpenHelpDocument_Click"/>
+              </WrapPanel>
               <Button x:Name="InitializeTeamVaultButton" Content="Persönlichen Zugang einrichten" Click="InitializeTeamVault_Click" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"/>
               <Expander x:Name="VaultUnreleasedCompatibility" Header="Interne Kompatibilitätswerkzeuge · nicht Bestandteil von 1.0" IsExpanded="False" Visibility="Collapsed" Margin="0,8,0,0">
                 <StackPanel Margin="8,4,0,4">

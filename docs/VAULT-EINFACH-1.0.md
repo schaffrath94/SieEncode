@@ -58,18 +58,16 @@ Daher sind **vier verschiedene Maßnahmen** erforderlich:
 
 **Unmögliches Versprechen:** Vollständig offline verteilte, bereits entschlüsselbare Daten können nicht nachträglich zentral zurückgerufen werden. Für einen **unmittelbaren, überprüfbaren Entzug** vor jeder Verwendung müssen Schlüsseloperationen von einer erreichbaren, vertrauenswürdigen Autorisierungsstelle bzw. einem entsprechend gesicherten Schlüsselgerät kontrolliert werden. Das würde den Betriebsmodus beeinflussen. Zeitlich begrenzte Offline-Freigaben und Hardwaremodule können das Risiko begrenzen, ersetzen aber nicht automatisch die sofortige Fernsperre alter frei kopierbarer Dateien.
 
-## Geplante Erweiterung: Schlüsselverwaltung für Kodierung, Leser und SIPORT
+## Schlüsselbibliothek oder Projekt-Vault?
 
-**Diese Produktanforderung ist beschlossen, aber die zentrale Synchronisation und die neue Schlüsselverwaltungsansicht sind noch nicht implementiert.** SieEncode soll nicht nur Projekt-Vaults öffnen und Karten kodieren, sondern als **zentrale, allgemeine Schlüsselverwaltung** für Kunden arbeiten. Dafür muss ein berechtigter Benutzer Schlüsselwerte ausdrücklich **im Klartext anzeigen, kopieren, importieren und z. B. für SIPORT bereitstellen** können.
+Wählen Sie für einen neuen Entwurf einen der beiden Wege.
 
-- **Zentrale Bibliothek:** Kunde → Schlüsselsatz → Schlüssel-ID → Version → Zweck (Karte, Leser, SIPORT) → berechtigte Personen und Geräte. Projekte beziehen sich auf konkrete Schlüsselversionen; die Projektdefinition bleibt frei von geheimen Werten.
-- **Offline-Bestand:** Der Hauptverwalter führt **alle Schlüssel der gesamten verwalteten Bibliothek** einschließlich der unterschiedlichen Kunden und Schlüsselversionen **verschlüsselt auf seinem Windows-Arbeitsplatz** mit. Bei einem Kundenbesuch ist keine vorherige Auswahl oder Mitnahme einzelner Schlüssel erforderlich. Andere Mitarbeiter erhalten ihren zentral berechtigten Umfang; wenn eine getrennte Freigabe erforderlich ist, muss die Entschlüsselung technisch geschützt sein und nicht nur die Anzeige. Kodieren und verantwortete Schlüsselanzeige funktionieren **ohne dauernde Internetverbindung oder spezielle SAM-Leser**.
-- **Synchronisation:** Bei verfügbarer Firmenverbindung oder über ein signiertes, für den Empfänger verschlüsseltes Austauschpaket wird **automatisch der gesamte berechtigte Schlüsselbestand** einschließlich neuer Kunden, Schlüsselversionen, Rechte, Änderungen und späterer Audit-Ereignisse abgeglichen. Keine Einsatzlisten, keine manuelle Kundenauswahl. Eine Offline-Station ist bis dahin nicht aktuell; eine entfernte Person könnte vorhandene frühere Klartextschlüssel weiterhin besitzen.
-- **Schlüssel anzeigen und exportieren:** Absichtlich verdeckte Standardanzeige, gesonderte Rechte und bewusste Aktionen für Klartext, Zwischenablage und SIPORT-Export; weder der Geheimwert noch ein Klartextexport gehören in ein normales Protokoll. Ein bereits ausgegebener Klartextwert lässt sich später nicht „zurückrufen“.
-- **Sicherheitsfolge des vollen Offline-Bestands:** Bei Verlust oder Kompromittierung eines voll berechtigten Rechners können schlimmstenfalls **alle verwalteten Kunden** betroffen sein. Verschlüsselung, Benutzer-/Geräteschutz und geeignete Laufwerksverschlüsselung sind deshalb besonders wichtig – ein bewusst berechtigter Benutzer kann dennoch bereits bekannte Werte behalten.
-- **Sicherheitsvorfall:** Berechtigungsentzug unterbindet zukünftige zentrale Ausgabe, **nicht** früheres Wissen. Echte Entwertung eines DESFire-Kartenschlüssels erfordert die kontrollierte Rotation auf allen betroffenen Karten und den zugehörigen Lesern/SIPORT-Systemen.
+- **Projekt-Vault** für einen unabhängigen, eigenen Schlüsselbestand des Projekts. Der oben beschriebene Gruppenablauf gilt für diesen Weg.
+- **Schlüsselbibliothek** für wiederverwendbare Kundenschlüssel. Unter „Schlüsselbibliothek“ → „Anleitung“ finden Sie die [Bedienanleitung](SCHLUESSELBIBLIOTHEK-1.0.md). Die Projektdatei hält Verweise auf festgelegte Schlüssel-IDs und Versionen. Ein zusätzlicher Projekt-Vault ist bei diesem Weg ausgeschlossen.
 
-Siehe `docs/design/ZENTRALE-SCHLUESSELARCHITEKTUR-1.0.md`. Diese geplante zentrale Synchronisation darf nicht mit den **bereits vorhandenen** lokalen Gruppen- und Projekt-Vault-Funktionen verwechselt werden.
+Der signierte Gruppenstand legt die Berechtigungen fest. Er enthält keinen Schlüsselbestand. Eine vorhandene verschlüsselte Kopie kann auch offline verwendet werden. Um einen bislang fehlenden Bestand über HTTPS abzurufen, muss eine Zentrale eingerichtet sein. Die Anbindung an die SieTask-Plattform und die Abnahme auf mehreren Arbeitsplätzen stehen noch aus.
+
+Anzeige und Kopieren von Klartext benötigen persönliche Freigaben. Der Besitz des Verwaltungsschlüssels allein genügt dafür nicht. Die Anwendung zeigt den Status des lokalen Katalogs und des zentralen Abgleichs getrennt. Alte Offline-Kopien und bereits bekannte Werte bleiben bei einem Rechteentzug ein Risiko. Ein Statuswechsel in der Bibliothek ändert weder Karten noch Leser oder SIPORT.
 
 ## 1.0 – was wir bewusst nicht verlangen
 

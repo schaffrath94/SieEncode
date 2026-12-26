@@ -1,0 +1,345 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using RFiDGear.Builder.Core;
+using Choice = RFiDGear.Builder.App.KeyLibraryAssignmentWindow.VaultChoice;
+
+namespace RFiDGear.Builder.App;
+
+public partial class MainWindow
+{
+    // Use the smoke test's private directory, synthetic certificates and fresh
+    // administration. No store lookup, external desktop input, clipboard or server.
+    private void VerifyKeyLibraryWindows(string directory, Guid id, string group,
+        OfflineGroupAdministrationStore administration, OfflineGroupTrustStore trust,
+        X509Certificate2 first, X509Certificate2 second, X509Certificate2 recovery,
+        List<string> checks)
+    {
+        var path = Path.Combine(directory, "synthetic.key-library.vault.json");
+        var policy = trust.LoadOffline();
+        var groupName = policy.Policy.Groups.Single(g => g.Id == group).Name;
+        var source = new Choice(id, group, path) { GroupName = groupName };
+        IReadOnlyList<WindowsVaultIdentity> Identities() => new[] { first, second, recovery }
+            .Select(c => new WindowsVaultIdentity("Test", CertificateVaultService.Fingerprint(c), new X509Certificate2(c))).ToArray();
+        string Resolve(Guid library, string scope) => library == id && group == scope ? path :
+            throw new InvalidOperationException("Unerwartete Bibliothek im UI-Test.");
+        static T Find<T>(DependencyObject root, string name = "") where T : FrameworkElement =>
+            DescendantsAndSelf(root).OfType<T>().Single(c => name.Length == 0 || c.Name == name);
+        static Button ButtonFor(DependencyObject root, string caption) =>
+            DescendantsAndSelf(root).OfType<Button>().Single(b => Equals(b.Content, caption));
+        static void Click(Button b)
+        {
+            if (!b.IsEnabled || b.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Aktion nicht verfügbar: " + b.Content);
+            b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        static void Check(bool success, string reason)
+        {
+            if (!success) throw new InvalidOperationException("Schlüsselbibliothek · " + reason);
+        }
+
+        var empty = new KeyLibraryBrowseWindow(this, directory, () => [], Identities)
+            { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+        try
+        {
+            empty.Show();
+            empty.UpdateLayout();
+            VerifyAutomationContract(empty);
+            Check(ButtonFor(empty, "Zugang einrichten").Visibility == Visibility.Visible &&
+                ButtonFor(empty, "Kunden und Schlüssel verwalten").Visibility == Visibility.Collapsed &&
+                !ButtonFor(empty, "Schlüsselwert anzeigen").IsEnabled, "Kein sicherer Ersteinstieg.");
+            // A standalone unpublished test build can lack the distribution
+            // documents. Check the real inline guide when run from a checkout
+            // or from the installed Studio folder.
+            if (TryFindDistributionRoot() is not null)
+            {
+                var readable = false;
+                var guideCheck = empty.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    if (empty.OwnedWindows.Cast<Window>().OfType<HelpDocumentWindow>().SingleOrDefault() is not { } help) return;
+                    try
+                    {
+                        var text = DescendantsAndSelf(help).OfType<TextBox>().FirstOrDefault(b => b.IsReadOnly)?.Text;
+                        readable = text?.Contains("Schlüsselzuordnung übernehmen", StringComparison.Ordinal) == true;
+                    }
+                    finally { help.Close(); }
+                }));
+                try { Click(ButtonFor(empty, "Anleitung")); }
+                finally { guideCheck.Abort(); }
+                Check(readable, "Die integrierte Anleitung ist nicht lesbar.");
+                checks.Add("Schlüsselbibliothek · integrierte Anleitung aus dem Ersteinstieg geöffnet und gelesen.");
+            }
+            Click(ButtonFor(empty, "Zugang einrichten"));
+            Check(empty.SetupRequested && !File.Exists(path), "Einrichtung hat ohne Bestätigung einen Bestand angelegt.");
+        }
+        finally { empty.Close(); }
+
+        using (CentralGroupPolicyWorkflow.Acquire(id))
+        {
+            var window = new KeyLibraryManagementWindow(this, administration, trust, id,
+                identities: Identities, resolveVault: Resolve);
+            try
+            {
+                VerifyAutomationContract(window);
+                var device = Find<KeyLibraryDevicePicker>(window);
+                var create = ButtonFor(window, "Bibliothek anlegen");
+                Check(device.Items.Count == 2 && device.SelectedIndex == -1 && !create.IsEnabled,
+                    "Gerät vorgewählt oder Recovery als persönliches Gerät angeboten.");
+                device.SelectedIndex = 0;
+                Check(create.IsEnabled && create.Visibility == Visibility.Visible && !File.Exists(path),
+                    "Erstmaliges Anlegen fehlt oder wurde ohne Auftrag ausgeführt.");
+            }
+            finally { window.Close(); }
+            var initial = new KeyLibraryVaultPayload(new(id, 1, []), []);
+            var change = administration.SignKeyLibraryMutation(trust, "create", group, FileRevision.Missing, initial);
+            KeyLibraryVaultStore.Create(path, initial, trust, group, [first], DateTimeOffset.UtcNow, change, administration);
+        }
+        checks.Add("Schlüsselbibliothek · Einrichtung, zwei persönliche Geräte ohne automatische Vorwahl und getrennter Recovery-Zugang.");
+
+        var firstFingerprint = CertificateVaultService.Fingerprint(first);
+        using (CentralGroupPolicyWorkflow.Acquire(id))
+        {
+            var window = new KeyLibraryManagementWindow(this, administration, trust, id, group,
+                firstFingerprint, Identities, Resolve) { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                VerifyAutomationContract(window);
+                var table = Find<KeyLibraryTable>(window);
+                var grid = Find<DataGrid>(table);
+                var generate = ButtonFor(window, "Schlüssel erzeugen");
+                var reveal = ButtonFor(window, "Schlüsselwert anzeigen");
+                var revision = Find<TextBlock>(window, "ManagementLocal");
+                var error = Find<TextBlock>(window, "ManagementError");
+                var filter = Find<TextBox>(table, "LibrarySearch");
+                Check(table.IsVisible && !generate.IsEnabled && !table.HasCustomers && !reveal.IsEnabled,
+                    "Leere Bibliothek bietet Schlüssel ohne Kunden an.");
+
+                // Complete only this test window's in-process WPF prompt.
+                void Prompt(string action, string? caption, Action<Window>? fill = null)
+                {
+                    var button = ButtonFor(window, action);
+                    var finished = false;
+                    Exception? failure = null;
+                    var work = window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                    {
+                        var prompt = window.OwnedWindows.Cast<Window>().SingleOrDefault(w => w.IsVisible);
+                        try
+                        {
+                            if (prompt is null) throw new InvalidOperationException("Eingabedialog fehlt.");
+                            fill?.Invoke(prompt);
+                            if (caption is null) prompt.Close();
+                            else Click(ButtonFor(prompt, caption));
+                            finished = !prompt.IsVisible;
+                        }
+                        catch (Exception ex) { failure = ex; }
+                        finally { if (prompt?.IsVisible == true) prompt.Close(); }
+                    }));
+                    try { Click(button); }
+                    finally { work.Abort(); }
+                    if (failure is not null) throw failure;
+                    Check(finished, "Dialog nicht abgeschlossen: " + action);
+                    window.UpdateLayout();
+                }
+
+                Prompt("Kunde anlegen", "OK", w => Find<TextBox>(w).Text = "Beispiel Nord");
+                Check(table.CustomerName == "Beispiel Nord" && generate.IsEnabled, "Kunde nicht übernommen.");
+                Prompt("Schlüssel erzeugen", "Übernehmen", w =>
+                {
+                    var fields = DescendantsAndSelf(w).OfType<TextBox>().ToArray();
+                    fields[0].Text = "Zutritt"; fields[1].Text = "PICC"; fields[2].Text = "SIPORT";
+                });
+                var key = table.SelectedKey ?? throw new InvalidOperationException("Neuer Schlüssel nicht ausgewählt.");
+                // Simulate denied re-authorization before any clipboard access.
+                var denied = new KeyLibrarySecretViewWindow(window, key, "synthetic", true,
+                    () => throw new CryptographicException("Freigabe entzogen."));
+                try
+                {
+                    var copy = ButtonFor(denied, "Für Hostkonfiguration kopieren");
+                    Click(copy);
+                    Check(!copy.IsEnabled && Find<TextBlock>(denied, "VisibleSecret").Text.Length == 0 &&
+                        Find<TextBlock>(denied, "CopyStatus").Text.Contains("nicht bestätigt", StringComparison.Ordinal),
+                        "Kopierfehler lässt einen Wert sichtbar oder eine weitere Kopie zu.");
+                }
+                finally { denied.Close(); }
+                checks.Add("Schlüsselbibliothek · fehlgeschlagene Kopierfreigabe verbirgt die Anzeige und sperrt die Aktion ohne Zwischenablagezugriff.");
+                Check(key.Version == 1 && key.CustomerId == table.CustomerId && !reveal.IsEnabled,
+                    "Falsche Kundenzuordnung oder unberechtigte Anzeige in der Hauptverwaltung.");
+                Prompt("Neue Version erzeugen", "Übernehmen");
+                Check(table.SelectedKey is { Version: 2 } next && next.KeyId == key.KeyId &&
+                    table.CustomerId == key.CustomerId && grid.Items.Count == 2 && !reveal.IsEnabled,
+                    "Neue Version oder Kundenauswahl verloren.");
+                Prompt("Kunde anlegen", "OK", w => Find<TextBox>(w).Text = "Beispiel Süd");
+                Check(table.CustomerName == "Beispiel Süd" && grid.Items.Count == 0 && table.SelectedKey is null,
+                    "Beim Kundenwechsel blieb ein fremder Schlüssel ausgewählt.");
+                Prompt("Schlüssel importieren", "Übernehmen", w =>
+                {
+                    DescendantsAndSelf(w).OfType<TextBox>().First().Text = "Zutritt";
+                    Find<PasswordBox>(w).Password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+                });
+                Check(table.SelectedKey?.CustomerId == table.CustomerId && table.SelectedKey?.KeyId != key.KeyId &&
+                    grid.Items.Count == 1 && revision.Text.Contains("Katalog 6", StringComparison.Ordinal),
+                    "Import im falschen Kunden oder lokale Revision nicht sichtbar.");
+                var beforeCancel = ConcurrentFileWriter.Capture(path);
+                Prompt("Neue Version importieren", null);
+                Check(ConcurrentFileWriter.Capture(path) == beforeCancel && table.SelectedKey?.Version == 1,
+                    "Abbruch hat die Auswahl oder den Bestand geändert.");
+                Prompt("Kunde anlegen", "OK", w => Find<TextBox>(w).Text = "Beispiel Nord");
+                Check(error.Text.Contains("bereits vorhanden", StringComparison.Ordinal) &&
+                    ConcurrentFileWriter.Capture(path) == beforeCancel && table.SelectedKey?.Version == 1 &&
+                    table.CustomerName == "Beispiel Süd", "Doppelter Kundenname hat Auswahl oder Katalog geändert.");
+                Click(ButtonFor(window, "Aktualisieren"));
+                Check(error.Text.Length == 0 && table.CustomerName == "Beispiel Süd" && table.SelectedKey?.Version == 1,
+                    "Aktualisieren verlor die Auswahl oder behielt den alten Fehler.");
+                Click(ButtonFor(table, "Zurücksetzen"));
+                Check(grid.Items.Count == 3 && !generate.IsEnabled, "Ohne Kundenfilter ist eine Neuanlage möglich.");
+                filter.Text = "siport";
+                Check(grid.Items.Count == 2 && table.SelectedKey is null && !reveal.IsEnabled,
+                    "Suche hält eine fremde Auswahl aktiv.");
+                grid.SelectedIndex = 0;
+                Check(table.SelectedKey?.KeyId == key.KeyId && table.SelectedKey.Version == 2,
+                    "Neueste Version nicht zuerst angezeigt.");
+                filter.Text = key.KeyId.ToString("D");
+                Check(table.SelectedKey?.Version == 2 && grid.Items.Count == 2 && !reveal.IsEnabled,
+                    "ID-Suche hat die exakte Version gewechselt.");
+                filter.Clear();
+                window.UpdateLayout();
+                Check(grid.ActualHeight >= 100 && grid.ActualWidth > 640, "Tabelle nicht sichtbar.");
+                window.Width = 805; window.Height = 610;
+                window.UpdateLayout();
+                Check(grid.ActualHeight >= 110, "Tabelle bei kleiner Fensterhöhe verdeckt.");
+                var edit = ButtonFor(window, "Neue Version erzeugen");
+                Check(edit.TranslatePoint(new Point(0, edit.ActualHeight), (UIElement)window.Content).Y <=
+                    ((FrameworkElement)window.Content).ActualHeight + 1, "Versionsaktionen am unteren Rand verdeckt.");
+                window.Width = 1080; window.Height = 790;
+                window.UpdateLayout();
+                checks.Add("Schlüsselbibliothek · Kundenwechsel, Erzeugung, Import, neue Version, Abbruch, gleichnamige Schlüssel, ID- und Hostsuche im Verwaltungsdialog.");
+
+                var current = KeyLibraryVaultStore.Load(path, trust, group, [first], requireFull: true);
+                var other = KeyLibraryEditing.AddCustomer(current, "Änderung an anderer Stelle").Next;
+                var signed = administration.SignKeyLibraryMutation(trust, "update", group, beforeCancel, other);
+                var newerFile = KeyLibraryVaultStore.Update(path, other, trust, group, [first], beforeCancel,
+                    DateTimeOffset.UtcNow, signed, administration);
+                Prompt("Kunde anlegen", "OK", w => Find<TextBox>(w).Text = "Veralteter Entwurf");
+                Check(ConcurrentFileWriter.Capture(path) == newerFile && error.Text.Length > 0 &&
+                    !generate.IsEnabled && table.SelectedKey is null, "Veralteter Dialog übernahm eine fremde Revision.");
+                Click(ButtonFor(window, "Aktualisieren"));
+                Check(error.Text.Length == 0 && revision.Text.Contains("Katalog 7", StringComparison.Ordinal),
+                    "Aktualisieren nach Revisionskonflikt fehlgeschlagen.");
+                checks.Add("Schlüsselbibliothek · Änderung seit Dialogöffnung abgewiesen, neuere Datei unverändert, manuelle Aktualisierung erfolgreich.");
+            }
+            finally { window.Close(); }
+        }
+
+        var available = new[] { source };
+        var browser = new KeyLibraryBrowseWindow(this, directory, () => available, Identities);
+        try
+        {
+            VerifyAutomationContract(browser);
+            var device = Find<KeyLibraryDevicePicker>(browser);
+            var table = Find<KeyLibraryTable>(browser);
+            var grid = Find<DataGrid>(table);
+            var reveal = ButtonFor(browser, "Schlüsselwert anzeigen");
+            var manage = ButtonFor(browser, "Kunden und Schlüssel verwalten");
+            Check(device.Items.Count == 2 && device.SelectedIndex == -1 && grid.Items.Count == 0 &&
+                manage.Visibility == Visibility.Visible, "Leseansicht hat eine Identität vorgewählt oder Verwaltung versteckt.");
+            device.SelectedIndex = 1;
+            Check(grid.Items.Count == 3 && device.Access?.DeviceFingerprint == CertificateVaultService.Fingerprint(second),
+                "Die Wahl des zweiten persönlichen Geräts wurde nicht berücksichtigt.");
+            grid.SelectedIndex = 0;
+            Check(!reveal.IsEnabled && table.SelectedKey is not null, "Unberechtigte Anzeige im Lesedialog.");
+            var key = table.SelectedKey!;
+            var sample = new KeyLibrarySnapshot(id, 8, [key, key with { Version = 3, Status = KeyLibraryContracts.Retired }]);
+            table.SetCatalog(sample);
+            grid.SelectedIndex = 0;
+            Find<CheckBox>(table, "ActiveVersionsOnly").IsChecked = true;
+            Check(grid.Items.Count == 1 && table.SelectedKey is null, "Ausgeblendete historische Auswahl blieb aktiv.");
+            available = [];
+            Click(ButtonFor(browser, "Aktualisieren"));
+            Check(grid.Items.Count == 0 && !reveal.IsEnabled && manage.Visibility == Visibility.Collapsed &&
+                Find<TextBlock>(browser, "LibraryPermissions").Text.Contains("noch keine", StringComparison.Ordinal),
+                "Nach Quellenverlust blieben Katalog, Aktion oder Berechtigungsanzeige erhalten.");
+        }
+        finally { browser.Close(); }
+        checks.Add("Schlüsselbibliothek · explizite Gerätewahl, keine Klartextfreigabe, aktive Versionen und Rücknahme der Anzeige nach Quellenverlust.");
+
+        // Project assignment must follow the same explicit device choice. The
+        // new project exercises transport and target slots, including two customers.
+        var profiles = LoadProfileLibrary();
+        var draft = ProjectDraftFactory.Create(profiles, "Testprojekt Bibliothek");
+        var required = ProjectKeyLibraryResolution.RequiredSlots(draft, profiles);
+        var library = KeyLibraryVaultStore.Load(path, trust, group, [first], requireFull: true);
+        var north = library.Catalog.Customers.Single(c => c.Name == "Beispiel Nord").CustomerId;
+        var south = library.Catalog.Customers.Single(c => c.Name == "Beispiel Süd").CustomerId;
+        foreach (var type in required.Values.Distinct())
+        {
+            if (library.Catalog.Keys.Any(k => k.KeyType == type)) continue;
+            var expected = ConcurrentFileWriter.Capture(path);
+            library = KeyLibraryEditing.GenerateNew(library, north, "Transport " + type, type, "", "").Next;
+            var signed = administration.SignKeyLibraryMutation(trust, "update", group, expected, library);
+            KeyLibraryVaultStore.Update(path, library, trust, group, [first], expected, DateTimeOffset.UtcNow, signed, administration);
+        }
+        var originalFile = ConcurrentFileWriter.Capture(path);
+        var secondPresent = true;
+        IReadOnlyList<WindowsVaultIdentity> AvailableDevices() => secondPresent ? Identities() :
+            [new("Test", firstFingerprint, new X509Certificate2(first))];
+        var assignment = new KeyLibraryAssignmentWindow(this, draft, profiles, directory, () => [source], AvailableDevices)
+            { ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
+        Exception? assignmentFailure = null;
+        var assignmentWork = assignment.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try
+            {
+                var picker = Find<KeyLibraryDevicePicker>(assignment);
+                var accept = ButtonFor(assignment, "Schlüsselzuordnung übernehmen");
+                var message = Find<TextBlock>(assignment, "AssignmentStatus");
+                ComboBox[] Slots() => DescendantsAndSelf(assignment).OfType<ComboBox>()
+                    .Where(b => b.Tag is string slot && required.ContainsKey(slot)).ToArray();
+                Check(picker.SelectedIndex == -1 && Slots().Length == 0 && !accept.IsEnabled,
+                    "Projektzuordnung verwendet ungefragt einen persönlichen Zugang.");
+                picker.SelectedIndex = 1;
+                VerifyAutomationContract(assignment);
+                void Assign()
+                {
+                    var boxes = Slots();
+                    Check(boxes.Length == required.Count && !accept.IsEnabled && boxes.All(b => b.SelectedIndex < 0),
+                        "Schlüsselplätze fehlen oder wurden beim Gerätewechsel vorbelegt.");
+                    foreach (var box in boxes)
+                    {
+                        var slot = (string)box.Tag;
+                        var customer = slot == ProjectKeyLibraryResolution.ProductivePicc ? south : north;
+                        var key = library.Catalog.Keys.First(k => k.CustomerId == customer && k.KeyType == required[slot]);
+                        box.SelectedValue = new KeyLibraryAddress(key.KeyId, key.Version);
+                    }
+                    Check(accept.IsEnabled && message.Text.Contains("2 Kunden", StringComparison.Ordinal),
+                        "Kundenübergreifende Zuordnung ist nicht erkennbar.");
+                }
+                Assign();
+                secondPresent = false;
+                Click(accept);
+                Check(!accept.IsEnabled && assignment.SelectedCatalog is null && message.Text.Contains("fehlt", StringComparison.Ordinal),
+                    "Ein anderes Gerät hat eine bereits getroffene Zuordnung übernommen.");
+                picker.SelectedIndex = 0;
+                Assign();
+                Click(accept);
+            }
+            catch (Exception ex) { assignmentFailure = ex; }
+            finally { if (assignment.IsVisible) assignment.Close(); }
+        }));
+        try { assignment.ShowDialog(); }
+        finally { assignmentWork.Abort(); }
+        if (assignmentFailure is not null) throw assignmentFailure;
+        Check(assignment.SelectedCatalog is not null && assignment.SelectedBindings?.Length == required.Count &&
+            ConcurrentFileWriter.Capture(path) == originalFile, "Projektzuordnung hat die Bibliothek geändert.");
+        var bound = ProjectKeyLibraryResolution.Bind(draft, profiles, assignment.SelectedCatalog!,
+            assignment.SelectedCustomerId, assignment.SelectedBindings!);
+        ProjectKeyLibraryResolution.EnsureSafeStoredProject(bound);
+        Check(bound.Project.KeyLibrary!.Bindings.Single(b => b.Slot == ProjectKeyLibraryResolution.ProductivePicc).CustomerId == south,
+            "Kunde des Zielschlüssels ging beim Übernehmen verloren.");
+        checks.Add("Schlüsselbibliothek · Projektzuordnung mit zwei Kunden, entferntem Gerät, erneuter Auswahl und schlüsselfreier Projektbindung.");
+    }
+}

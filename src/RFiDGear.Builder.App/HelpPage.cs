@@ -39,6 +39,9 @@ public partial class MainWindow
         catch (Exception exception) { ShowError(exception); }
     }
 
+    internal static void OpenKeyLibraryGuide(Window owner) =>
+        new HelpDocumentWindow(owner, Path.Combine(FindDistributionRoot(), "docs", "SCHLUESSELBIBLIOTHEK-1.0.md")).ShowDialog();
+
     private void OpenHelpDocument_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -102,11 +105,14 @@ public partial class MainWindow
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
-    private static string FindDistributionRoot()
+    private static string FindDistributionRoot() => TryFindDistributionRoot() ??
+        throw new DirectoryNotFoundException("Release-Verzeichnis mit VERSION-Datei wurde nicht gefunden.");
+
+    private static string? TryFindDistributionRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         for (var level = 0; current is not null && level < 9; level++, current = current.Parent)
             if (File.Exists(Path.Combine(current.FullName, "VERSION"))) return current.FullName;
-        throw new DirectoryNotFoundException("Release-Verzeichnis mit VERSION-Datei wurde nicht gefunden.");
+        return null;
     }
 }

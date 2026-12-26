@@ -1,9 +1,8 @@
 using System.IO;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using RFiDGear.Builder.Core;
 using Choice = RFiDGear.Builder.App.KeyLibraryAssignmentWindow.VaultChoice;
@@ -14,191 +13,301 @@ namespace RFiDGear.Builder.App;
 /// the list; explicit reveal and copy reopen the authenticated local vault.</summary>
 internal sealed class KeyLibraryBrowseWindow : Window
 {
-    private sealed record Row(KeyLibraryEntry Entry, string Customer)
-    {
-        public string Name => Entry.Name;
-        public string Type => Entry.KeyType;
-        public int Version => Entry.Version;
-        public string State => Entry.Status switch
-        {
-            KeyLibraryContracts.Active => "Aktiv",
-            KeyLibraryContracts.Retired => "Abgelöst",
-            _ => "Kompromittiert"
-        };
-        public string Purpose => Entry.Purpose;
-        public string Host => Entry.HostSystem;
-    }
-
     private readonly string trustDirectory;
-    private readonly ComboBox sources = new() { DisplayMemberPath = nameof(Choice.Label), MinWidth = 350 };
-    private readonly TextBox search = new() { MinWidth = 300 };
-    private readonly DataGrid keys = new() { AutoGenerateColumns = false, IsReadOnly = true,
-        SelectionMode = DataGridSelectionMode.Single, CanUserAddRows = false, CanUserDeleteRows = false, MinHeight = 260 };
-    private readonly TextBlock syncStatus = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button reveal = new() { Content = "Schlüsselwert bewusst anzeigen", IsEnabled = false };
+    private readonly Func<Choice[]> discover;
+    private readonly Func<IReadOnlyList<WindowsVaultIdentity>> listIdentities;
+    private readonly ComboBox sources = new() { Name = "LibrarySource", DisplayMemberPath = nameof(Choice.Label) };
+    private readonly KeyLibraryDevicePicker device = new();
+    private readonly KeyLibraryTable table = new();
+    private readonly TextBlock syncStatus = new() { Name = "LibrarySync", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock permissions = new() { Name = "LibraryPermissions", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock status = new() { Name = "LibraryMessage", TextWrapping = TextWrapping.Wrap };
+    private readonly Button reveal = new() { Content = "Schlüsselwert anzeigen", IsEnabled = false };
     private readonly Button refresh = new() { Content = "Aktualisieren" };
+    private readonly Button manage = new() { Content = "Kunden und Schlüssel verwalten" };
+    private readonly Button setup = new() { Content = "Zugang einrichten" };
+    private readonly Button team = new() { Content = "Hauptverwaltung öffnen" };
+    private readonly DockPanel sourceBar;
+    private readonly ScrollViewer firstUse;
+    private readonly StackPanel teamSteps = new();
     private KeyLibrarySnapshot? catalog;
     private GroupPolicyCheckpoint? checkpoint;
     private FileRevision? file;
     private KeyLibraryDisclosureAccess? access;
     private bool busy;
+    private bool changingSources;
+    private bool canManage;
+    private bool noPersonalDevice;
+    internal bool SetupRequested { get; private set; }
 
-    internal KeyLibraryBrowseWindow(Window owner, string localTrustDirectory)
+    internal KeyLibraryBrowseWindow(Window owner, string localTrustDirectory,
+        Func<Choice[]>? discoverSources = null, Func<IReadOnlyList<WindowsVaultIdentity>>? identities = null)
     {
-        Owner = owner; trustDirectory = Path.GetFullPath(localTrustDirectory);
-        Title = "SieEncode · Schlüsselbibliothek"; Width = 990; Height = 650;
+        Owner = owner;
+        trustDirectory = Path.GetFullPath(localTrustDirectory);
+        discover = discoverSources ?? (() => KeyLibraryAssignmentWindow.DiscoverAvailableVaults(trustDirectory));
+        listIdentities = identities ?? WindowsVaultIdentityService.List;
+        Title = "SieEncode · Schlüsselbibliothek";
+        Width = Math.Min(1040, SystemParameters.WorkArea.Width);
+        Height = Math.Min(740, SystemParameters.WorkArea.Height);
+        MinWidth = 740;
+        MinHeight = 530;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var root = new DockPanel { Margin = new Thickness(18) };
+        SetResourceReference(BackgroundProperty, "PageBrush");
+        var root = new DockPanel { Margin = new Thickness(18, 12, 18, 12) };
         var top = new StackPanel();
-        top.Children.Add(new TextBlock { Text = "Schlüsselbibliothek", FontSize = 22, FontWeight = FontWeights.SemiBold });
-        top.Children.Add(Note("Projektunabhängig suchen und historische Versionen prüfen. Klartextanzeige und Kopieren benötigen getrennt signierte Freigaben. Keine Bearbeitung in dieser Ansicht."));
-        var sourceBar = new WrapPanel(); sourceBar.Children.Add(sources); sourceBar.Children.Add(refresh);
-        top.Children.Add(sourceBar); top.Children.Add(syncStatus);
-        top.Children.Add(Note("Suchen · Kunde, Schlüsselname, Typ, Zweck, Host (z. B. SIPORT), ID oder Version"));
-        top.Children.Add(search); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        var bottom = new StackPanel();
-        bottom.Children.Add(status);
-        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(reveal);
-        var close = new Button { Content = "Schließen" }; close.Click += (_, _) => Close();
-        actions.Children.Add(close); bottom.Children.Add(actions);
-        DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
-        foreach (var column in new (string Title, string Property, double Weight)[]
+        var header = new DockPanel();
+        DockPanel.SetDock(manage, Dock.Right);
+        header.Children.Add(manage);
+        DockPanel.SetDock(refresh, Dock.Right);
+        header.Children.Add(refresh);
+        var guide = new Button { Content = "Anleitung", MinWidth = 0 };
+        DockPanel.SetDock(guide, Dock.Right);
+        header.Children.Add(guide);
+        guide.Click += (_, _) =>
         {
-            ("Kunde", nameof(Row.Customer), 1.4), ("Schlüssel", nameof(Row.Name), 1.6),
-            ("Typ", nameof(Row.Type), 1.0), ("Version", nameof(Row.Version), 0.6),
-            ("Status", nameof(Row.State), 1.0), ("Zweck", nameof(Row.Purpose), 1.0),
-            ("Host", nameof(Row.Host), 1.0)
-        })
-            keys.Columns.Add(new DataGridTextColumn { Header = column.Title,
-                Binding = new Binding(column.Property), Width = new DataGridLength(column.Weight, DataGridLengthUnitType.Star) });
-        root.Children.Add(keys); Content = root;
-        search.TextChanged += (_, _) => Filter();
-        keys.SelectionChanged += (_, _) => UpdateActions();
-        sources.SelectionChanged += async (_, _) => await LoadAsync();
-        refresh.Click += async (_, _) => await LoadAsync();
+            try { MainWindow.OpenKeyLibraryGuide(this); }
+            catch (Exception ex) { ShowError("Anleitung konnte nicht geöffnet werden. " + ex.Message); }
+        };
+        header.Children.Add(new TextBlock { Text = "Schlüsselbibliothek", FontSize = 23,
+            FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        top.Children.Add(header);
+        sourceBar = device.GroupBar(sources);
+        top.Children.Add(sourceBar);
+        var connection = new StackPanel { Children = { permissions, syncStatus } };
+        var banner = new Border { Child = new ScrollViewer { Content = connection, MaxHeight = 88,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(3, 5, 3, 12) };
+        banner.SetResourceReference(StyleProperty, "InfoBanner");
+        top.Children.Add(banner);
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
+
+        var bottom = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        setup.SetResourceReference(StyleProperty, "PrimaryButton");
+        setup.HorizontalAlignment = team.HorizontalAlignment = HorizontalAlignment.Left;
+        actions.Children.Add(reveal);
+        var close = new Button { Content = "Schließen", IsCancel = true };
+        actions.Children.Add(close);
+        DockPanel.SetDock(actions, Dock.Right);
+        bottom.Children.Add(actions);
+        bottom.Children.Add(new ScrollViewer { Content = status, MaxHeight = 75,
+            VerticalAlignment = VerticalAlignment.Center, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        root.Children.Add(bottom);
+        var steps = new StackPanel { MaxWidth = 625, Margin = new Thickness(16, 20, 16, 12) };
+        steps.Children.Add(Step("Ich möchte eine vorhandene Bibliothek nutzen", heading: true));
+        steps.Children.Add(Step("Richten Sie Ihren persönlichen Zugang ein und geben Sie nur die öffentliche Gerätedatei an die Hauptverwaltung weiter."));
+        steps.Children.Add(Step("Registrieren Sie den signierten Gruppenstand nach dem Abgleich des Fingerabdrucks. Öffnen Sie danach die Schlüsselbibliothek erneut."));
+        steps.Children.Add(setup);
+        teamSteps.Children.Add(Step("Ich richte die Bibliothek für mein Team ein", heading: true));
+        teamSteps.Children.Add(Step("Öffnen Sie die Hauptverwaltung nur, wenn Sie für das Team zuständig sind. Prüfen Sie zuerst, ob bereits eine Verwaltung besteht."));
+        teamSteps.Children.Add(team);
+        steps.Children.Add(teamSteps);
+        firstUse = new ScrollViewer { Content = steps, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        root.Children.Add(new Grid { Children = { firstUse, table } });
+        Content = root;
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control) return;
+            table.FocusSearch();
+            e.Handled = true;
+        };
+        table.SelectionChanged += UpdateActions;
+        sources.SelectionChanged += async (_, _) =>
+        {
+            if (!changingSources) await LoadAsync();
+        };
+        device.DeviceChanged += async () => await LoadAsync(device.Access?.DeviceFingerprint);
+        refresh.Click += async (_, _) => await RefreshSourcesAsync();
+        manage.Click += async (_, _) => await OpenManagementAsync();
+        team.Click += async (_, _) => await OpenManagementAsync(teamSetup: true);
+        setup.Click += (_, _) => { if (!busy) { SetupRequested = true; Close(); } };
         reveal.Click += async (_, _) => await RevealAsync();
         Closing += (_, e) => { if (busy) e.Cancel = true; };
-        sources.ItemsSource = KeyLibraryAssignmentWindow.DiscoverAvailableVaults(trustDirectory);
-        if (sources.Items.Count == 1) sources.SelectedIndex = 0;
-        else syncStatus.Text = sources.Items.Count == 0
-            ? "Keine registrierte lokale oder zentral erreichbare Bibliothek. Zuerst Gruppenregistrierung und persönliche Gerätefreigabe einrichten."
-            : "Bitte die freigegebene Bibliothek auswählen.";
+        MainWindow.InitializeAutomationContract(this, "LibraryBrowse");
+        _ = RefreshSourcesAsync();
     }
 
-    private static TextBlock Note(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 6) };
-    private OfflineGroupTrustStore Trust(Choice choice) => new(
-        Path.Combine(trustDirectory, choice.LibraryId.ToString("N") + ".trust.bin"),
-        choice.LibraryId, new WindowsGroupTrustProtection(choice.LibraryId));
+    private static TextBlock Step(string text, bool heading = false) => new()
+    {
+        Text = text, TextWrapping = TextWrapping.Wrap, FontSize = heading ? 17 : 14,
+        FontWeight = heading ? FontWeights.SemiBold : FontWeights.Normal,
+        Margin = new Thickness(4, heading ? 14 : 2, 4, 8)
+    };
 
-    private async Task LoadAsync()
+    private async Task OpenManagementAsync(bool teamSetup = false)
     {
         if (busy) return;
+        try
+        {
+            if (teamSetup)
+                new GroupAdministrationWindow(this, trustDirectory).ShowDialog();
+            else if (sources.SelectedItem is Choice choice)
+                KeyLibraryManagementWindow.ShowFor(this, trustDirectory, choice.LibraryId,
+                    choice.GroupId, device.Access?.DeviceFingerprint);
+            await RefreshSourcesAsync();
+        }
+        catch (Exception ex) { ShowError("Verwaltung konnte nicht geöffnet werden. " + ex.Message); }
+    }
+
+    private async Task RefreshSourcesAsync()
+    {
+        if (busy) return;
+        var previous = sources.SelectedItem as Choice;
+        var filter = catalog is null ? null : table.CaptureFilter();
+        var previousAccess = access;
+        var previousPolicy = checkpoint;
+        var previousDevice = device.Access?.DeviceFingerprint;
+        changingSources = true;
+        try
+        {
+            sources.ItemsSource = null;
+            var choices = discover();
+            sources.ItemsSource = choices;
+            sources.SelectedItem = previous is null
+                ? choices.Length == 1 ? choices[0] : null
+                : choices.SingleOrDefault(c => c.LibraryId == previous.LibraryId && c.GroupId == previous.GroupId);
+        }
+        catch (Exception ex)
+        {
+            ResetCatalog();
+            syncStatus.Text = "Die verfügbaren Bibliotheken konnten nicht geprüft werden.";
+            ShowError(ex.Message);
+            return;
+        }
+        finally { changingSources = false; }
+        await LoadAsync(previousDevice);
+        if (catalog is not null && filter is not null && previousPolicy == checkpoint && previousAccess == access)
+            table.RestoreFilter(filter);
+    }
+
+    private void ResetCatalog()
+    {
         catalog = null; checkpoint = null; file = null; access = null;
-        Filter();
-        if (sources.SelectedItem is not Choice choice) return;
-        busy = true; sources.IsEnabled = false; refresh.IsEnabled = false;
+        canManage = sources.SelectedItem is Choice choice && choice.HasLocalAdministration(trustDirectory);
+        noPersonalDevice = false;
+        device.ClearDevices();
+        permissions.Text = "";
+        status.Text = "";
+        status.Foreground = Brushes.DarkSlateGray;
+        table.SetCatalog(null, resetFilters: true);
+        UpdateActions();
+    }
+
+    private void ShowError(string message)
+    {
+        status.Foreground = Brushes.Firebrick;
+        status.Text = message;
+    }
+
+    private async Task LoadAsync(string? preferredDevice = null)
+    {
+        if (busy) return;
+        ResetCatalog();
+        if (sources.SelectedItem is not Choice choice)
+        {
+            if (sources.Items.Count == 0)
+            {
+                permissions.Text = "Auf diesem Arbeitsplatz ist noch keine Schlüsselbibliothek verfügbar.";
+                syncStatus.Text = "Wählen Sie den passenden Einstieg. Ihre vorhandenen Daten bleiben erhalten.";
+            }
+            else syncStatus.Text = "Wählen Sie oben die gewünschte Bibliothek und Gruppe.";
+            return;
+        }
+
+        busy = true;
+        UpdateActions();
         syncStatus.Text = "Bibliothek wird geprüft …";
         try
         {
-            using var lease = CentralGroupPolicyWorkflow.Acquire(choice.LibraryId);
-            var trust = Trust(choice);
-            var identities = WindowsVaultIdentityService.List();
-            try
+            var view = await choice.OpenAsync(trustDirectory, device, listIdentities, preferredDevice);
+            if (view is null)
             {
-                syncStatus.Text = await CentralGroupPolicyWorkflow.RefreshMemberAsync(choice.LibraryId,
-                    choice.GroupId, trust, identities.Select(i => i.Certificate),
-                    allowPolicyAdoption: !File.Exists(Path.Combine(trustDirectory, "Administrations",
-                        choice.LibraryId.ToString("N") + ".admin.bin")));
-                CentralGroupPolicyWorkflow.RequireNoPending(choice.LibraryId);
-                var policy = trust.LoadOffline();
-                var candidates = new List<(X509Certificate2 Certificate, KeyLibraryDisclosureAccess Access)>();
-                foreach (var identity in identities)
-                {
-                    try { candidates.Add((identity.Certificate, KeyLibraryDisclosure.RequireMember(
-                        policy, choice.GroupId, identity.Certificate, DateTimeOffset.UtcNow))); }
-                    catch (CryptographicException) { }
-                }
-                if (candidates.Count == 0) throw new CryptographicException("Kein aktuelles persönliches Gruppen-Zertifikat.");
-                // Do not combine permissions from different persons or devices.
-                var selected = candidates.OrderByDescending(c => c.Access.CanCopy)
-                    .ThenByDescending(c => c.Access.CanView).First();
-                var captured = ConcurrentFileWriter.Capture(choice.Path);
-                var opened = KeyLibraryVaultStore.Load(choice.Path, trust, choice.GroupId, [selected.Certificate]);
-                if (ConcurrentFileWriter.Capture(choice.Path) != captured || trust.LoadOffline().Checkpoint != policy.Checkpoint)
-                    throw new ConcurrentFileChangeException(choice.Path);
-                catalog = opened.Catalog; checkpoint = policy.Checkpoint;
-                file = captured; access = selected.Access;
+                syncStatus.Text = "Bitte den persönlichen Zugang wählen. Es gelten nur die Freigaben dieses Geräts.";
+                return;
             }
-            finally { foreach (var identity in identities) identity.Certificate.Dispose(); }
+            catalog = view.Catalog;
+            checkpoint = view.Policy;
+            file = view.File;
+            access = view.Access;
+            permissions.Text = $"{view.Person} · " + KeyLibraryDevicePicker.Permissions(access);
+            syncStatus.Text = $"Lokal · Katalog {catalog.Revision}   |   {view.Sync}";
+            table.SetCatalog(catalog);
         }
         catch (Exception ex)
         {
             catalog = null; checkpoint = null; file = null; access = null;
-            syncStatus.Text = "Bibliothek nicht freigegeben: " + ex.Message;
+            table.SetCatalog(null, resetFilters: true);
+            permissions.Text = "";
+            syncStatus.Text = "Bibliothek nicht geöffnet.";
+            noPersonalDevice = device.Items.Count == 0;
+            ShowError(ex.Message);
         }
-        finally { busy = false; sources.IsEnabled = true; refresh.IsEnabled = true; Filter(); }
+        finally { busy = false; UpdateActions(); }
     }
 
-    private void Filter()
+    private void UpdateActions()
     {
-        var selected = (keys.SelectedItem as Row)?.Entry;
-        if (catalog is null) { keys.ItemsSource = Array.Empty<Row>(); UpdateActions(); return; }
-        var names = catalog.Customers.ToDictionary(c => c.CustomerId, c => c.Name);
-        var query = search.Text.Trim();
-        var rows = catalog.Keys.Select(k => new Row(k, names.GetValueOrDefault(k.CustomerId, k.CustomerId.ToString("D"))))
-            .Where(row => query.Length == 0 || new[] { row.Customer, row.Name, row.Type,
-                row.Purpose, row.Host, row.State, row.Entry.KeyId.ToString("D"), row.Version.ToString() }
-                .Any(text => text.Contains(query, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(row => row.Customer, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ThenByDescending(row => row.Version).ToArray();
-        keys.ItemsSource = rows;
-        keys.SelectedItem = rows.FirstOrDefault(row => row.Entry == selected);
-        UpdateActions();
-        status.Text = $"{rows.Length} / {catalog.Keys.Length} Versionen · Katalogrevision {catalog.Revision} · " +
-            (access?.CanView == true ? access.CanCopy ? "Anzeigen und Kopieren freigegeben" : "Nur Anzeigen freigegeben" : "Nur Metadaten");
+        sources.IsEnabled = !busy && sources.Items.Count > 0;
+        refresh.IsEnabled = device.IsEnabled = !busy;
+        sourceBar.Visibility = sources.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        manage.Visibility = canManage ? Visibility.Visible : Visibility.Collapsed;
+        manage.IsEnabled = setup.IsEnabled = team.IsEnabled = !busy;
+        firstUse.Visibility = setup.Visibility = !busy && catalog is null &&
+            (sources.Items.Count == 0 || noPersonalDevice)
+            ? Visibility.Visible : Visibility.Collapsed;
+        teamSteps.Visibility = team.Visibility = sources.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        table.Visibility = reveal.Visibility = catalog is null ? Visibility.Collapsed : Visibility.Visible;
+        reveal.IsEnabled = !busy && access?.CanView == true && table.SelectedKey is not null;
+        reveal.ToolTip = access?.CanView == false ? "Für dieses Gerät ist keine Klartextanzeige freigegeben." : null;
+        ToolTipService.SetShowOnDisabled(reveal, true);
     }
-
-    private void UpdateActions() => reveal.IsEnabled = !busy && access?.CanView == true && keys.SelectedItem is Row;
 
     private async Task RevealAsync()
     {
-        if (busy || sources.SelectedItem is not Choice choice || keys.SelectedItem is not Row row ||
+        if (busy || sources.SelectedItem is not Choice choice || table.SelectedKey is not { } selected ||
             catalog is null || checkpoint is null || file is null || access?.CanView != true) return;
         busy = true; sources.IsEnabled = false; refresh.IsEnabled = false; UpdateActions();
         try
         {
-            var selected = row.Entry;
             var revision = catalog.Revision;
             var expectedPolicy = checkpoint;
             var expectedFile = file;
             var actor = access;
             var historical = selected.Status != KeyLibraryContracts.Active
                 ? "\n\nACHTUNG: Historische oder kompromittierte Version; nicht für neue produktive Konfigurationen verwenden." : "";
-            if (MessageBox.Show(this, $"{row.Customer} · {selected.Name} · v{selected.Version}\n{selected.KeyType} · {row.State}\n\nSchlüssel bewusst im Klartext anzeigen? Lokaler Nachweis wird erfasst. Kopien sind nicht durch späteren Rechteentzug rückrufbar." + historical,
+            if (MessageBox.Show(this, $"{table.SelectedCustomerName} · {selected.Name} · v{selected.Version}\n{selected.KeyType} · {KeyLibraryTable.DescribeStatus(selected.Status)}\nID {selected.KeyId:D}\n\nSchlüssel bewusst im Klartext anzeigen? Lokaler Nachweis wird erfasst. Kopien sind nicht durch späteren Rechteentzug rückrufbar." + historical,
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
             using var lease = CentralGroupPolicyWorkflow.Acquire(choice.LibraryId);
             CentralGroupPolicyWorkflow.RequireNoPending(choice.LibraryId);
-            var trust = Trust(choice);
-            var identities = WindowsVaultIdentityService.List();
+            var trust = choice.Trust(trustDirectory);
+            var identities = listIdentities();
             try
             {
-                var identity = identities.SingleOrDefault(i => i.Fingerprint == actor.DeviceFingerprint)?.Certificate
-                    ?? throw new CryptographicException("Freigegebenes persönliches Gerät fehlt.");
+                var identity = device.RequireSelected(identities.Select(i => i.Certificate));
+                if (device.Access != actor)
+                    throw new CryptographicException("Persönlicher Zugang wurde geändert. Bitte aktualisieren.");
                 string ReadAndRecord(bool copying) => KeyLibraryAuditWorkflow.ReadAndRecord(
                     choice.LibraryId, choice.GroupId, choice.Path, trust, identity, actor, expectedPolicy,
                     revision, expectedFile, selected, copying);
                 var value = ReadAndRecord(false);
                 new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy,
                     () => ReadAndRecord(true)).ShowDialog();
+                status.Foreground = Brushes.DarkSlateGray;
                 status.Text = await KeyLibraryAuditWorkflow.TryFlushAsync(choice.LibraryId, identity);
             }
             finally { foreach (var identity in identities) identity.Certificate.Dispose(); }
         }
-        catch (Exception ex) { status.Text = "Klartext nicht freigegeben: " + ex.Message; }
+        catch (Exception ex)
+        {
+            ResetCatalog();
+            syncStatus.Text = "Klartext nicht freigegeben. Bitte „Aktualisieren“ wählen.";
+            ShowError(ex.Message);
+        }
         finally { busy = false; sources.IsEnabled = true; refresh.IsEnabled = true; UpdateActions(); }
     }
 }

@@ -11,7 +11,17 @@ public partial class MainWindow
 
     private void OpenKeyLibraryBrowse_Click(object sender, RoutedEventArgs e)
     {
-        try { new KeyLibraryBrowseWindow(this, localGroupTrustDirectory).ShowDialog(); }
+        try
+        {
+            var window = new KeyLibraryBrowseWindow(this, localGroupTrustDirectory);
+            window.ShowDialog();
+            if (window.SetupRequested)
+            {
+                Navigate("Settings");
+                PageSettings.UpdateLayout();
+                VaultSetupStatusBorder.BringIntoView();
+            }
+        }
         catch (Exception exception) { ShowError(exception); }
     }
 

@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using RFiDGear.Builder.Core;
 
@@ -19,99 +19,161 @@ namespace RFiDGear.Builder.App;
 internal sealed class KeyLibraryManagementWindow : Window
 {
     private sealed record GroupChoice(string Id, string Name);
-    private sealed record KeyRow(KeyLibraryEntry Entry, string CustomerName)
-    {
-        public string Name => Entry.Name;
-        public string KeyType => Entry.KeyType;
-        public int Version => Entry.Version;
-        public string Status => Entry.Status;
-        public string Purpose => Entry.Purpose;
-        public string HostSystem => Entry.HostSystem;
-    }
     private readonly OfflineGroupAdministrationStore administration;
     private readonly OfflineGroupTrustStore trust;
     private readonly Guid libraryId;
     private readonly KeyLibrarySyncEndpointStore endpointStore;
     private readonly CentralKeyLibraryCursorStore cursorStore;
+    private readonly Func<IReadOnlyList<WindowsVaultIdentity>> listIdentities;
+    private readonly Func<Guid, string, string> vaultPath;
     private readonly TextBox serverOrigin = new() { MinWidth = 310 };
     private readonly TextBox serverPin = new() { MinWidth = 420, CharacterCasing = CharacterCasing.Upper };
-    private readonly TextBlock centralStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray };
-    private bool syncing;
+    private readonly TextBlock centralStatus = new() { Name = "ManagementSync", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkSlateGray };
+    private readonly TextBlock auditStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock status = new() { Name = "ManagementLocal", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
+    private readonly TextBlock error = new() { Name = "ManagementError", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick };
+    private readonly TextBlock guidance = new() { Name = "ManagementHint", Margin = new Thickness(4, 6, 4, 4), TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox groupSelection = new() { Name = "ManagementGroup", DisplayMemberPath = nameof(GroupChoice.Name) };
     private readonly Button resumeMerge = ActionButton("Zusammenführung fortsetzen");
     private readonly Button reviewMerge = ActionButton("Verschlüsselte Bestände vergleichen");
-    private readonly ComboBox groupSelection = new() { DisplayMemberPath = nameof(GroupChoice.Name), MinWidth = 350 };
-    private readonly ComboBox customerSelection = new() { DisplayMemberPath = nameof(KeyLibraryCustomer.Name), MinWidth = 260 };
-    private readonly DataGrid keys = new() { AutoGenerateColumns = false, IsReadOnly = true,
-        CanUserAddRows = false, CanUserDeleteRows = false, MinHeight = 240, MaxHeight = 430 };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick };
-    private readonly Button create = ActionButton("Verschlüsselte Bibliothek erstmalig anlegen");
+    private readonly Button storeConnection = ActionButton("Bestätigte Zentralverbindung speichern");
+    private readonly Button refresh = ActionButton("Aktualisieren");
+    private readonly Button create = ActionButton("Bibliothek anlegen");
     private readonly Button addCustomer = ActionButton("Kunde anlegen");
     private readonly Button generate = ActionButton("Schlüssel erzeugen");
-    private readonly Button import = ActionButton("Vorhandenen Schlüssel importieren");
+    private readonly Button import = ActionButton("Schlüssel importieren");
     private readonly Button versionGenerate = ActionButton("Neue Version erzeugen");
     private readonly Button versionImport = ActionButton("Neue Version importieren");
-    private readonly Button retire = ActionButton("Version ablösen");
-    private readonly Button compromise = ActionButton("Version als kompromittiert sperren");
-    private readonly Button reveal = ActionButton("Schlüsselwert bewusst anzeigen");
+    private readonly MenuItem retire = new() { Header = "Version ablösen" };
+    private readonly MenuItem compromise = new() { Header = "Als kompromittiert sperren", Foreground = Brushes.Firebrick };
+    private readonly Button reveal = ActionButton("Schlüsselwert anzeigen");
+    private readonly Button statusActions = ActionButton("Status ändern ▾");
+    private readonly KeyLibraryTable table = new();
+    private readonly KeyLibraryDevicePicker device = new();
+    private readonly TabControl sections = new() { Name = "ManagementSections" };
+    private KeyLibrarySnapshot? catalog;
+    private FileRevision? displayedFile;
+    private GroupPolicyCheckpoint? displayedPolicy;
+    private bool syncing;
+    private bool canCreate;
+    private bool pending;
+    private bool hasEndpoint;
+    private string? connectionError;
+
+    // Both entry points hold the same lease and use the registered authority.
+    // Finding a local file only makes the shortcut visible. It grants no access.
+    internal static void ShowFor(Window owner, string directory, Guid id, string? group = null,
+        string? fingerprint = null)
+    {
+        using var lease = CentralGroupPolicyWorkflow.Acquire(id);
+        CentralGroupPolicyWorkflow.RequireNoPolicyPending(id);
+        var trust = new OfflineGroupTrustStore(Path.Combine(directory, id.ToString("N") + ".trust.bin"),
+            id, new WindowsGroupTrustProtection(id));
+        var authority = GroupAdministrationWindow.Authority(directory, id);
+        authority.RequireLocalAuthority(trust);
+        new KeyLibraryManagementWindow(owner, authority, trust, id, group, fingerprint).ShowDialog();
+    }
 
     internal KeyLibraryManagementWindow(Window owner, OfflineGroupAdministrationStore administration,
-        OfflineGroupTrustStore trust, Guid libraryId)
+        OfflineGroupTrustStore trust, Guid libraryId, string? preferredGroup = null,
+        string? preferredDevice = null, Func<IReadOnlyList<WindowsVaultIdentity>>? identities = null,
+        Func<Guid, string, string>? resolveVault = null)
     {
         Owner = owner;
         this.administration = administration;
         this.trust = trust;
         this.libraryId = libraryId;
+        listIdentities = identities ?? WindowsVaultIdentityService.List;
+        vaultPath = resolveVault ?? KeyLibraryVaultStore.DefaultPath;
         endpointStore = new KeyLibrarySyncEndpointStore(
             KeyLibrarySyncEndpointStore.DefaultPath(libraryId), libraryId,
             new WindowsGroupTrustProtection(libraryId, syncState: true));
         cursorStore = new CentralKeyLibraryCursorStore(
             CentralKeyLibraryCursorStore.DefaultPath(libraryId), libraryId,
             new WindowsGroupTrustProtection(libraryId, syncState: true));
-        Title = "SieEncode · Zentrale Schlüsselverwaltung (lokaler Entwicklungsstand)";
-        Width = 990;
-        MaxHeight = 870;
-        SizeToContent = SizeToContent.Height;
+        Title = "SieEncode · Schlüsselbibliothek verwalten";
+        Width = Math.Min(1080, SystemParameters.WorkArea.Width);
+        MinWidth = 800;
+        Height = Math.Min(820, SystemParameters.WorkArea.Height);
+        MinHeight = 600;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        SetResourceReference(BackgroundProperty, "PageBrush");
         CentralGroupPolicyWorkflow.RequireNoPolicyPending(libraryId);
         administration.RequireLocalAuthority(trust);
         Closing += (_, e) => { if (syncing) e.Cancel = true; };
 
-        var root = new StackPanel { Margin = new Thickness(18) };
-        root.Children.Add(Note("Eine verschlüsselte Offline-Bibliothek für alle Kunden. Lokale Änderungen gelten erst nach bestätigt erfolgreichem Abgleich als zentral übernommen."));
-        root.Children.Add(Note("Die signierte Hauptverwaltung und ein separat berechtigtes persönliches Gruppen-Zertifikat sind erforderlich. Alle Versionswechsel sind ausdrücklich; vorhandene Karten, Leser und SIPORT bleiben unverändert."));
-        root.Children.Add(Note("Berechtigte Schlüsselgruppe"));
-        root.Children.Add(groupSelection);
-        root.Children.Add(create);
-        root.Children.Add(Note("Kunden"));
-        var customerBar = new WrapPanel();
-        customerBar.Children.Add(customerSelection);
-        customerBar.Children.Add(addCustomer);
-        root.Children.Add(customerBar);
-        root.Children.Add(Note("Schlüssel und historische Versionen"));
-        keys.Columns.Add(new DataGridTextColumn { Header = "Kunde", Binding = new Binding(nameof(KeyRow.CustomerName)), Width = new DataGridLength(1.4, DataGridLengthUnitType.Star) });
-        keys.Columns.Add(new DataGridTextColumn { Header = "Bezeichnung", Binding = new Binding(nameof(KeyRow.Name)), Width = new DataGridLength(1.5, DataGridLengthUnitType.Star) });
-        keys.Columns.Add(new DataGridTextColumn { Header = "Typ", Binding = new Binding(nameof(KeyRow.KeyType)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        keys.Columns.Add(new DataGridTextColumn { Header = "Version", Binding = new Binding(nameof(KeyRow.Version)), Width = new DataGridLength(0.55, DataGridLengthUnitType.Star) });
-        keys.Columns.Add(new DataGridTextColumn { Header = "Status", Binding = new Binding(nameof(KeyRow.Status)), Width = new DataGridLength(0.8, DataGridLengthUnitType.Star) });
-        keys.Columns.Add(new DataGridTextColumn { Header = "Verwendung", Binding = new Binding(nameof(KeyRow.Purpose)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        keys.Columns.Add(new DataGridTextColumn { Header = "Host", Binding = new Binding(nameof(KeyRow.HostSystem)), Width = new DataGridLength(0.8, DataGridLengthUnitType.Star) });
-        root.Children.Add(keys);
+        var root = new DockPanel { Margin = new Thickness(18, 12, 18, 10) };
+        var top = new StackPanel();
+        var header = new DockPanel();
+        var close = ActionButton("Schließen");
+        close.IsCancel = true;
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        DockPanel.SetDock(refresh, Dock.Right);
+        header.Children.Add(refresh);
+        header.Children.Add(new TextBlock { Text = "Kunden und Schlüssel verwalten", FontSize = 22,
+            FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        top.Children.Add(header);
+        top.Children.Add(device.GroupBar(groupSelection));
+        var summary = new StackPanel { Children = { status, centralStatus, auditStatus } };
+        var banner = new Border { Child = new ScrollViewer { Content = summary, MaxHeight = 82,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(3, 5, 3, 10) };
+        banner.SetResourceReference(StyleProperty, "InfoBanner");
+        top.Children.Add(banner);
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
 
-        var addActions = new WrapPanel();
-        addActions.Children.Add(generate); addActions.Children.Add(import);
-        addActions.Children.Add(versionGenerate); addActions.Children.Add(versionImport);
-        root.Children.Add(addActions);
-        var sensitiveActions = new WrapPanel();
-        sensitiveActions.Children.Add(retire); sensitiveActions.Children.Add(compromise); sensitiveActions.Children.Add(reveal);
-        root.Children.Add(sensitiveActions);
-        var syncSettings = new StackPanel();
-        syncSettings.Children.Add(Note("Einmalige Verbindung der bestehenden Hauptverwaltung. HTTPS und den SHA-256-Fingerabdruck des Serverzertifikats unabhängig prüfen. Keine automatische Vertrauensübernahme!"));
-        syncSettings.Children.Add(Note("HTTPS-Zentrale (z. B. https://server:7443/)"));
-        syncSettings.Children.Add(serverOrigin);
-        syncSettings.Children.Add(Note("Unabhängig bestätigter SHA-256-Fingerabdruck des TLS-Serverzertifikats"));
-        syncSettings.Children.Add(serverPin);
-        var storeConnection = ActionButton("Bestätigte Zentralverbindung speichern");
+        var inventory = new DockPanel();
+        create.SetResourceReference(StyleProperty, "PrimaryButton");
+        generate.SetResourceReference(StyleProperty, "PrimaryButton");
+        var addActions = new WrapPanel { Children = { create, addCustomer, generate, import } };
+        var tasks = new StackPanel { Children = { guidance, addActions } };
+        DockPanel.SetDock(tasks, Dock.Top);
+        inventory.Children.Add(tasks);
+        var menu = new ContextMenu { PlacementTarget = statusActions,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, Items = { retire, compromise } };
+        statusActions.Click += (_, _) => menu.IsOpen = true;
+        var selectedActions = new WrapPanel { Margin = new Thickness(0, 3, 0, 0),
+            Children = { reveal, versionGenerate, versionImport, statusActions } };
+        DockPanel.SetDock(selectedActions, Dock.Bottom);
+        inventory.Children.Add(selectedActions);
+        inventory.Children.Add(table);
+        // Keep the grid virtualized. On small screens the inventory can scroll
+        // as a whole instead of pushing the selected row under the action bar.
+        var inventoryScroll = new ScrollViewer { Content = inventory, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Margin = new Thickness(10) };
+        inventory.MinHeight = 324;
+        SizeChanged += (_, _) => UpdateHintVisibility();
+        inventory.SetBinding(HeightProperty, new System.Windows.Data.Binding(nameof(ScrollViewer.ViewportHeight))
+            { Source = inventoryScroll, Mode = System.Windows.Data.BindingMode.OneWay });
+        sections.Items.Add(new TabItem { Header = "Kunden und Schlüssel", Padding = new Thickness(14, 8, 14, 8),
+            Content = inventoryScroll });
+        var syncSettings = new StackPanel { Margin = new Thickness(14, 5, 14, 12) };
+        syncSettings.Children.Add(Note($"Bibliothek {libraryId:D}"));
+        syncSettings.Children.Add(Note("Bei einem Konflikt beide Bestände vergleichen. Änderungen erst nach der Prüfung bestätigen."));
+        reviewMerge.HorizontalAlignment = HorizontalAlignment.Left;
+        syncSettings.Children.Add(reviewMerge);
+        var connection = new StackPanel();
+        connection.Children.Add(Note("Einmalig einrichten. Prüfen Sie Adresse und Fingerabdruck unabhängig von der Verbindung."));
+        connection.Children.Add(Note("HTTPS-Adresse der Zentrale"));
+        connection.Children.Add(serverOrigin);
+        connection.Children.Add(Note("Bestätigter SHA-256-Fingerabdruck des Serverzertifikats"));
+        connection.Children.Add(serverPin);
+        connection.Children.Add(storeConnection);
+        syncSettings.Children.Add(new Expander { Header = "Zentralverbindung einrichten oder ändern", Content = connection });
+        sections.Items.Add(new TabItem { Header = "Abgleich und Verbindung", Padding = new Thickness(14, 8, 14, 8),
+            Content = new ScrollViewer { Content = syncSettings, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
+        var footer = new DockPanel();
+        DockPanel.SetDock(resumeMerge, Dock.Right);
+        footer.Children.Add(resumeMerge);
+        footer.Children.Add(new ScrollViewer { Content = error, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = 80, VerticalAlignment = VerticalAlignment.Center });
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        root.Children.Add(sections);
+        Content = root;
+
         storeConnection.Click += async (_, _) =>
         {
             if (syncing) return;
@@ -119,42 +181,22 @@ internal sealed class KeyLibraryManagementWindow : Window
             {
                 var proposed = KeyLibrarySyncEndpointStore.Validate(
                     new KeyLibrarySyncEndpoint(libraryId, serverOrigin.Text.Trim(),
-                        serverPin.Text.Trim().ToUpperInvariant()));
+                        string.Concat(serverPin.Text.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant()));
                 if (MessageBox.Show(this,
-                    $"Bitte den folgenden vollständigen Fingerabdruck über einen unabhängigen vertrauenswürdigen Kanal prüfen:\n\n{proposed.ServerCertificateSha256}\n\nIst er unabhängig bestätigt und ist die HTTPS-Adresse die richtige Zentrale?",
+                    $"Bitte den folgenden vollständigen Fingerabdruck über einen unabhängigen vertrauenswürdigen Kanal prüfen:\n\n{proposed.HttpsOrigin}\n{proposed.ServerCertificateSha256}\n\nIst er unabhängig bestätigt und ist die HTTPS-Adresse die richtige Zentrale?",
                     Title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
                     MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 CentralGroupPolicyWorkflow.RequireNoPending(libraryId);
+                administration.RequireLocalAuthority(trust);
                 endpointStore.Save(proposed);
-                centralStatus.Text = "HTTPS-Zentrale lokal hinterlegt. Kryptografischer Abgleich wird versucht.";
-                await SynchronizeCurrentAsync();
+                connectionError = null;
+                hasEndpoint = true;
+                await LoadGroupAsync(device.Access?.DeviceFingerprint);
             }
             catch (Exception exception) { error.Text = exception.Message; }
         };
-        syncSettings.Children.Add(storeConnection);
-        root.Children.Add(new Expander { Header = "Zentralverbindung · HTTPS und Zertifikat",
-            Content = syncSettings, IsExpanded = false, Margin = new Thickness(0, 8, 0, 4) });
-        root.Children.Add(status);
-        root.Children.Add(centralStatus);
-        resumeMerge.Visibility = Visibility.Collapsed;
         resumeMerge.Click += async (_, _) => await SynchronizeCurrentAsync();
-        root.Children.Add(resumeMerge);
         reviewMerge.Click += async (_, _) => await ReviewMergeAsync();
-        root.Children.Add(new Expander { Header = "Erweitert · Bibliotheksbestände abgleichen",
-            Content = reviewMerge, IsExpanded = false, Margin = new Thickness(0, 6, 0, 4) });
-        root.Children.Add(error);
-        var close = ActionButton("Schließen");
-        close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Click += (_, _) => Close();
-        root.Children.Add(close);
-        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-
-        groupSelection.SelectionChanged += async (_, _) =>
-        {
-            if (Execute(Refresh)) await SynchronizeCurrentAsync();
-        };
-        customerSelection.SelectionChanged += (_, _) => Execute(RefreshKeys);
-        keys.SelectionChanged += (_, _) => RefreshActions();
         create.Click += async (_, _) => await ExecuteAndSyncAsync(CreateEmpty);
         addCustomer.Click += async (_, _) => await ExecuteAndSyncAsync(AddCustomer);
         generate.Click += async (_, _) => await ExecuteAndSyncAsync(() => AddKey(generateValue: true));
@@ -169,120 +211,232 @@ internal sealed class KeyLibraryManagementWindow : Window
             var savedEndpoint = endpointStore.Load();
             if (savedEndpoint is not null)
             {
+                hasEndpoint = true;
                 serverOrigin.Text = savedEndpoint.HttpsOrigin;
                 serverPin.Text = savedEndpoint.ServerCertificateSha256;
-                centralStatus.Text = "Zentralverbindung konfiguriert; wird bei Gruppenauswahl geprüft.";
             }
-            else centralStatus.Text = "Offline-Betrieb. Keine bestätigte Zentralverbindung hinterlegt.";
         }
         catch (Exception exception)
         {
             // Corrupted optional connection settings must not make the entire
             // offline key-management window unusable.
-            centralStatus.Text = "Zentralverbindung ungültig; kein automatischer Netzabruf. " +
+            connectionError = "Zentralverbindung ungültig. Kein automatischer Netzabruf. " +
                 exception.Message;
         }
         var policy = trust.LoadOffline();
-        groupSelection.ItemsSource = policy.Policy.Groups.Select(g => new GroupChoice(g.Id, g.Name)).ToArray();
-        var pendingGroup = CentralGroupPolicyWorkflow.PendingMerge(libraryId)?.PendingExpected?.GroupId;
-        if (pendingGroup is not null)
-            groupSelection.SelectedItem = groupSelection.Items.OfType<GroupChoice>().SingleOrDefault(g => g.Id == pendingGroup);
-        else if (groupSelection.Items.Count == 1) groupSelection.SelectedIndex = 0;
-        RefreshActions();
+        var names = policy.Policy.Groups.ToLookup(g => g.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+        var groups = policy.Policy.Groups.Select(g => new GroupChoice(g.Id,
+            names[g.Name.Trim()].Count() > 1 ? $"{g.Name} ({g.Id})" : g.Name)).ToArray();
+        groupSelection.ItemsSource = groups;
+        var intent = CentralGroupPolicyWorkflow.PendingMerge(libraryId);
+        var selectedGroup = intent?.PendingExpected?.GroupId ?? preferredGroup;
+        if (selectedGroup is null)
+        {
+            var local = groups.Where(g => File.Exists(vaultPath(libraryId, g.Id))).ToArray();
+            if (local.Length == 1) selectedGroup = local[0].Id;
+            else if (groups.Length == 1) selectedGroup = groups[0].Id;
+        }
+        groupSelection.SelectedItem = groups.SingleOrDefault(g => g.Id == selectedGroup);
+        groupSelection.SelectionChanged += async (_, _) => await LoadGroupAsync();
+        device.DeviceChanged += async () => await LoadGroupAsync(device.Access?.DeviceFingerprint);
+        refresh.Click += async (_, _) =>
+        {
+            var filter = catalog is null ? null : table.CaptureFilter();
+            var actor = device.Access;
+            var policy = displayedPolicy;
+            await LoadGroupAsync(actor?.DeviceFingerprint);
+            if (catalog is not null && filter is not null && device.Access == actor && displayedPolicy == policy)
+                table.RestoreFilter(filter);
+        };
+        table.SelectionChanged += RefreshActions;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control || catalog is null) return;
+            sections.SelectedIndex = 0;
+            table.FocusSearch();
+            e.Handled = true;
+        };
+        MainWindow.InitializeAutomationContract(this, "LibraryManagement");
+        _ = LoadGroupAsync(intent?.PendingDeviceFingerprint ?? preferredDevice);
     }
 
     private static Button ActionButton(string label) => new() { Content = label, Margin = new Thickness(3) };
     private static TextBlock Note(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 6) };
     private GroupChoice CurrentGroup() => groupSelection.SelectedItem as GroupChoice
         ?? throw new InvalidOperationException("Bitte zuerst die freigegebene Schlüsselgruppe wählen.");
-    private string CurrentPath() => KeyLibraryVaultStore.DefaultPath(libraryId, CurrentGroup().Id);
+    private string CurrentPath() => vaultPath(libraryId, CurrentGroup().Id);
 
     private void RequireAuthority()
     {
         CentralGroupPolicyWorkflow.RequireNoPending(libraryId);
-        administration.RequireLocalAuthority(trust);
+        if (administration.RequireLocalAuthority(trust) != displayedPolicy)
+            throw new ConcurrentFileChangeException("Gruppenstand");
     }
 
-    private T WithIdentities<T>(Func<System.Security.Cryptography.X509Certificates.X509Certificate2[], T> operation)
+    private T WithIdentities<T>(Func<X509Certificate2[], T> operation)
     {
-        var identities = WindowsVaultIdentityService.List();
-        try { return operation(identities.Select(i => i.Certificate).ToArray()); }
+        var identities = listIdentities();
+        try
+        {
+            var identity = device.RequireSelected(identities.Select(i => i.Certificate));
+            var current = trust.LoadOffline();
+            if (current.Checkpoint != displayedPolicy ||
+                KeyLibraryDisclosure.RequireMember(current, CurrentGroup().Id, identity, DateTimeOffset.UtcNow) != device.Access)
+                throw new CryptographicException("Persönlicher Zugang wurde geändert. Bitte aktualisieren.");
+            return operation([identity]);
+        }
         finally { foreach (var identity in identities) identity.Certificate.Dispose(); }
     }
 
-    private KeyLibraryVaultPayload OpenCurrent()
+    private void ClearCatalog()
     {
-        CentralGroupPolicyWorkflow.RequireNoPolicyPending(libraryId);
-        administration.RequireLocalAuthority(trust);
-        var path = CurrentPath();
-        return WithIdentities(ids => KeyLibraryVaultStore.Load(path, trust, CurrentGroup().Id, ids, requireFull: true));
+        catalog = null;
+        displayedFile = null;
+        displayedPolicy = null;
+        canCreate = false;
+        table.SetCatalog(null, resetFilters: true);
+    }
+
+    private async Task LoadGroupAsync(string? preferredDevice = null)
+    {
+        if (syncing) return;
+        ClearCatalog();
+        device.ClearDevices();
+        error.Text = "";
+        status.Text = "";
+        auditStatus.Visibility = Visibility.Collapsed;
+        centralStatus.Text = connectionError ?? (hasEndpoint ? "Noch kein Zentralstand bestätigt." : "Offline · keine Zentrale eingerichtet.");
+        if (groupSelection.SelectedItem is not GroupChoice group)
+        {
+            status.Text = groupSelection.Items.Count == 0
+                ? "Noch keine Gruppe. In der Hauptverwaltung Personen und Geräte freigeben, eine Gruppe anlegen und signiert speichern."
+                : "Bitte eine Schlüsselgruppe wählen.";
+            RefreshActions();
+            return;
+        }
+        if (!Execute(() =>
+        {
+            CentralGroupPolicyWorkflow.RequireNoPolicyPending(libraryId);
+            var intent = CentralGroupPolicyWorkflow.PendingMerge(libraryId);
+            pending = intent is not null;
+            var identities = listIdentities();
+            try
+            {
+                device.Bind(trust.LoadOffline(), group.Id, identities.Select(i => i.Certificate),
+                    requireFull: true, intent?.PendingDeviceFingerprint ?? preferredDevice);
+            }
+            finally { foreach (var identity in identities) identity.Certificate.Dispose(); }
+            if (device.Access is null)
+            {
+                status.Text = device.Items.Count == 0
+                    ? "Kein freigegebenes persönliches Gerät mit vollständigem Kundenzugriff in dieser Gruppe."
+                    : "Bitte den persönlichen Zugang wählen. Nur das gewählte Gerät wird verwendet.";
+                RefreshActions();
+                return;
+            }
+            Refresh();
+        })) return;
+        if (device.Access is not null && (pending || displayedFile is not null))
+            await SynchronizeCurrentAsync();
     }
 
     private void Refresh()
     {
-        error.Text = "";
-        keys.ItemsSource = null;
-        customerSelection.ItemsSource = null;
-        var selected = groupSelection.SelectedItem as GroupChoice;
-        if (selected is null) { status.Text = "Bitte eine Schlüsselgruppe wählen."; RefreshActions(); return; }
-        if (!File.Exists(CurrentPath()))
+        var customer = table.CustomerId;
+        var selected = table.SelectedKey;
+        ClearCatalog();
+        pending = CentralGroupPolicyWorkflow.PendingMerge(libraryId) is not null;
+        if (pending)
         {
-            status.Text = "Noch keine lokale verschlüsselte Schlüsselbibliothek für diese Gruppe vorhanden. Nur eine zentrale Bibliothek pro Verwaltung zulässig.";
+            status.Text = "Die Zusammenführung ist noch offen. Weitere Änderungen sind gesperrt.";
             RefreshActions();
             return;
         }
-        var state = OpenCurrent();
+        CentralGroupPolicyWorkflow.RequireNoPending(libraryId);
+        displayedPolicy = administration.RequireLocalAuthority(trust);
+        var path = CurrentPath();
+        var file = ConcurrentFileWriter.Capture(path);
+        if (!file.Exists)
+        {
+            var directory = Path.GetDirectoryName(path)!;
+            var otherGroup = Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*.key-library.vault.json").Any();
+            if (otherGroup)
+            {
+                status.Text = "Die Bibliothek ist bereits für eine andere Gruppe angelegt. Bitte diese Gruppe auswählen.";
+                RefreshActions();
+                return;
+            }
+            displayedFile = file;
+            canCreate = trust.LoadOffline().Policy.RecoveryDevices.Any(d => d.Enabled);
+            status.Text = canCreate ? "Für diese Gruppe ist noch keine lokale Bibliothek vorhanden."
+                : "Zuerst in der Hauptverwaltung einen separaten Recovery-Zugang freigeben.";
+            RefreshActions();
+            return;
+        }
+        var state = WithIdentities(ids => KeyLibraryVaultStore.Load(path, trust, CurrentGroup().Id, ids, requireFull: true));
         KeyLibraryVault.Validate(state);
-        var customerIds = state.Catalog.Keys.Select(k => k.CustomerId)
-            .Except(state.Catalog.Customers.Select(c => c.CustomerId)).Distinct();
-        var customers = state.Catalog.Customers
-            .Concat(customerIds.Select(id => new KeyLibraryCustomer(id, "Unbenannter Kunde " + id.ToString("N")[..8])))
-            .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        var prior = (customerSelection.SelectedItem as KeyLibraryCustomer)?.CustomerId;
-        customerSelection.ItemsSource = customers;
-        customerSelection.SelectedItem = customers.FirstOrDefault(c => c.CustomerId == prior) ??
-            (customers.Length == 1 ? customers[0] : null);
-        status.Text = $"Lokaler Vault geöffnet · Revision {state.Catalog.Revision} · {state.Catalog.Keys.Length} Schlüsselversionen · Zentralstatus separat darunter. Geheimwerte werden nicht in der Übersicht ausgegeben.";
-        RefreshKeys();
+        Display(state.Catalog, file, customer, selected is null ? null : new(selected.KeyId, selected.Version));
     }
 
-    private void RefreshKeys()
+    private void Display(KeyLibrarySnapshot snapshot, FileRevision file, Guid? customer, KeyLibraryAddress? select)
     {
-        var selection = (customerSelection.SelectedItem as KeyLibraryCustomer)?.CustomerId;
-        var current = groupSelection.SelectedItem is GroupChoice && File.Exists(CurrentPath())
-            ? OpenCurrent() : null;
-        var names = current?.Catalog.Customers.ToDictionary(c => c.CustomerId, c => c.Name)
-            ?? new Dictionary<Guid, string>();
-        keys.ItemsSource = current?.Catalog.Keys
-            .Where(k => selection is null || k.CustomerId == selection)
-            .OrderBy(k => k.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(k => k.KeyId).ThenBy(k => k.Version)
-            .Select(k => new KeyRow(k, names.GetValueOrDefault(k.CustomerId, "Unbenannter Kunde " + k.CustomerId.ToString("N")[..8])))
-            .ToArray();
+        RequireAuthority();
+        if (snapshot.LibraryId != libraryId || ConcurrentFileWriter.Capture(CurrentPath()) != file)
+            throw new ConcurrentFileChangeException(CurrentPath());
+        catalog = snapshot;
+        displayedFile = file;
+        canCreate = false;
+        var account = device.Visibility == Visibility.Visible ? "" : device.SelectedLabel + "   |   ";
+        status.Text = $"Lokal · Katalog {snapshot.Revision}   |   {account}" +
+            KeyLibraryDevicePicker.Permissions(device.Access!);
+        if (customer is null && snapshot.Customers.Length == 1)
+            customer = snapshot.Customers[0].CustomerId;
+        table.SetCatalog(snapshot, customer, select, resetFilters: true);
         RefreshActions();
     }
 
     private void RefreshActions()
     {
-        var group = groupSelection.SelectedItem is GroupChoice;
-        var exists = group && File.Exists(CurrentPath());
-        var entry = (keys.SelectedItem as KeyRow)?.Entry;
-        bool pending;
-        try { pending = CentralGroupPolicyWorkflow.PendingMerge(libraryId) is not null; }
-        catch (Exception exception) { pending = true; error.Text = exception.Message; }
+        var loaded = catalog is not null;
+        var selected = table.SelectedKey;
+        var ready = !syncing && !pending;
+        var editable = ready && loaded;
+        groupSelection.IsEnabled = !syncing && !pending;
+        device.IsEnabled = !syncing && !pending;
+        refresh.IsEnabled = !syncing;
+        storeConnection.IsEnabled = ready;
+        UpdateHintVisibility();
+        serverOrigin.IsEnabled = serverPin.IsEnabled = ready;
         resumeMerge.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        resumeMerge.IsEnabled = pending && !syncing && group;
-        var editable = !syncing && !pending;
-        reviewMerge.IsEnabled = editable && exists;
-        create.IsEnabled = editable && group && !exists;
-        addCustomer.IsEnabled = editable && exists;
-        generate.IsEnabled = import.IsEnabled = editable && exists &&
-            customerSelection.SelectedItem is KeyLibraryCustomer;
-        versionGenerate.IsEnabled = versionImport.IsEnabled = editable && exists && entry is not null;
-        retire.IsEnabled = editable && exists && entry is { Status: KeyLibraryContracts.Active };
-        compromise.IsEnabled = editable && exists && entry is not null &&
-            entry.Status != KeyLibraryContracts.Compromised;
-        reveal.IsEnabled = editable && exists && entry is not null;
+        resumeMerge.IsEnabled = pending && !syncing && device.Access is not null;
+        reviewMerge.IsEnabled = editable && hasEndpoint;
+        create.Visibility = canCreate ? Visibility.Visible : Visibility.Collapsed;
+        create.IsEnabled = ready && canCreate;
+        table.Visibility = addCustomer.Visibility = loaded ? Visibility.Visible : Visibility.Collapsed;
+        addCustomer.IsEnabled = editable;
+        generate.Visibility = import.Visibility = loaded && table.HasCustomers ? Visibility.Visible : Visibility.Collapsed;
+        generate.IsEnabled = import.IsEnabled = editable && table.CustomerId.HasValue;
+        reveal.Visibility = statusActions.Visibility = versionGenerate.Visibility = versionImport.Visibility =
+            loaded && selected is not null ? Visibility.Visible : Visibility.Collapsed;
+        versionGenerate.IsEnabled = versionImport.IsEnabled = editable && selected is not null;
+        retire.IsEnabled = editable && selected is { Status: KeyLibraryContracts.Active };
+        compromise.IsEnabled = editable && selected is not null && selected.Status != KeyLibraryContracts.Compromised;
+        statusActions.IsEnabled = retire.IsEnabled || compromise.IsEnabled;
+        reveal.IsEnabled = editable && selected is not null && device.Access?.CanView == true;
+        reveal.ToolTip = device.Access?.CanView == false ? "Für dieses Gerät ist keine Klartextanzeige freigegeben." : null;
+        ToolTipService.SetShowOnDisabled(reveal, true);
+        guidance.Text = pending ? "Warten Sie die Bestätigung ab oder wählen Sie „Zusammenführung fortsetzen“."
+            : canCreate ? "Nur für ein neues Team anlegen. Eine bestehende Zentrale unter „Abgleich und Verbindung“ einrichten."
+            : !loaded ? "Für Änderungen brauchen Sie den Verwaltungsschlüssel und einen persönlichen Zugang zur Gruppe."
+            : !table.HasCustomers ? "Legen Sie zuerst einen Kunden an. Danach können Sie Schlüssel importieren oder erzeugen."
+            : table.CustomerId is null ? "Wählen Sie für einen neuen Schlüssel zuerst den Kunden. Zur Bearbeitung eine vorhandene Version markieren."
+            : "Für einen neuen Schlüssel „Schlüssel erzeugen“ oder „Schlüssel importieren“ wählen. Für eine neue Version die vorhandene Zeile markieren.";
+    }
+
+    private void UpdateHintVisibility()
+    {
+        guidance.Visibility = ActualHeight is > 0 and < 700 && table.HasCustomers && table.SelectedKey is not null
+            ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void CreateEmpty()
@@ -304,71 +458,104 @@ internal sealed class KeyLibraryManagementWindow : Window
         Refresh();
     }
 
-    private void Commit(Func<KeyLibraryVaultPayload, KeyLibraryVaultPayload> edit)
+    private void Commit(Func<KeyLibraryVaultPayload,
+        (KeyLibraryVaultPayload Next, Guid Customer, KeyLibraryAddress? Key)> edit)
     {
         RequireAuthority();
         var group = CurrentGroup();
         var path = CurrentPath();
-        var expected = ConcurrentFileWriter.Capture(path);
-        if (!expected.Exists) throw new FileNotFoundException("Schlüsselbibliothek fehlt.", path);
+        // Compare with the revision the operator actually saw, not a fresh
+        // revision captured after a confirmation or a long-running prompt.
+        var expected = displayedFile;
+        if (expected is not { Exists: true } || ConcurrentFileWriter.Capture(path) != expected)
+            throw new ConcurrentFileChangeException(path);
         WithIdentities(ids =>
         {
             var original = KeyLibraryVaultStore.Load(path, trust, group.Id, ids, requireFull: true);
+            if (ConcurrentFileWriter.Capture(path) != expected || original.Catalog.Revision != catalog?.Revision)
+                throw new ConcurrentFileChangeException(path);
+            (KeyLibraryVaultPayload Next, Guid Customer, KeyLibraryAddress? Key) result;
+            try { result = edit(original); }
+            catch (InvalidDataException ex)
+            {
+                // A rejected input (e.g. duplicate customer) must not lose the
+                // user's selection. A changed policy or file still fails closed.
+                RequireAuthority();
+                if (ConcurrentFileWriter.Capture(path) != expected)
+                    throw new ConcurrentFileChangeException(path);
+                error.Text = ex.Message;
+                return false;
+            }
+            var (next, customer, key) = result;
             var reconciled = cursorStore.ReadReconciledHead();
             if (trust.LoadOffline().Policy.CustomerScopesEnabled && reconciled is not null &&
                 reconciled.GroupId == group.Id && reconciled.Policy == trust.LoadOffline().Checkpoint)
                 KeyLibraryMergeReferenceStore.PreserveExistingBase(path, cursorStore, reconciled, expected);
-            var next = edit(original);
             var authorization = administration.SignKeyLibraryMutation(trust,
                 "update", group.Id, expected, next);
-            KeyLibraryVaultStore.Update(path, next, trust, group.Id, ids,
+            var written = KeyLibraryVaultStore.Update(path, next, trust, group.Id, ids,
                 expected, DateTimeOffset.UtcNow, authorization, administration);
             var verified = KeyLibraryVaultStore.Load(path, trust, group.Id, ids, requireFull: true);
             if (verified.Catalog.Revision != next.Catalog.Revision)
                 throw new InvalidDataException("Gespeicherte Bibliotheksrevision stimmt nicht mit der Änderung überein.");
+            Display(verified.Catalog, written, customer, key);
             return true;
         });
-        Refresh();
     }
 
     private void AddCustomer()
     {
-        var name = TextEntryPrompt.Show(this, "Kunden anlegen", "Kundenbezeichnung (unveränderliche Kunden-ID wird automatisch erstellt)", "");
+        var name = TextEntryPrompt.Show(this, "Kunde anlegen", "Name des Kunden", "");
         if (name is null) return;
-        Commit(current => KeyLibraryEditing.AddCustomer(current, name).Next);
+        Commit(current =>
+        {
+            var result = KeyLibraryEditing.AddCustomer(current, name);
+            return (result.Next, result.Customer.CustomerId, null);
+        });
     }
 
     private void AddKey(bool generateValue)
     {
-        if (customerSelection.SelectedItem is not KeyLibraryCustomer customer)
+        if (table.CustomerId is not Guid customer || table.CustomerName is not string name)
             throw new InvalidOperationException("Bitte zuerst einen Kunden wählen.");
-        var input = KeyLibraryEntryPrompt.Show(this, generateValue, null);
+        var input = KeyLibraryEntryPrompt.Show(this, name, generateValue, null);
         if (input is null) return;
-        Commit(current => generateValue
-            ? KeyLibraryEditing.GenerateNew(current, customer.CustomerId, input.Name, input.KeyType, input.Purpose, input.HostSystem).Next
-            : KeyLibraryEditing.ImportNew(current, customer.CustomerId, input.Name, input.KeyType, input.Purpose, input.HostSystem, input.Secret).Next);
+        Commit(current =>
+        {
+            var result = generateValue
+                ? KeyLibraryEditing.GenerateNew(current, customer, input.Name, input.KeyType, input.Purpose, input.HostSystem)
+                : KeyLibraryEditing.ImportNew(current, customer, input.Name, input.KeyType, input.Purpose, input.HostSystem, input.Secret);
+            return (result.Next, customer, result.Key);
+        });
     }
 
-    private KeyLibraryEntry SelectedKey() => (keys.SelectedItem as KeyRow)?.Entry
+    private KeyLibraryEntry SelectedKey() => table.SelectedKey
         ?? throw new InvalidOperationException("Bitte zuerst einen Schlüssel auswählen.");
 
     private void AddVersion(bool generateValue)
     {
         var selected = SelectedKey();
-        var input = KeyLibraryEntryPrompt.Show(this, generateValue, selected);
+        var latest = catalog!.Keys.Where(k => k.KeyId == selected.KeyId).MaxBy(k => k.Version)!;
+        var input = KeyLibraryEntryPrompt.Show(this, table.SelectedCustomerName!, generateValue, latest);
         if (input is null) return;
-        Commit(current => KeyLibraryEditing.AddVersion(current, selected.KeyId,
-            generateValue ? KeyVaultService.GenerateKey(selected.KeyType) : input.Secret).Next);
+        Commit(current =>
+        {
+            var result = KeyLibraryEditing.AddVersion(current, selected.KeyId,
+                generateValue ? KeyVaultService.GenerateKey(selected.KeyType) : input.Secret);
+            return (result.Next, selected.CustomerId, result.Key);
+        });
     }
 
     private void SetStatus(string nextStatus)
     {
         var selected = SelectedKey();
         if (MessageBox.Show(this,
-            $"Schlüssel {selected.Name}, v{selected.Version} wirklich auf '{nextStatus}' setzen? Das ändert keine bestehenden Karten, Leser oder Hostsysteme. Eine kompromittierte Version kann nicht reaktiviert werden.",
+            $"{table.SelectedCustomerName} · {selected.Name} · v{selected.Version}\nID {selected.KeyId:D}\n\n" +
+            $"Status dauerhaft auf „{KeyLibraryTable.DescribeStatus(nextStatus)}“ setzen? " +
+            "Eine spätere Reaktivierung ist ausgeschlossen. Karten, Leser und Hostsysteme bleiben unverändert.",
             Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        Commit(current => KeyLibraryEditing.SetStatus(current,
-            new KeyLibraryAddress(selected.KeyId, selected.Version), nextStatus));
+        var key = new KeyLibraryAddress(selected.KeyId, selected.Version);
+        Commit(current => (KeyLibraryEditing.SetStatus(current, key, nextStatus), selected.CustomerId, key));
     }
 
     private async Task RevealAsync()
@@ -382,43 +569,36 @@ internal sealed class KeyLibraryManagementWindow : Window
             var selected = SelectedKey();
             var group = CurrentGroup().Id;
             var path = CurrentPath();
-            var policy = trust.LoadOffline();
-            var file = ConcurrentFileWriter.Capture(path);
-            identities = WindowsVaultIdentityService.List().ToArray();
-            X509Certificate2? identity = null;
-            KeyLibraryDisclosureAccess? actor = null;
-            KeyLibraryVaultPayload? current = null;
-            foreach (var candidate in identities)
-            {
-                try
-                {
-                    var access = KeyLibraryDisclosure.RequireMember(policy, group, candidate.Certificate, DateTimeOffset.UtcNow);
-                    if (!access.CanView) continue;
-                    current = KeyLibraryVaultStore.Load(path, trust, group, [candidate.Certificate], requireFull: true);
-                    identity = candidate.Certificate; actor = access; break;
-                }
-                catch (CryptographicException) { }
-            }
-            if (identity is null || actor is null || current is null)
+            var file = displayedFile ?? throw new ConcurrentFileChangeException(path);
+            var policy = displayedPolicy ?? throw new ConcurrentFileChangeException(path);
+            var revision = catalog?.Revision ?? throw new ConcurrentFileChangeException(path);
+            if (device.Access is not { CanView: true } actor)
                 throw new CryptographicException("Die persönliche Freigabe für die Klartextanzeige fehlt.");
-            if (ConcurrentFileWriter.Capture(path) != file || trust.LoadOffline().Checkpoint != policy.Checkpoint ||
-                current.Catalog.Keys.SingleOrDefault(k => k.KeyId == selected.KeyId && k.Version == selected.Version) != selected)
-                throw new ConcurrentFileChangeException(path);
-            var revision = current.Catalog.Revision;
-            current = null;
+            identities = listIdentities().ToArray();
+            var identity = device.RequireSelected(identities.Select(i => i.Certificate));
             var warning = selected.Status == KeyLibraryContracts.Active ? "" :
                 "\n\nHistorische oder kompromittierte Version: nicht für neue produktive Konfigurationen verwenden.";
             if (MessageBox.Show(this,
-                $"Schlüsselwert für {selected.Name} v{selected.Version} bewusst im Klartext anzeigen? Die Anforderung wird lokal protokolliert. Kopien bleiben außerhalb des Vaults verfügbar." + warning,
+                $"{table.SelectedCustomerName} · {selected.Name} · v{selected.Version}\nID {selected.KeyId:D}\n\n" +
+                "Schlüsselwert im Klartext anzeigen? Die Anforderung wird lokal protokolliert. Kopien bleiben außerhalb der Bibliothek verfügbar." + warning,
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             string ReadAndRecord(bool copying) => KeyLibraryAuditWorkflow.ReadAndRecord(
-                libraryId, group, path, trust, identity, actor, policy.Checkpoint,
+                libraryId, group, path, trust, identity, actor, policy,
                 revision, file, selected, copying, administration);
             var value = ReadAndRecord(false);
             new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy, () => ReadAndRecord(true)).ShowDialog();
-            status.Text = await KeyLibraryAuditWorkflow.TryFlushAsync(libraryId, identity);
+            error.Text = "";
+            auditStatus.Text = await KeyLibraryAuditWorkflow.TryFlushAsync(libraryId, identity);
+            auditStatus.Visibility = Visibility.Visible;
         }
-        catch (Exception exception) { error.Text = "Klartextanforderung nicht abgeschlossen: " + exception.Message; }
+        catch (Exception exception)
+        {
+            ClearCatalog();
+            status.Text = "Klartextanforderung abgewiesen. Bitte „Aktualisieren“ wählen.";
+            centralStatus.Text = "Keine aktuelle Bestätigung der Zentrale.";
+            auditStatus.Visibility = Visibility.Collapsed;
+            error.Text = exception.Message;
+        }
         finally
         {
             foreach (var item in identities) item.Certificate.Dispose();
@@ -426,7 +606,7 @@ internal sealed class KeyLibraryManagementWindow : Window
         }
     }
 
-    // Parent GroupAdministrationWindow holds the shared library lease for
+    // ShowFor holds the shared library lease for
     // this modal window. Never acquire a second lease or run a normal sync
     // during the preview, confirmation or staging operation.
     private async Task ReviewMergeAsync()
@@ -449,20 +629,12 @@ internal sealed class KeyLibraryManagementWindow : Window
             var policy = GroupEnrollmentPackages.Validate(enrollment);
             if (basis.GroupId != group || basis.Policy != policy.Checkpoint || !policy.Policy.CustomerScopesEnabled)
                 throw new InvalidOperationException("Zusammenführung benötigt den aktuellen abgeglichenen Kundenbereich.");
-            identities = WindowsVaultIdentityService.List().ToArray();
-            X509Certificate2? member = null;
-            foreach (var candidate in identities)
-            {
-                try
-                {
-                    var access = KeyLibraryDisclosure.RequireMember(policy, group, candidate.Certificate, DateTimeOffset.UtcNow);
-                    if (!policy.Policy.People.Single(p => p.Id == access.PersonId).AllKeyLibraryCustomers) continue;
-                    _ = KeyLibraryVaultStore.Load(localPath, trust, group, [candidate.Certificate], requireFull: true);
-                    member = candidate.Certificate; break;
-                }
-                catch (CryptographicException) { }
-            }
-            if (member is null) throw new CryptographicException("Vollständiger persönlicher Bibliothekszugang fehlt.");
+            identities = listIdentities().ToArray();
+            var member = device.RequireSelected(identities.Select(i => i.Certificate));
+            var access = KeyLibraryDisclosure.RequireMember(policy, group, member, DateTimeOffset.UtcNow);
+            if (access != device.Access || !policy.Policy.People.Single(p => p.Id == access.PersonId).AllKeyLibraryCustomers)
+                throw new CryptographicException("Vollständiger persönlicher Bibliothekszugang fehlt.");
+            _ = KeyLibraryVaultStore.Load(localPath, trust, group, [member], requireFull: true);
 
             using var transport = new KeyLibraryHttpsTransport(new Uri(endpoint.HttpsOrigin), libraryId,
                 endpoint.ServerCertificateSha256, member);
@@ -591,8 +763,7 @@ internal sealed class KeyLibraryManagementWindow : Window
                 catch (UnauthorizedAccessException) { error.Text += " Verschlüsselter Prüfbestand konnte nicht entfernt werden."; }
             }
             syncing = false;
-            groupSelection.IsEnabled = true;
-            RefreshActions();
+            UpdatePendingState();
         }
         if (staged) await SynchronizeCurrentAsync();
     }
@@ -604,12 +775,14 @@ internal sealed class KeyLibraryManagementWindow : Window
             error.Text = "Zentraler Abgleich läuft. Bitte zuerst den aktuellen Revisionsstand abwarten.";
             return;
         }
-        if (Execute(action)) await SynchronizeCurrentAsync();
+        var before = displayedFile;
+        if (Execute(action) && displayedFile != before)
+            await SynchronizeCurrentAsync();
     }
 
     private async Task SynchronizeCurrentAsync()
     {
-        if (syncing || groupSelection.SelectedItem is not GroupChoice group) return;
+        if (syncing || groupSelection.SelectedItem is not GroupChoice group || device.Access is null) return;
         bool mergePending;
         try
         {
@@ -632,39 +805,30 @@ internal sealed class KeyLibraryManagementWindow : Window
             return;
         }
 
+        auditStatus.Visibility = Visibility.Collapsed;
+        centralStatus.Text = "Abgleich läuft. Noch keine zentrale Bestätigung.";
         syncing = true;
-        groupSelection.IsEnabled = false;
         RefreshActions();
         WindowsVaultIdentity[] identities = [];
         try
         {
-            identities = WindowsVaultIdentityService.List().ToArray();
+            identities = listIdentities().ToArray();
+            var certificate = device.RequireSelected(identities.Select(i => i.Certificate));
             if (mergePending)
             {
                 centralStatus.Text = "Ausstehende Zusammenführung wird geprüft und fortgesetzt.";
                 var head = await CentralGroupPolicyWorkflow.ResumeMergeUnderLeaseAsync(libraryId,
-                    group.Id, trust, administration, identities.Select(i => i.Certificate));
+                    group.Id, trust, administration, [certificate]);
                 centralStatus.Text = $"Zusammenführung zentral bestätigt · Katalogrevision {head.CatalogRevision}, Serverrevision {head.CentralRevision}";
-                Refresh();
+                Execute(Refresh);
                 return; // Do not run normal upload/download in the same pass.
             }
-            CentralGroupPolicyWorkflow.RequireNoPending(libraryId);
-            var policy = trust.LoadOffline().Policy;
-            var allowedGroup = policy.Groups.SingleOrDefault(g => g.Id == group.Id)
-                ?? throw new CryptographicException("Signierte Schlüsselgruppe fehlt.");
-            var permitted = policy.People.Where(p => p.Enabled &&
-                    (!policy.CustomerScopesEnabled || p.AllKeyLibraryCustomers) &&
-                    allowedGroup.Members.Contains(p.Id, StringComparer.Ordinal))
-                .SelectMany(p => p.Devices).Where(d => d.Enabled)
-                .Select(d => d.Fingerprint).ToHashSet(StringComparer.Ordinal);
-            var certificate = identities.Select(i => i.Certificate)
-                .FirstOrDefault(c => c.HasPrivateKey &&
-                    permitted.Contains(CertificateVaultService.Fingerprint(c)));
-            if (certificate is null)
-            {
-                centralStatus.Text = "Zentralabgleich nicht möglich: Kein aktives persönliches Gruppen-Zertifikat auf diesem Windows-Benutzer.";
-                return;
-            }
+            RequireAuthority();
+            var policy = trust.LoadOffline();
+            var active = KeyLibraryDisclosure.RequireMember(policy, group.Id, certificate, DateTimeOffset.UtcNow);
+            if (active != device.Access || policy.Policy.CustomerScopesEnabled &&
+                !policy.Policy.People.Single(p => p.Id == active.PersonId).AllKeyLibraryCustomers)
+                throw new CryptographicException("Persönliche Freigabe wurde geändert.");
             using var transport = new KeyLibraryHttpsTransport(
                 new Uri(endpoint.HttpsOrigin), libraryId,
                 endpoint.ServerCertificateSha256, certificate);
@@ -684,11 +848,11 @@ internal sealed class KeyLibraryManagementWindow : Window
                 KeyLibrarySyncOutcome.AdministrationRequired =>
                     "Lokaler Stand noch nicht zentral bestätigt: gültige Verwaltungsfreigabe erforderlich.",
                 KeyLibrarySyncOutcome.Conflict =>
-                    "Zentraler Konflikt: Unterschiedliche Bibliotheksstände. Kein Schlüssel wurde automatisch überschrieben.",
+                    "Konflikt mit der Zentrale. Unter „Abgleich und Verbindung“ die Bestände vergleichen. Es wurde nichts überschrieben.",
                 _ => "Zentraler Abgleich liefert keinen eindeutigen Status."
             };
+            if (result.Outcome == KeyLibrarySyncOutcome.Downloaded) Execute(Refresh);
             centralStatus.Text += await KeyLibraryAuditWorkflow.FlushAsync(libraryId, transport, certificate);
-            if (result.Outcome == KeyLibrarySyncOutcome.Downloaded) Refresh();
         }
         catch (HttpRequestException)
         {
@@ -717,9 +881,15 @@ internal sealed class KeyLibraryManagementWindow : Window
         {
             foreach (var identity in identities) identity.Certificate.Dispose();
             syncing = false;
-            groupSelection.IsEnabled = true;
-            RefreshActions();
+            UpdatePendingState();
         }
+    }
+
+    private void UpdatePendingState()
+    {
+        try { pending = CentralGroupPolicyWorkflow.PendingMerge(libraryId) is not null; }
+        catch (Exception ex) { pending = true; error.Text = ex.Message; }
+        RefreshActions();
     }
 
     private bool Execute(Action operation)
@@ -728,14 +898,19 @@ internal sealed class KeyLibraryManagementWindow : Window
         catch (Exception ex)
         {
             error.Text = ex.Message;
-            status.Text = "Vorgang nicht vollständig bestätigt. Bei Speicher-/Prüffehlern den aktuellen Bibliotheksstand erneut öffnen und die Revision kontrollieren; es kann bereits eine Änderung geschrieben worden sein.";
+            ClearCatalog();
+            status.Text = "Vorgang nicht bestätigt. Bitte „Aktualisieren“ wählen und die lokale Revision prüfen.";
+            centralStatus.Text = "Keine aktuelle Bestätigung der Zentrale.";
             RefreshActions();
             return false;
         }
     }
 }
 
-internal sealed record KeyLibraryEntryInput(string Name, string KeyType, string Purpose, string HostSystem, string Secret);
+internal sealed record KeyLibraryEntryInput(string Name, string KeyType, string Purpose, string HostSystem, string Secret)
+{
+    public override string ToString() => "KeyLibraryEntryInput([REDACTED])";
+}
 
 internal sealed class KeyLibraryEntryPrompt : Window
 {
@@ -745,7 +920,7 @@ internal sealed class KeyLibraryEntryPrompt : Window
     private readonly TextBox host = new();
     private readonly PasswordBox secret = new();
     private KeyLibraryEntryInput? result;
-    private KeyLibraryEntryPrompt(Window owner, bool generateValue, KeyLibraryEntry? previous)
+    private KeyLibraryEntryPrompt(Window owner, string customer, bool generateValue, KeyLibraryEntry? previous)
     {
         Owner = owner;
         Title = previous is null ? generateValue ? "Neuen Schlüssel erzeugen" : "Vorhandenen Schlüssel importieren"
@@ -753,6 +928,7 @@ internal sealed class KeyLibraryEntryPrompt : Window
         Width = 580; MaxHeight = 650; SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock { Text = "Kunde · " + customer, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         if (previous is null)
         {
             panel.Children.Add(Note("Eindeutige Schlüsselbezeichnung")); panel.Children.Add(name);
@@ -760,10 +936,17 @@ internal sealed class KeyLibraryEntryPrompt : Window
             panel.Children.Add(Note("Verwendungszweck (z. B. PICC oder Application)")); panel.Children.Add(purpose);
             panel.Children.Add(Note("Hostsystem (z. B. SIPORT)")); panel.Children.Add(host);
         }
-        else panel.Children.Add(Note($"Bestehende Schlüssel-ID {previous.KeyId:D}, Typ {previous.KeyType}, derzeit v{previous.Version}. Eine neue Version ändert keine Projektbindung automatisch."));
+        else panel.Children.Add(Note($"{previous.Name} · {previous.KeyType}\nID {previous.KeyId:D}\n" +
+            $"Neueste Version v{previous.Version}. Die neue Version ersetzt keine Projektbindung und löst ältere Versionen nicht automatisch ab."));
         if (!generateValue)
         {
-            panel.Children.Add(Note("Hex-Schlüsselwert (verdeckt; wird ausschließlich verschlüsselt gespeichert)"));
+            var instruction = Note("");
+            void DescribeFormat() => instruction.Text = "Verdeckter Schlüsselwert · " +
+                ((previous?.KeyType ?? type.SelectedItem as string) == "DF_KEY_3K3DES" ? "48" : "32") +
+                " Hex-Zeichen ohne Leerzeichen";
+            type.SelectionChanged += (_, _) => DescribeFormat();
+            DescribeFormat();
+            panel.Children.Add(instruction);
             panel.Children.Add(secret);
         }
         var warning = Note("Der neue Stand wird nur lokal gespeichert und ist noch nicht zentral bestätigt. Niemals echte Kundenschlüssel in einem Entwicklungs-/Testlauf verwenden.");
@@ -776,24 +959,29 @@ internal sealed class KeyLibraryEntryPrompt : Window
         {
             var chosenType = previous?.KeyType ?? type.SelectedItem as string ?? "";
             var chosenName = previous?.Name ?? name.Text.Trim();
-            if (string.IsNullOrWhiteSpace(chosenName) || chosenType.Length == 0 || !generateValue && string.IsNullOrWhiteSpace(secret.Password))
+            var value = generateValue ? "" : secret.Password.Trim();
+            if (string.IsNullOrWhiteSpace(chosenName) || chosenType.Length == 0)
             {
-                MessageBox.Show(this, "Bitte alle erforderlichen Felder ausfüllen.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, "Bitte Schlüsselbezeichnung und Typ angeben.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            result = new KeyLibraryEntryInput(chosenName, chosenType, purpose.Text.Trim(),
-                host.Text.Trim(), generateValue ? "" : secret.Password.Trim());
+            if (!generateValue && (value.Length != (chosenType == "DF_KEY_3K3DES" ? 48 : 32) || !value.All(Uri.IsHexDigit)))
+            {
+                MessageBox.Show(this, "Bitte Anzahl und Format der Hex-Zeichen prüfen.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            result = new KeyLibraryEntryInput(chosenName, chosenType, purpose.Text.Trim(), host.Text.Trim(), value);
             secret.Clear();
             DialogResult = true;
         };
         cancel.Click += (_, _) => DialogResult = false;
         Closed += (_, _) => secret.Clear();
-        Content = panel;
+        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    internal static KeyLibraryEntryInput? Show(Window owner, bool generateValue, KeyLibraryEntry? previous)
+    internal static KeyLibraryEntryInput? Show(Window owner, string customer, bool generateValue, KeyLibraryEntry? previous)
     {
-        var dialog = new KeyLibraryEntryPrompt(owner, generateValue, previous);
+        var dialog = new KeyLibraryEntryPrompt(owner, customer, generateValue, previous);
         return dialog.ShowDialog() == true ? dialog.result : null;
     }
 
@@ -811,24 +999,32 @@ internal sealed class KeyLibrarySecretViewWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(18) };
         panel.Children.Add(new TextBlock { Text = "Sichtbarer Geheimwert – nur für berechtigte Personen. Eine Kopie in der Zwischenablage bleibt möglicherweise auch nach dem Schließen erhalten. Keine automatische Änderung an Karten, Lesern oder SIPORT.", TextWrapping = TextWrapping.Wrap });
-        var display = new TextBlock { Text = value, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) };
+        var display = new TextBlock { Name = "VisibleSecret", Text = value, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12) };
         panel.Children.Add(display);
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         var copy = new Button { Content = "Für Hostkonfiguration kopieren" };
         copy.IsEnabled = allowCopy;
-        if (!allowCopy)
-            panel.Children.Add(new TextBlock { Text = "Ihre Freigabe erlaubt das Anzeigen, aber kein Kopieren.", TextWrapping = TextWrapping.Wrap });
+        var result = new TextBlock { Name = "CopyStatus", TextWrapping = TextWrapping.Wrap,
+            Text = allowCopy ? "" : "Ihre Freigabe erlaubt das Anzeigen, aber kein Kopieren." };
+        panel.Children.Add(result);
         copy.Click += (_, _) =>
         {
-            if (!allowCopy) return;
-            try { Clipboard.SetText(verifyCopy()); }
-            catch (Exception exception)
+            if (!allowCopy || !copy.IsEnabled) return;
+            try
             {
-                MessageBox.Show(this, "Kopieren nicht abgeschlossen: " + exception.Message,
-                    Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                var verified = verifyCopy();
+                Clipboard.SetText(verified);
+                result.Text = "Kopiert. Bitte die Zwischenablage nach der Verwendung leeren.";
+            }
+            catch (Exception)
+            {
+                display.Text = "";
+                copy.IsEnabled = false;
+                result.Foreground = Brushes.Firebrick;
+                result.Text = "Kopieren nicht bestätigt. Bitte die Zwischenablage prüfen, das Fenster schließen und die Bibliothek aktualisieren.";
             }
         };
-        var close = new Button { Content = "Schließen" };
+        var close = new Button { Content = "Schließen", IsCancel = true };
         close.Click += (_, _) => Close();
         actions.Children.Add(copy); actions.Children.Add(close); panel.Children.Add(actions);
         Closed += (_, _) => display.Text = "";

@@ -58,7 +58,15 @@ internal sealed partial class GroupAdministrationWindow : Window
         });
         status.Text = "Bitte eine bestehende Verwaltung wählen. Eine neue unabhängige Bibliothek nur anlegen, wenn noch keine für dieses Team vorhanden ist.";
         root.Children.Add(Note("1 · Meine verwaltete Bibliothek auswählen (bei genau einer automatisch geladen)"));
-        root.Children.Add(libraries);
+        var libraryBar = new DockPanel();
+        var libraryActions = new WrapPanel();
+        libraryActions.Children.Add(Action("Schlüsselbibliothek verwalten", OpenKeyLibraryManagement));
+        libraryActions.Children.Add(Action("Aktivitätsprotokoll ansehen", OpenAuditReview));
+        DockPanel.SetDock(libraryActions, Dock.Right);
+        libraryBar.Children.Add(libraryActions);
+        libraries.MinWidth = 210;
+        libraryBar.Children.Add(libraries);
+        root.Children.Add(libraryBar);
         libraries.SelectionChanged += (_, _) =>
         {
             if (loading || libraries.SelectedItem is not Guid id) return;
@@ -110,12 +118,6 @@ internal sealed partial class GroupAdministrationWindow : Window
         root.Children.Add(memberActions);
         AddDelegationControls(root);
         AddRecoveryControls(root);
-        var keyManagement = new StackPanel();
-        keyManagement.Children.Add(Note("Kunden und Schlüsselversionen werden im selben verschlüsselten Offline-Bestand verwaltet. Nur die bestätigte Hauptverwaltung mit separatem, berechtigtem persönlichen Gruppenzertifikat darf hier Werte anlegen, bearbeiten und bewusst einsehen. Änderungen sind lokal noch nicht zentral bestätigt."));
-        keyManagement.Children.Add(Action("Schlüsselbibliothek verwalten", OpenKeyLibraryManagement));
-        keyManagement.Children.Add(Action("Aktivitätsprotokoll ansehen", OpenAuditReview));
-        root.Children.Add(new Expander { Header = "Schlüsselverwaltung · Kunden, Schlüssel und Versionen",
-            Content = keyManagement, IsExpanded = false, Margin = new Thickness(0, 9, 0, 5) });
         var actions = new WrapPanel();
         savePolicy.Click += async (_, _) => await ConfirmAndSaveGroupsAsync();
         actions.Children.Add(savePolicy);
@@ -492,18 +494,15 @@ internal sealed partial class GroupAdministrationWindow : Window
             throw new InvalidOperationException("Bitte eine Verwaltung auswählen oder erstellen.");
         if (dirty)
             throw new InvalidOperationException("Gruppen-/Personenänderungen erst signiert speichern, bevor die Schlüsselbibliothek bearbeitet wird.");
-        var id = currentLibrary ?? throw new InvalidOperationException("Bibliotheks-ID fehlt.");
-        using var lease = CentralGroupPolicyWorkflow.Acquire(id);
-        CentralGroupPolicyWorkflow.RequireNoPolicyPending(id);
-        var trust = new OfflineGroupTrustStore(
-            Path.Combine(localTrustDirectory, id.ToString("N") + ".trust.bin"),
-            id, new WindowsGroupTrustProtection(id));
-        Store(id).RequireLocalAuthority(trust);
-        new KeyLibraryManagementWindow(this, Store(id), trust, id).ShowDialog();
+        var id = currentLibrary.Value;
+        KeyLibraryManagementWindow.ShowFor(this, localTrustDirectory, id);
         LoadAdministration(id, synchronizeOwnRegistration: false);
     }
 
-    private OfflineGroupAdministrationStore Store(Guid id) => new(Path.Combine(localDirectory, id.ToString("N") + ".admin.bin"), id, new WindowsGroupTrustProtection(id, signingAuthority: true));
+    internal static OfflineGroupAdministrationStore Authority(string trustDirectory, Guid id) =>
+        new(Path.Combine(trustDirectory, "Administrations", id.ToString("N") + ".admin.bin"),
+            id, new WindowsGroupTrustProtection(id, signingAuthority: true));
+    private OfflineGroupAdministrationStore Store(Guid id) => Authority(localTrustDirectory, id);
     private void RefreshLibraries()
     {
         loading = true;

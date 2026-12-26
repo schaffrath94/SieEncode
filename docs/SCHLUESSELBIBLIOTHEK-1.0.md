@@ -1,0 +1,163 @@
+# SieEncode 1.0 · Schlüsselbibliothek bedienen
+
+Entwicklungsstand für interne Tests. Verwenden Sie nur erfundene Kunden und
+Testschlüssel. Für die folgenden Schritte brauchen Sie weder Reader noch Karte.
+
+## Welchen Einstieg brauche ich?
+
+- Einen Schlüssel finden oder eine freigegebene Version nachsehen
+  → Links „Schlüsselbibliothek“ öffnen. Ein Projekt ist dafür nicht nötig.
+- Kunden oder Schlüssel anlegen und Versionen pflegen
+  → „Schlüsselbibliothek“ → „Kunden und Schlüssel verwalten“.
+- Personen, Geräte, Gruppen oder Kundenrechte ändern
+  → „Einstellungen“ → „2 · Teamzugriff und Offline-Gruppen“ →
+  „Ich verwalte Personen und Gruppen · Hauptverwaltung“ →
+  „Schlüssel, Kunden und Gruppen verwalten“.
+- Schlüssel einem neuen Projekt zuordnen
+  → „Neues Projekt“ → „Schlüssel aus Bibliothek wählen“.
+
+Bei einer leeren Bibliotheksauswahl hilft „Zugang einrichten“ dem Teammitglied.
+Nur wer das Team verwaltet, wählt „Hauptverwaltung öffnen“.
+
+## Ich trete einem bestehenden Team bei
+
+1. „Zugang einrichten“ öffnet die Einstellungen. Unter „1 · Mein persönlicher
+   Vault-Zugang“ auf „Persönlichen Zugang einrichten“ klicken. Wenn schon ein
+   Zugang besteht, heißt die Schaltfläche „Eigenen Zugang ansehen / Einladung
+   exportieren“.
+2. Nur wenn noch kein passender Zugang besteht, „Neue persönliche Identität
+   anlegen“ wählen. Andernfalls den eigenen Eintrag auswählen. Über
+   „Öffentliche Einladung exportieren“ ausschließlich die öffentliche Datei
+   an die Hauptverwaltung übergeben. Den Fingerabdruck unabhängig abgleichen.
+3. Die Hauptverwaltung ordnet das Gerät Ihrer Person und Ihrer Gruppe zu,
+   speichert die Änderungen signiert und gibt Ihnen den öffentlichen Gruppenstand.
+4. Unter „2 · Teamzugriff und Offline-Gruppen“ auf „Ersten Gruppenstand
+   registrieren“ klicken und die erhaltene Datei wählen. Bibliotheks-ID und
+   Fingerabdruck der Verwaltung über einen zweiten vertrauenswürdigen Weg
+   prüfen. Erst dann bestätigen und „Verwaltung registrieren“ wählen.
+   Bei bestehender Registrierung „Aktualisierten Gruppenstand importieren“
+   verwenden. Keine neue Hauptverwaltung als Ersatz erstellen.
+5. „Zentrale Schlüsselbibliothek · einmalige Verbindung“ nur mit einer
+   bereitgestellten HTTPS-Adresse und dem unabhängig bestätigten Fingerabdruck
+   des Serverzertifikats ausfüllen. Die Registrierung allein liefert keinen
+   Schlüsselbestand. Auch ein gemeinsamer Projektordner enthält diesen nicht.
+6. „Schlüsselbibliothek“ öffnen. Gruppe und bei mehreren Geräten den eigenen
+   Zugang wählen. „Aktualisieren“ prüft den verfügbaren Bestand. Erst bei
+   sichtbarem Katalog ist der lokale Zugriff nachgewiesen.
+
+Ist noch kein Bestand auf diesem Rechner vorhanden und keine Zentrale
+eingerichtet, muss die Hauptverwaltung die Bereitstellung klären. Keine
+privaten Sicherungen, Zertifikate oder Passphrasen an Kollegen senden.
+
+## Ich suche einen Schlüssel
+
+1. Oben Gruppe, eigenen Zugang und den Stand des Katalogs prüfen. Bei mehreren
+   Geräten zeigt die Auswahl den Namen der Person, das Gerät und den Anfang
+   des Fingerabdrucks. Bei unklarer Zuordnung zuerst den vollständigen
+   Fingerabdruck mit der Verwaltung prüfen.
+2. Unter „Kunde“ einen Kunden auswählen. Mit Strg+F im Suchfeld nach Name,
+   Zweck, Host oder ID suchen. „Nur aktive“ blendet abgelöste und
+   kompromittierte Versionen aus. „Zurücksetzen“ entfernt alle Filter.
+3. Zeile markieren. Unter der Tabelle stehen Kunde, Name, Version, Status und ID.
+   Bei gleichnamigen Schlüsseln immer ID und Version prüfen.
+4. „Schlüsselwert anzeigen“ benötigt eine eigene Freigabe und eine bewusste
+   Bestätigung. „Für Hostkonfiguration kopieren“ im folgenden Dialog benötigt
+   zusätzlich das Kopierrecht. Beide Anforderungen werden lokal protokolliert.
+   Die Zwischenablage kann über das Schließen hinaus lesbar bleiben.
+   SieEncode ändert durch diese Aktionen weder Karten noch Leser oder SIPORT.
+
+Sind die Schaltflächen gesperrt, hilft kein anderes Projekt. Die Hauptverwaltung
+prüft „Klartext anzeigen“ und „Klartext kopieren“ für die gewählte Person.
+Diese Bedienrechte sind von der Verschlüsselung der Kundenbereiche getrennt.
+
+## Ich richte eine neue Bibliothek als Hauptverwaltung ein
+
+1. In der Hauptverwaltung die richtige Bibliothek auswählen. Nur bei echter
+   Neugründung „Nur bei Neugründung · eigene Hauptverwaltung anlegen“ →
+   „Neue unabhängige Hauptverwaltung erstellen“ verwenden. Unter „Erweitert ·
+   Schlüssel sichern, Wiederherstellung und Nachfolge“ den privaten
+   Verwaltungsschlüssel über „Privaten Schlüssel sichern“ getrennt sichern.
+2. Unter „Personen und Geräte“ mit „Person hinzufügen“ die zuständige Person
+   anlegen. „Geräteeinladung zur Person hinzufügen“ wählen, öffentliche Datei
+   öffnen und den vollständigen Fingerabdruck unabhängig prüfen. Auch die
+   Hauptverwaltung braucht ein eigenes freigegebenes persönliches Gerät.
+3. „Gruppe hinzufügen“ verwenden oder eine vorhandene Gruppe wählen. Person
+   markieren und „Ausgewählte Person zur Gruppe hinzufügen“ wählen.
+   „Änderungen signiert speichern“ und die bestätigte Revision prüfen.
+   „Aktuellen Gruppenstand für Kollegen exportieren“ liefert die öffentliche
+   Registrierung für die Teammitglieder.
+4. Eine getrennte Recovery-Identität für dieselbe Verwaltung einrichten.
+   Dafür in den Einstellungen unter „Recovery und Wechsel der Hauptverwaltung ·
+   Spezialfälle“ den Punkt „Separate Recovery-Identität einrichten“ wählen.
+   „Neuen Recovery-Schlüssel erzeugen und privat sichern“ wählen. Die Sicherung
+   getrennt aufbewahren und die Wiederherstellung vor der Verwendung prüfen.
+   Dann „Öffentliche Recovery-Einladung exportieren“ verwenden. In der Hauptverwaltung unter „Separate
+   Recovery-Zugänge“ die „Separate Recovery-Einladung freigeben“. Fingerabdruck
+   unabhängig prüfen und den signierten Stand kontrollieren.
+   Die Freigabe gilt bibliotheksweit. Nach der Änderung den aktuellen
+   öffentlichen Stand erneut exportieren und im Team aktualisieren.
+5. „Schlüsselbibliothek verwalten“ öffnen. Die Gruppe und den persönlichen
+   Zugang mit vollständigem Kundenzugriff wählen. „Bibliothek anlegen“ nur
+   für einen neuen lokalen Bestand bestätigen. Es gibt je Verwaltung einen
+   Bibliotheksbestand für die gewählte Gruppe. Bei einem existierenden
+   Zentralbestand zuerst die bestätigte Verbindung prüfen.
+6. „Kunde anlegen“ → Testnamen eingeben → „OK“. Der Kunde ist nun ausgewählt.
+   Bei „Alle Kunden“ ist die Neuanlage eines Schlüssels bewusst gesperrt.
+7. „Schlüssel erzeugen“ für einen neuen Wert oder „Schlüssel importieren“ für
+   einen vorhandenen Testwert wählen. Bezeichnung, DESFire-Typ, Zweck und ggf.
+   Host angeben. Beim Import die angezeigte Länge beachten. „Übernehmen“
+   speichert lokal. Eine Bestätigung der Zentrale wird gesondert angezeigt.
+
+Ein Verwaltungsschlüssel allein erlaubt weder die Nutzung sämtlicher
+Kundendaten noch die Anzeige oder das Kopieren eines Werts.
+
+## Ich ändere Versionen oder Freigaben
+
+- „Neue Version erzeugen“ oder „Neue Version importieren“ legt die nächste
+  Version derselben ID an. Bestehende Versionen und Projektverweise bleiben
+  erhalten. Prüfen Sie vor der Umstellung, wer die bisherige Version benötigt.
+- „Status ändern ▾“ → „Version ablösen“ oder „Als kompromittiert sperren“
+  betrifft die markierte Version. Die Änderung ist dauerhaft. Sie ändert
+  keinen bereits verwendeten Kartenschlüssel und entwertet keine alten Kopien.
+- In der Hauptverwaltung „Kundentrennung vorbereiten“ nur mit vollständig
+  zentral abgeglichenem Bestand verwenden. Der erste Entwurf gibt bisherigen
+  aktiven Gruppenmitgliedern mit aktivem Gerät zunächst alle Kunden, auch
+  künftige. Für jede Person „Kundenfreigabe der Person bearbeiten“ öffnen.
+  „Nur ausgewählte Kunden“ oder „Keine Kundenfreigabe“ bewusst wählen, dann
+  „In Entwurf übernehmen“. Mindestens einen vollständig befugten Zugang
+  erhalten. Erst nach Kontrolle „Änderungen signiert speichern“. Eine Rückkehr
+  zur gemeinsamen Entschlüsselung ist nicht vorgesehen.
+- „Aktivitätsprotokoll ansehen“ öffnet die lokalen und verfügbaren zentralen
+  Nachweise. Eine ausstehende Nachmeldung ist noch keine zentrale Bestätigung.
+
+## Ich verwende die Bibliothek in einem Projekt
+
+1. Einen neuen Entwurf ohne separaten Projekt-Vault öffnen und das gewünschte
+   Grundprofil sowie die Zusatzprofile wählen.
+2. „Schlüssel aus Bibliothek wählen“ öffnen. Bei einem bereits gebundenen
+   Projekt heißt die Schaltfläche „Bibliotheksschlüssel zuordnen“.
+3. Gruppe und persönlichen Zugang wählen. Für jeden Platz eine aktive Version
+   des passenden Typs auswählen. „bisheriger Transportschlüssel“ bezeichnet
+   den aktuellen Ausgangszustand. „Zielschlüssel“ bezeichnet den späteren
+   Zustand. Eine fehlende Version durch die Hauptverwaltung klären.
+4. Bei einer Warnung über mehrere Kunden jeden Platz erneut prüfen.
+   „Schlüsselzuordnung übernehmen“ wählen und das Projekt speichern.
+   Die Projektdatei hält Verweise auf IDs und Versionen. Sie enthält keinen
+   Klartextschlüssel. Andere Personen benötigen ihren eigenen freigegebenen
+   Bibliothekszugriff. Für die normale Nutzung brauchen sie keine Recovery-Phrase.
+
+## Wenn etwas nicht passt
+
+- Keine Auswahl nach einem Gerätewechsel → Zugang neu wählen und die Plätze
+  prüfen. Eine frühere Auswahl wird nicht auf ein anderes Gerät übertragen.
+- Bibliothek seit dem Öffnen geändert → „Aktualisieren“, danach Kunde,
+  Schlüssel-ID und Version erneut prüfen. Eine verworfene Änderung nur nach
+  Kontrolle neu eingeben.
+- Zentrale nicht erreichbar → der bestätigte lokale Bestand kann offline
+  verfügbar bleiben. Der angezeigte Stand kann älter als der Zentralstand sein.
+- Zentraler Konflikt → „Abgleich und Verbindung“ → „Verschlüsselte Bestände
+  vergleichen“. Unterschiede prüfen. Bei offenem Vorgang „Zusammenführung
+  fortsetzen“ nutzen. Niemals eine Datei auf Verdacht überschreiben.
+- Bei unbekanntem Fingerabdruck oder einer abgelehnten Signatur abbrechen.
+  Für Rückmeldungen genügen Programmversion, Schaltfläche und bereinigter
+  Meldungstext. Keine Schlüsselwerte, Passphrasen oder Kundendaten mitschicken.

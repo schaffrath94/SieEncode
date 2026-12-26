@@ -12,7 +12,9 @@ internal sealed class HelpDocumentWindow : Window
     {
         Owner = owner;
         Title = "Anleitung · " + Path.GetFileNameWithoutExtension(path);
-        Width = 1000; Height = 760; MinWidth = 560; MinHeight = 400;
+        Width = Math.Min(1000, SystemParameters.WorkArea.Width);
+        Height = Math.Min(760, SystemParameters.WorkArea.Height);
+        MinWidth = 560; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new DockPanel { Margin = new Thickness(16) };
         var close = new Button { Content = "Schließen", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
