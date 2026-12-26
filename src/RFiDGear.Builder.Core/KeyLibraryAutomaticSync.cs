@@ -53,6 +53,12 @@ public static class KeyLibraryAutomaticSync
             CentralKeyLibraryHead head, FileRevision file, byte[]? exact = null)
         {
             var preserve = policy.Policy.CustomerScopesEnabled && file.Sha256 == head.CiphertextSha256;
+            // A successful upload is already an authenticated observation.
+            // A failed reference write must not permit a second upload to a
+            // rolled-back center. Downloads pin the head before installation.
+            if (outcome == KeyLibrarySyncOutcome.Uploaded ||
+                preserve && outcome == KeyLibrarySyncOutcome.InSync && !cursor.HasUploadBase(head))
+                cursor.Remember(head);
             if (preserve)
                 KeyLibraryMergeReferenceStore.Stage(localVaultPath, cursor, head,
                     exact ?? KeyLibraryVaultStore.ReadBytes(localVaultPath));

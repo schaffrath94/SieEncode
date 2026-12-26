@@ -337,6 +337,8 @@ internal static class ScopedKeyLibraryVaultTests
             var syntheticBackup = GroupPrivateKeyBackups.Protect(authority,
                 new GroupPrivateKeyContext(id, GroupPrivateKeyBackups.Administrator), syntheticPassphrase);
             mergeAdministration.RestorePrivateBackup(syntheticBackup, syntheticPassphrase, trust);
+            VerifyOrdinarySync(directory, trust, mergeAdministration, fullCert, enrolled, rootPin,
+                localPath, nextPayload);
             // No surviving server is used for disaster candidate preparation.
             // A complete superset of every supplied source is required.
             KeyLibraryDisasterSource[] disasterSources = [candidates[0], candidates[1]];
@@ -753,6 +755,58 @@ internal static class ScopedKeyLibraryVaultTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    private static void VerifyOrdinarySync(string directory, OfflineGroupTrustStore trust,
+        OfflineGroupAdministrationStore administration, X509Certificate2 device, GroupEnrollmentPackage enrolled,
+        string pin, string initialPath, KeyLibraryVaultPayload initial)
+    {
+        var id = enrolled.LibraryId;
+        var center = new CentralKeyLibraryStore(Path.Combine(directory, "ordinary-center.json"), id);
+        var empty = center.Register(enrolled, pin);
+        var transport = new ReplacementTransport(center, device) { AllowUpload = true };
+        var first = Path.Combine(directory, "ordinary-first.json");
+        var second = Path.Combine(directory, "ordinary-second.json");
+        var protection = new OfflineGroupTrustTests.TestProtection();
+        CentralKeyLibraryCursorStore Cursor(string file) => new(file + ".cursor", id, protection);
+        KeyLibrarySyncResult Sync(string file, bool admin = true) => KeyLibraryAutomaticSync.SynchronizeOnceAsync(
+            transport, file, trust, Cursor(file), "keys", device, admin ? administration : null).GetAwaiter().GetResult();
+        void Write(string file, KeyLibraryVaultPayload contents) =>
+            File.WriteAllBytes(file, administration.ProtectScopedCatalog(trust, "keys", contents, DateTimeOffset.UtcNow));
+        if (Sync(first).Outcome != KeyLibrarySyncOutcome.Empty) throw new Exception("New center not empty.");
+        File.Copy(initialPath, first);
+        var blockedSlot = Directory.CreateDirectory(first + ".merge-base-a").FullName;
+        Reject<InvalidDataException>(() => Sync(first));
+        var accepted = center.ReadHead();
+        if (accepted.CentralRevision != 1 || Cursor(first).ReadReconciledHead() is not null)
+            throw new Exception("Failed reference write prematurely reconciled.");
+        Directory.Delete(blockedSlot);
+        transport.HeadAfterUpload = empty;
+        Reject<CryptographicException>(() => Sync(first));
+        transport.HeadAfterUpload = null;
+        if (Sync(first).Outcome != KeyLibrarySyncOutcome.InSync || transport.UploadCount != 1 ||
+            KeyLibraryMergeReferenceStore.Find(first, accepted) is null ||
+            Sync(second, admin: false).Outcome != KeyLibrarySyncOutcome.Downloaded)
+            throw new Exception("Failed upload completion lost the exact head or resubmitted.");
+
+        var branch = KeyLibraryEditing.AddCustomer(initial, "Synthetic second").Next;
+        Write(second, branch);
+        if (Sync(second, admin: false).Outcome != KeyLibrarySyncOutcome.AdministrationRequired)
+            throw new Exception("Member submitted a local offline branch.");
+        Write(first, KeyLibraryEditing.AddCustomer(initial, "Synthetic first").Next);
+        var upload = Sync(first);
+        var before = ConcurrentFileWriter.Capture(second);
+        if (upload.Outcome != KeyLibrarySyncOutcome.Uploaded || upload.Central != center.ReadHead() ||
+            Sync(second).Outcome != KeyLibrarySyncOutcome.Conflict || ConcurrentFileWriter.Capture(second) != before)
+            throw new Exception("Equal revision with different ciphertext silently overwrote a branch.");
+        Write(second, KeyLibraryEditing.AddCustomer(branch, "Synthetic third").Next);
+        if (Sync(second).Outcome != KeyLibrarySyncOutcome.Conflict ||
+            Cursor(second).ReadReconciledHead() != accepted || transport.UploadCount != 2)
+            throw new Exception("Newer offline edits erased an observed conflict.");
+        transport.HeadAfterUpload = empty;
+        Reject<CryptographicException>(() => Sync(second));
+        if (Cursor(second).ReadReconciledHead() != accepted || transport.UploadCount != 2)
+            throw new Exception("Lost central history resulted in a silent cursor reset.");
+    }
+
     private sealed class ReplacementTransport(CentralKeyLibraryStore central,
         X509Certificate2 member) : IKeyLibrarySyncTransport
     {
@@ -786,7 +840,7 @@ internal static class ScopedKeyLibraryVaultTests
         {
             if (!AllowUpload) throw new Exception("Recovery attempted an upload.");
             UploadCount++;
-            var result = central.Accept(transfer);
+            var result = central.Accept(transfer, member, DateTimeOffset.UtcNow);
             if (LoseUploadReply)
             {
                 LoseUploadReply = false;
