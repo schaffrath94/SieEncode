@@ -35,7 +35,7 @@ für die dazu dokumentierte Konfiguration.
 | Zentrale | HTTPS-Host und [SieTask-Hostingvertrag](design/SIETASK-FARGATE-HOSTING-1.0.md) | Freigegebener Linux-Container, Ingress mit Entra, Geräteidentität und TLS, EFS mit konkurrierenden Tasks, Wiederanlauf, Sicherung und Wiederherstellung mit unabhängiger Referenz. |
 | Weitergabe | [Rechte- und Herkunftsprüfung](design/RFIDGEAR-RECHTE-2026-12-26.md), Prüfskript für Pakethinweise | Rechte an Eigen- und Fremdanteilen, Empfängerkreis und native Reader-Dateien am konkreten Paket klären. Die [Upstream-Rückfrage](https://github.com/c3rebro/RFiDGear/issues/480) deckt nur einen Teil ab. |
 | Installation | RC15-Referenz und interne Testpakete | Versionsfolge festlegen, dann MSI mit Studio- und Runtime-Stand, Inhalt und SHA-256 festhalten. Neuinstallation, Upgrade, Start und Deinstallation mit Datenerhalt in einer isolierten Umgebung prüfen. |
-| Kartenbetrieb | Synthetische Stations- und Ergebnisprüfungen | [Hardwareabnahme](HARDWARE-ABNAHME.md) mit dem identifizierten Kandidaten, geeignetem Reader und freigegebenem Testtransponder. Auftragsstatus und unabhängiges Rücklesen getrennt belegen. |
+| Kartenbetrieb | [Kodierstation und Transponderanalyse](KODIERSTATION-UND-ANALYSE.md), synthetischer Projektvergleich, Serienfehler und Rückkehr nach simuliertem Prozessende | [Hardwareabnahme](HARDWARE-ABNAHME.md) mit dem identifizierten Kandidaten, geeignetem Reader und freigegebenem Testtransponder. Auftragsstatus und unabhängiges Rücklesen getrennt belegen. |
 
 ## Nächster gemeinsamer Teststand
 

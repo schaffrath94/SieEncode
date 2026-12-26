@@ -73,6 +73,14 @@ Version im Testbestand haben.
    die Versionen vergleichen. `Abbrechen` muss die Definition erhalten.
    Keine Kartenvorgänge starten.
 
+## C3 · Station ohne Kartenaktion prüfen
+
+Mit dem synthetischen Testprojekt die [erste Bedienprobe ohne Karte](KODIERSTATION-UND-ANALYSE.md#erste-bedienprobe-ohne-karte)
+durchführen. Projektprüfung, Rückkehr aus der Projektwahl, Erhalt der Eingabe
+und die Sperre bei abweichender Projektauswahl protokollieren.
+Bei einer aktiven Sitzung vor einem Wechsel den Bericht speichern.
+Für die Hardwareprüfung gelten der separate Auftrag und der Abnahmeplan.
+
 ## D · Änderung und Entzug
 
 1. Hauptverwaltung entzieht dem Testkollegen die Gruppe, signiert und exportiert den geänderten Stand. Der Kollege importiert die neue Revision. Am Testprojekt den **Empfängerabgleich** durch berechtigte Person ausdrücklich ausführen.
