@@ -145,24 +145,31 @@ try {
     $steps.Add('Copy via real name dialog, selected header, process restart and UI reopen; payload/source hashes verified.')
 
     Start-Phase 'admin'
-    $admin=Window 'Offline-Gruppen verwalten · Entwicklung'
+    $admin=Window 'Hauptverwaltung · Schlüssel, Kunden und Gruppen'
+    Select-Item (Find-Id $admin 'GroupAdministration.groupsTab')
     $groups=Find-Id $admin 'GroupAdministration.GroupsGrid'; Select-Item (Row $groups 0)
     $members=Find-Id $admin 'GroupAdministration.MembersList'
     $bob=Wait-Until { @(Elements $members ([Windows.Automation.ControlType]::ListItem) | Where-Object {$_.Current.Name -like '*Bob*'}) | Select-Object -First 1 } 'Bob member'
     Select-Item $bob; Click (Find-Name $admin 'Mitglied aus Gruppe entfernen'); Confirm-Yes
-    $people=Find-Id $admin 'GroupAdministration.PeopleGrid'; Select-Item (Row $people 1)
+    [void](Wait-Until { @(Elements $members ([Windows.Automation.ControlType]::ListItem) | Where-Object {$_.Current.Name -like '*Bob*'}).Count -eq 0 } 'member removed')
+    Select-Item (Find-Id $admin 'GroupAdministration.personsTab')
+    $people=Find-Id $admin 'GroupAdministration.PeopleGrid'
+    $bobRow=Wait-Until { @(Elements $people ([Windows.Automation.ControlType]::DataItem) | Where-Object {
+        @(Elements $_ ([Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.Name -eq 'Bob' }).Count -eq 1
+    }) | Select-Object -First 1 } 'Bob row'
+    Select-Item $bobRow
     $devices=Find-Id $admin 'GroupAdministration.DevicesGrid'
     $secondRow = @(Elements $devices ([Windows.Automation.ControlType]::DataItem) | Where-Object {
         @(Elements $_ ([Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.Name -eq 'Bob second device' }).Count -gt 0
     })
     if ($secondRow.Count -ne 1) { throw 'Cannot identify Bob second device uniquely' }
     Select-Item $secondRow[0]
-    $cell = @(Elements $secondRow[0] ([Windows.Automation.ControlType]::Custom) | Where-Object { @(Elements $_ ([Windows.Automation.ControlType]::CheckBox)).Count -eq 1 })[0]
-    ([Windows.Automation.InvokePattern]$cell.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)).Invoke()
-    $checkbox=(Elements $cell ([Windows.Automation.ControlType]::CheckBox))[0]
-    if(-not $checkbox){throw 'Second device checkbox missing'}
-    ([Windows.Automation.TogglePattern]$checkbox.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)).Toggle()
-    Click (Find-Name $admin 'Gruppen signiert speichern')
+    $toggle=Find-Id $admin 'GroupAdministration.toggleDevice'
+    if($toggle.Current.Name -ne 'Gerät deaktivieren'){throw 'Unexpected device state before deactivation'}
+    Click $toggle
+    [void](Wait-Until { $toggle.Current.Name -eq 'Gerät aktivieren' } 'device deactivated')
+    Click (Find-Id $admin 'GroupAdministration.savePolicy')
+    Confirm-Yes
     [void](Wait-Until { @(Elements $admin ([Windows.Automation.ControlType]::Text) | Where-Object {$_.Current.Name -like '*signiert gespeichert*'}).Count -gt 0 } 'signed save')
     Stop-Phase; Start-Phase 'verify-admin' -Headless
     $steps.Add('Member removal and second-device deactivation through administration controls; signed persisted policy verified.')
@@ -176,8 +183,8 @@ try {
     Save-NativeFile (Join-Path $root 'change.group-change.json')
     Stop-Phase; Start-Phase 'verify-delegate' -Headless
     Start-Phase 'revoke'
-    $admin=Window 'Offline-Gruppen verwalten · Entwicklung'
-    Expand-Item (Find-Name $admin 'Gruppenverwalter und Vollmachten')
+    $admin=Window 'Hauptverwaltung · Schlüssel, Kunden und Gruppen'
+    Select-Item (Find-Id $admin 'GroupAdministration.delegatesTab')
     $delegations=Find-Id $admin 'GroupAdministration.DelegationsList'
     Select-Item ((Elements $delegations ([Windows.Automation.ControlType]::ListItem))[0])
     Click (Find-Name $admin 'Ausgewählte Vollmacht entziehen'); Confirm-Yes

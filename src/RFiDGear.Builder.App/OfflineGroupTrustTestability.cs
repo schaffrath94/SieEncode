@@ -138,6 +138,7 @@ public partial class MainWindow
                     throw new Exception("Own signed changes not adopted locally.");
                 VerifyKeyLibraryWindows(uiDirectory, uiLibrary, draft.Id, uiStore, ownTrust, firstDevice,
                     secondDevice, recoveryCertificate, checks);
+                VerifyTeamDirectory(directory, firstDevice, secondDevice, checks);
                 var ownBytes = File.ReadAllBytes(ownTrustPath);
                 administrationWindow.LoadAdministration(uiLibrary);
                 if (!ownBytes.SequenceEqual(File.ReadAllBytes(ownTrustPath))) throw new Exception("Unchanged authority unnecessarily rewrote trust.");
