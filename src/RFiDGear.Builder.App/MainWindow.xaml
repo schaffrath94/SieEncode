@@ -171,10 +171,10 @@
                 <Button x:Name="TestCloseRFiDGearButton" Content="RFiDGear-Prozess abschließen" Click="CloseRFiDGear_Click" IsEnabled="False"/>
               </WrapPanel>
             </Expander>
-            <Expander x:Name="TestMaintenanceActions" Header="Wartung · verändert den Transponder" Background="White" Margin="0,0,0,12">
+            <Expander x:Name="TestMaintenanceActions" Visibility="Collapsed" Header="Wartung · verändert den Transponder" Background="White" Margin="0,0,0,12">
               <StackPanel Margin="12">
                 <TextBlock Text="Achtung: Formatieren löscht alle Applications und Files. Der aktuelle PICC-Schlüssel wird ausschließlich im Arbeitsspeicher an RFiDGear übergeben und weder im Projekt noch im Bericht gespeichert." Foreground="#8A5A00" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <Button x:Name="TestFormatCardButton" Content="Transponder formatieren …" Click="FormatCardWithoutProject_Click" HorizontalAlignment="Left" Style="{StaticResource DangerButton}"/>
+                <Button x:Name="TestFormatCardButton" IsEnabled="False" Content="Transponder formatieren …" Click="FormatCardWithoutProject_Click" HorizontalAlignment="Left" Style="{StaticResource DangerButton}"/>
               </StackPanel>
             </Expander>
           </StackPanel>
@@ -454,7 +454,7 @@
                     <Button x:Name="StationMasteringAutoButton" Content="Transponder vorbereiten" Click="MasteringAuto_Click" IsEnabled="False" HorizontalAlignment="Left"/>
                   </StackPanel>
                 </Expander>
-                <Expander x:Name="StationAdvancedCardActions" Header="Erweiterte Kartenaktionen · manuell, Abnahme und Recovery" Margin="0,0,0,12" Background="White">
+                <Expander x:Name="StationAdvancedCardActions" Visibility="Collapsed" Header="Erweiterte Kartenaktionen · manuell, Abnahme und Recovery" Margin="0,0,0,12" Background="White">
                   <StackPanel Margin="12">
                     <TextBlock Text="Diese Aktionen dienen Einrichtung, Fehlerbehebung und technischer Abnahme. Mastering legt Applications und Files zunächst unter Transport-Keys an; erst die Endkodierung setzt Produktivschlüssel. Recovery formatiert die Karte und verlangt zwei Bestätigungen." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel><Button x:Name="StationMasteringManualButton" Content="Vorbereitung manuell öffnen" Click="MasteringManual_Click" IsEnabled="False"/><Button x:Name="StationApplicationAcceptanceButton" Content="Anwendungen prüfen" Click="ApplicationAcceptance_Click" IsEnabled="False" ToolTip="Prüft KeySettings und Keyanzahl. Dateirechte bleiben bis zu einer kompatiblen RFiDGear-Version ausdrücklich ungeprüft."/><Button x:Name="HardwareAcceptancePlanButton" Content="Hardware-Abnahmeplan erzeugen" Click="PrepareHardwareAcceptance_Click" IsEnabled="False" ToolTip="Erzeugt nur einen keyfreien Plan; startet weder Reader noch Karte."/></WrapPanel>

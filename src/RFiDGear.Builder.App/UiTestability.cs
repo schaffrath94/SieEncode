@@ -87,23 +87,32 @@ public partial class MainWindow
     internal void VerifyStationLayout()
     {
         Navigate("TestStation", false);
-        var additional = new[] { TestDeepAnalyzeButton, TestProjectRecognitionButton, TestRefreshOperationButton };
+        void CheckVisibility(FrameworkElement element, bool expected)
+        {
+            if (element.IsVisible != expected)
+                throw new InvalidOperationException($"Teststation · {element.Name} sichtbar={element.IsVisible}, " +
+                    $"erwartet={expected}, erweitert={ExpertModeToggle.IsChecked}, Fenster geladen={IsLoaded}, Fenster sichtbar={IsVisible}.");
+        }
         foreach (var expert in new[] { false, true, false })
         {
             ExpertModeToggle.IsChecked = expert;
             UpdateLayout();
-            if (!TestAnalyzeCardButton.IsVisible || !TestInspectionResultBorder.IsVisible ||
-                TestInspectionDetails.IsExpanded || TestDeepAnalyzeButton.IsVisible ||
-                additional.Where(control => control != TestDeepAnalyzeButton).Any(control => control.IsVisible != expert) ||
-                TestMaintenanceActions.IsVisible != expert)
-                throw new InvalidOperationException($"Teststationsansicht fehlerhaft (Expertenmodus {expert}).");
+            CheckVisibility(TestAnalyzeCardButton, true);
+            CheckVisibility(TestInspectionResultBorder, true);
+            CheckVisibility(TestDeepAnalyzeButton, false);
+            CheckVisibility(TestProjectRecognitionButton, expert);
+            CheckVisibility(TestRefreshOperationButton, expert);
+            CheckVisibility(TestMaintenanceActions, expert);
+            if (TestInspectionDetails.IsExpanded)
+                throw new InvalidOperationException("Teststation · Kartendetails unerwartet aufgeklappt.");
         }
         TestAdditionalAnalysis.SetCurrentValue(Expander.IsExpandedProperty, true);
         TestInspectionDetails.IsExpanded = true;
         UpdateLayout();
-        if (!TestOpenInventoryPdfButton.IsVisible || !TestAnalysisTree.IsVisible ||
-            !TestInspectionState.IsVisible || TestOpenRecognitionResultButton.IsVisible)
-            throw new InvalidOperationException("Kartenbefund, Berichte oder Nachweis-Gate im Normalmodus fehlerhaft.");
+        CheckVisibility(TestOpenInventoryPdfButton, true);
+        CheckVisibility(TestAnalysisTree, true);
+        CheckVisibility(TestInspectionState, true);
+        CheckVisibility(TestOpenRecognitionResultButton, false);
         TestInspectionDetails.IsExpanded = false;
         TestAdditionalAnalysis.IsExpanded = false;
         Console.WriteLine("PASS: Standard, Experte, zurueck zu Standard, Ergebnisübersicht, Kartendetails und Berichte aufklappen.");

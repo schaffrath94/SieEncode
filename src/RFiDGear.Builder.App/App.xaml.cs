@@ -15,8 +15,9 @@ public partial class App : Application
             try
             {
                 var window = CreateIsolatedTestWindow("TestStation");
-                window.Show();
-                window.UpdateLayout();
+                window.ShowActivated = window.ShowInTaskbar = false;
+                window.Opacity = 0;
+                await ShowLoadedTestWindowAsync(window);
                 window.VerifyStationLayout();
                 window.Close();
                 Shutdown(0);
@@ -51,11 +52,7 @@ public partial class App : Application
             try
             {
                 var window = CreateIsolatedTestWindow("Home");
-                var loaded = new TaskCompletionSource<bool>();
-                window.Loaded += (_, _) => loaded.TrySetResult(true);
-                window.Show();
-                await loaded.Task.WaitAsync(TimeSpan.FromSeconds(15));
-                window.UpdateLayout();
+                await ShowLoadedTestWindowAsync(window);
                 var report = window.RunUiSmokeTest();
                 Console.WriteLine("UI smoke test: " + report);
                 window.Close();
@@ -105,6 +102,16 @@ public partial class App : Application
         }
         var startupPage = e.Args.Contains("--station", StringComparer.OrdinalIgnoreCase) ? "Station" : "Home";
         new MainWindow(startupPage).Show();
+    }
+
+    private static async Task ShowLoadedTestWindowAsync(MainWindow window)
+    {
+        // Operating mode and station permissions are applied in Window_Loaded.
+        var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Loaded += (_, _) => loaded.TrySetResult(true);
+        window.Show();
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        window.UpdateLayout();
     }
 
     private static MainWindow CreateIsolatedTestWindow(string startupPage) =>

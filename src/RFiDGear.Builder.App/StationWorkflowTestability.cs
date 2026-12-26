@@ -21,6 +21,9 @@ public partial class MainWindow
         screen.Height = screen.MinHeight;
         try
         {
+            if (screen.TestMaintenanceActions.Visibility != Visibility.Collapsed || screen.TestFormatCardButton.IsEnabled ||
+                screen.StationAdvancedCardActions.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("Wartung muss vor dem Laden der Betriebsart gesperrt bleiben.");
             screen.Show();
             screen.UpdateLayout();
             screen.ExerciseStationWorkflow(root, checks);
@@ -83,7 +86,7 @@ public partial class MainWindow
         field.Value = "000123";
         Navigate("TestStation");
         UpdateLayout();
-        Check(!TestProjectComparisonActions.IsExpanded && !TestMaintenanceActions.IsVisible &&
+        Check(!TestProjectComparisonActions.IsExpanded && !TestMaintenanceActions.IsVisible && !TestFormatCardButton.IsEnabled &&
             TestAnalyzeCardButton.IsVisible && !TestDeepAnalyzeButton.IsVisible, "Analyse ohne Projekt ist nicht der Einstiegsweg.");
         TestProjectComparisonActions.SetCurrentValue(Expander.IsExpandedProperty, true);
         TeamUi.Click(TestChooseProjectButton);
@@ -169,7 +172,14 @@ public partial class MainWindow
         UpdateLayout();
         Check(TestMaintenanceActions.IsVisible && !TestMaintenanceActions.IsExpanded &&
             TestProjectFileActions.IsExpanded && TestReaderDiagnostics.IsExpanded, "Expertenzugang oder Wartungstrennung fehlt.");
+        settings.RFiDGear.ExecutablePath = marker;
+        RefreshOperationButtons();
+        TestMaintenanceActions.IsExpanded = true;
+        UpdateLayout();
+        Check(TestFormatCardButton.IsVisible && TestFormatCardButton.IsEnabled, "Wartungszugang in erweiterter Ansicht fehlt.");
+        settings.RFiDGear.ExecutablePath = "";
         ExpertModeToggle.IsChecked = false;
+        Check(!TestMaintenanceActions.IsExpanded && !TestFormatCardButton.IsEnabled, "Wartung bleibt im Standardmodus aktiv.");
         settings.RFiDGear.ExecutablePath = marker;
         Navigate("Station");
         SelectProject(project with { SourcePath = Path.Combine(root, "andere-auswahl.project.json") });

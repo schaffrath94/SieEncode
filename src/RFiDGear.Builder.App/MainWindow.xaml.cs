@@ -273,6 +273,11 @@ public partial class MainWindow : Window
         StationAdvancedCardActions.Visibility = visibility;
         // Destructive maintenance is never a normal card-inspection action.
         // Keep all existing confirmation and authorization checks unchanged.
+        if (!settings.ExpertMode)
+        {
+            TestMaintenanceActions.IsExpanded = false;
+            StationAdvancedCardActions.IsExpanded = false;
+        }
         TestMaintenanceActions.Visibility = visibility;
         StationOpenRFiDGearButton.Visibility = visibility;
         StationTechnicalDetails.Visibility = visibility;
@@ -884,7 +889,7 @@ public partial class MainWindow : Window
         TestRefreshOperationButton.IsEnabled = StationRefreshOperationButton.IsEnabled;
         TestCloseRFiDGearButton.IsEnabled = StationCloseRFiDGearButton.IsEnabled;
         TestAnalyzeCardButton.IsEnabled = operationAvailable && autorun;
-        TestFormatCardButton.IsEnabled = operationAvailable && autorun;
+        TestFormatCardButton.IsEnabled = settings.ExpertMode && operationAvailable && autorun;
         TestDeepAnalyzeButton.IsEnabled = operationAvailable && autorun &&
             rfidgearCapabilities?.Has(RFiDGearCapabilityId.ApplicationFileInventory) == true &&
             CanInspectApplicationFiles(lastCardRecognitionReport?.Report);
@@ -1045,6 +1050,7 @@ public partial class MainWindow : Window
 
     private async void FormatCardWithoutProject_Click(object sender, RoutedEventArgs e)
     {
+        if (!settings.ExpertMode || !TestFormatCardButton.IsEnabled) return;
         if (!TryBeginOperationStart()) return;
         RFiDGearHostRunV1? pending = null;
         try
