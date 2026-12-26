@@ -130,6 +130,7 @@ public partial class MainWindow
         VerifyNavigationContract(checks);
         VerifyDynamicCardDialogs(checks);
         VerifyVaultDialogContract(checks);
+        VerifyKeyLibraryMergeReview(checks);
         VerifyWindowsGroupTrust(checks);
         VerifyExpertNavigationClicks(checks);
         VerifyWorkspaceStateContract(checks);
@@ -160,6 +161,67 @@ public partial class MainWindow
             compatibilityMatrix = new { status = "OK", scenarios = matrix.Report.Scenarios.Count, matrix.TextPath, matrix.JsonPath, hardwareEvidence = false }
         }, new JsonSerializerOptions { WriteIndented = true }));
         return reportPath;
+    }
+
+    private void VerifyKeyLibraryMergeReview(List<string> checks)
+    {
+        var source = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var names = new Dictionary<Guid, string> { [source] = "Zentrale", [branch] = "Testbestand" };
+        var policy = new GroupPolicyCheckpoint(1, new string('A', 64));
+        var inventory = new KeyLibraryDisasterReport(Guid.NewGuid(), "keys", policy,
+        [
+            new(source, 1, policy, true, new string('B', 64), 1, 1, KeyLibraryDisasterCentralRelation.ExactKnownCiphertext),
+            new(branch, 2, policy, true, new string('C', 64), 1, 1, KeyLibraryDisasterCentralRelation.NewerCatalogUnconfirmed)
+        ], []);
+        var key = Guid.NewGuid();
+        var status = new KeyLibraryMergeIssue(KeyLibraryMergeIssueKind.Status, null, key, 1, [source, branch]);
+        var metadata = new KeyLibraryMergeIssue(KeyLibraryMergeIssueKind.CustomerMetadata, Guid.NewGuid(), null, null, [source, branch]);
+        var statusRow = new KeyLibraryMergeReviewIssue(status,
+            [new(source, KeyLibraryContracts.Active, false), new(branch, KeyLibraryContracts.Compromised, true)]);
+        var metadataRow = new KeyLibraryMergeReviewIssue(metadata,
+            [new(source, "Test A", true), new(branch, "Test B", true)]);
+        KeyLibraryMergeReviewWindow Dialog(params KeyLibraryMergeReviewIssue[] rows) =>
+            new(this, new(new(inventory, source, rows.Select(row => row.Issue).ToArray(), 0, 0, null), rows), names)
+            { Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
+        static Button Next(Window window) => DescendantsAndSelf(window).OfType<Button>().Single(b => b.IsDefault);
+        static void ClickNext(Window window) => Next(window).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        var blocked = Dialog(statusRow, new(status with { Kind = KeyLibraryMergeIssueKind.SecretValue }, []));
+        try
+        {
+            DescendantsAndSelf(blocked).OfType<ComboBox>().Single().SelectedIndex = 0;
+            ClickNext(blocked);
+            if (Next(blocked).IsEnabled || blocked.Decisions.Length != 0)
+                throw new InvalidOperationException("Wertkonflikt wurde zur Übernahme angeboten.");
+        }
+        finally { blocked.Close(); }
+
+        var dialog = Dialog(statusRow, metadataRow);
+        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        timeout.Tick += (_, _) => dialog.Close();
+        try
+        {
+            var boxes = DescendantsAndSelf(dialog).OfType<ComboBox>().ToArray();
+            if (boxes.Length != 2 || boxes[0].Items.Count != 1 || boxes[1].Items.Count != 2 ||
+                boxes.Any(b => b.SelectedIndex >= 0) || Next(dialog).IsEnabled)
+                throw new InvalidOperationException("Konfliktentscheidung ist vorgewählt oder erlaubt eine Statusrücknahme.");
+            boxes[0].SelectedIndex = 0;
+            ClickNext(dialog);
+            if (Next(dialog).IsEnabled || dialog.Decisions.Length != 0)
+                throw new InvalidOperationException("Unvollständige Konfliktauswahl übernommen.");
+            boxes[1].SelectedIndex = 1;
+            if (!Next(dialog).IsEnabled) throw new InvalidOperationException("Vollständige Konfliktauswahl bleibt gesperrt.");
+            dialog.Loaded += (_, _) => dialog.Dispatcher.BeginInvoke(new Action(() => ClickNext(dialog)));
+            timeout.Start();
+            if (dialog.ShowDialog() != true || !dialog.Decisions.SequenceEqual(new KeyLibraryMergeDecision[]
+                {
+                    new(status.Kind, null, key, 1, branch), new(metadata.Kind, metadata.CustomerId, null, null, branch)
+                }))
+                throw new InvalidOperationException("Konfliktentscheidung ist nicht an die gewählte Quelle gebunden.");
+        }
+        finally { timeout.Stop(); dialog.Close(); }
+        checks.Add("Bibliotheksvergleich prüft ausdrückliche Auswahl, Statusverschärfung, Quellbindung und gesperrte Wertkonflikte.");
     }
 
     private void VerifyProfileRefreshDirtyState(List<string> checks)

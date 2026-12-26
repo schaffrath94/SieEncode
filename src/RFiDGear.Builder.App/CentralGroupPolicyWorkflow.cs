@@ -31,17 +31,27 @@ internal static class CentralGroupPolicyWorkflow
             KeyLibraryVaultStore.DefaultPath(id, group),
             new WindowsGroupTrustProtection(id, policyTransition: true));
 
-    internal static KeyLibraryPolicyTransitionJournal? Pending(Guid id)
+    private static IEnumerable<string> JournalPaths(Guid id, string suffix)
     {
         var directory = DirectoryFor(id);
-        if (!Directory.Exists(directory)) return null;
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(directory); }
+        catch (FileNotFoundException) { return []; }
+        catch (DirectoryNotFoundException) { return []; }
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            throw new InvalidDataException("Der Abgleichordner ist kein reguläres Verzeichnis.");
+        return Directory.EnumerateFileSystemEntries(directory, "*" + suffix);
+    }
+
+    internal static KeyLibraryPolicyTransitionJournal? Pending(Guid id)
+    {
         KeyLibraryPolicyTransitionJournal? pending = null;
-        foreach (var path in Directory.EnumerateFiles(directory, "*" + JournalSuffix))
+        foreach (var path in JournalPaths(id, JournalSuffix))
         {
             var group = Path.GetFileName(path)[..^JournalSuffix.Length];
             var journal = Journal(id, group);
             if (!journal.HasPending) continue;
-            if (pending is not null)
+            if (pending is not null || journal.PendingExpected?.GroupId != group)
                 throw new InvalidDataException("Mehrere ausstehende Richtlinienwechsel; keine automatische Übernahme.");
             pending = journal;
         }
@@ -57,10 +67,8 @@ internal static class CentralGroupPolicyWorkflow
 
     internal static KeyLibraryMergeJournal? PendingMerge(Guid id)
     {
-        var directory = DirectoryFor(id);
-        if (!Directory.Exists(directory)) return null;
         KeyLibraryMergeJournal? pending = null;
-        foreach (var path in Directory.EnumerateFiles(directory, "*" + MergeSuffix))
+        foreach (var path in JournalPaths(id, MergeSuffix))
         {
             var group = Path.GetFileName(path)[..^MergeSuffix.Length];
             var journal = MergeJournal(id, group);

@@ -576,9 +576,11 @@ internal sealed class KeyLibraryManagementWindow : Window
                 throw new ConcurrentFileChangeException("Quellbestände der Zusammenführung");
             if (!resolved.CanPrepareCandidate)
             {
-                centralStatus.Text = resolved.Issues.Length > 0
-                    ? "Konflikte verbleiben. Keine Zusammenführung gespeichert."
-                    : "Keine Änderungen zusammenzuführen.";
+                centralStatus.Text = resolved.Issues.Any(i => i.Kind == KeyLibraryMergeIssueKind.DuplicateCustomerName)
+                    ? "Die Auswahl ergibt doppelte Kundennamen. Bitte die Bestände erneut vergleichen und eindeutige Namen wählen. Es wurde nichts gespeichert."
+                    : resolved.Issues.Length > 0
+                        ? "Konflikte verbleiben. Keine Zusammenführung gespeichert."
+                        : "Keine Änderungen zusammenzuführen.";
                 return;
             }
             var summary = $"Neue Katalogrevision: {resolved.ProposedRevision}\n" +

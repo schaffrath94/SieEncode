@@ -7,6 +7,22 @@ public sealed record FileRevision(bool Exists, string Sha256)
     public static FileRevision Missing { get; } = new(false, "");
 }
 
+// File.Exists also returns false for directories and access errors. A blocked
+// journal, cursor or endpoint must never turn into a fresh/offline workspace.
+internal static class LocalSyncStateFile
+{
+    internal static bool IsPresent(string path)
+    {
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(path); }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new InvalidDataException("Der lokale Abgleichstatus muss eine reguläre Datei sein.");
+        return true;
+    }
+}
+
 public sealed class ConcurrentFileChangeException(string path)
     : IOException($"Die Datei wurde seit dem Öffnen von einem anderen Benutzer oder Programm geändert: {path}. Die fremde Fassung wurde nicht überschrieben. Bitte neu laden oder bewusst unter einem anderen Namen speichern.")
 {

@@ -466,7 +466,9 @@ internal static class ScopedKeyLibraryVaultTests
             } };
             File.WriteAllBytes(metadataPath, KeyLibrarySyncWire.Write(
                 ScopedKeyLibraryVault.Protect(changedMetadata, enrolled, authority, "keys", now)));
-            var metadataId = Guid.NewGuid();
+            // The common source sorts first, so an arbitrary first value for
+            // the pending rename would collide with a legitimately reused name.
+            var metadataId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
             KeyLibraryDisasterSource[] metadataSources =
                 [candidates[0], new(metadataId, metadataPath, enrolled, verified.Checkpoint)];
             KeyLibraryMergeDecision[] decisions =
@@ -522,6 +524,25 @@ internal static class ScopedKeyLibraryVaultTests
                 !selectedPayload.Secrets.OrderBy(s => s.Key.KeyId).SequenceEqual(nextPayload.Secrets.OrderBy(s => s.Key.KeyId)))
                 throw new Exception("Explicit decisions changed immutable secret values or ignored selected metadata.");
 
+            var reusePath = Path.Combine(directory, "merge-rename-reuse.json");
+            var reusePayload = KeyLibraryEditing.AddCustomer(changedMetadata,
+                nextPayload.Catalog.Customers.Single(c => c.CustomerId == customerA).Name).Next;
+            File.WriteAllBytes(reusePath, KeyLibrarySyncWire.Write(
+                ScopedKeyLibraryVault.Protect(reusePayload, enrolled, authority, "keys", now)));
+            KeyLibraryDisasterSource[] reuseSources =
+                [candidates[0], new(metadataId, reusePath, enrolled, verified.Checkpoint)];
+            var renameReview = KeyLibraryDisasterAnalysis.ReviewMerge(trust, mergeAdministration, "keys",
+                fullCert, now, reuseSources, head2, idCentral);
+            if (renameReview.Details.Any(d => d.Options.Length == 0) || renameReview.Preview.CanPrepareCandidate)
+                throw new Exception("An unresolved customer rename prematurely blocked an otherwise valid choice.");
+            var permittedReuse = KeyLibraryDisasterAnalysis.PreviewMerge(trust, "keys", fullCert, false, now,
+                reuseSources, head2, idCentral, decisions);
+            var duplicateName = KeyLibraryDisasterAnalysis.PreviewMerge(trust, "keys", fullCert, false, now,
+                reuseSources, head2, idCentral, [decisions[0] with { SourceId = idCentral }, decisions[1], decisions[2]]);
+            if (!permittedReuse.CanPrepareCandidate || duplicateName.CanPrepareCandidate ||
+                !duplicateName.Issues.Any(i => i.Kind == KeyLibraryMergeIssueKind.DuplicateCustomerName))
+                throw new Exception("Final duplicate customer names must always block candidate creation.");
+
             // Durable merge on a separate synthetic server and local offline branch.
             var mergeServerPath = Path.Combine(directory, "merge-server.json");
             var mergeServer = new CentralKeyLibraryStore(mergeServerPath, id);
@@ -541,6 +562,11 @@ internal static class ScopedKeyLibraryVaultTests
                 id, new OfflineGroupTrustTests.TestProtection());
             mergeCursor.RememberReconciled(head2, file2);
             var mergeProtection = new OfflineGroupTrustTests.TestProtection();
+            var blocked = Directory.CreateDirectory(Path.Combine(directory, "blocked-state.bin")).FullName;
+            Reject<InvalidDataException>(() => _ = new KeyLibraryMergeJournal(blocked, id, mergeLocal, mergeProtection).HasPending);
+            Reject<InvalidDataException>(() => _ = new KeyLibraryPolicyTransitionJournal(blocked, id, mergeLocal, mergeProtection).HasPending);
+            Reject<InvalidDataException>(() => new CentralKeyLibraryCursorStore(blocked, id, mergeProtection).ReadReconciledHead());
+            Reject<InvalidDataException>(() => new KeyLibrarySyncEndpointStore(blocked, id, mergeProtection).Load());
             var journalPath = Path.Combine(directory, "merge-intent.bin");
             var mergeJournal = new KeyLibraryMergeJournal(journalPath, id, mergeLocal, mergeProtection);
             var mergePolicyJournal = new KeyLibraryPolicyTransitionJournal(Path.Combine(directory, "merge-policy.bin"),

@@ -26,7 +26,7 @@ internal sealed class KeyLibraryMergeReviewWindow : Window
                 $"{source.CustomerCount} Kunden · {source.KeyVersionCount} Schlüsselversionen"));
         panel.Children.Add(Note($"Eindeutige Ergänzungen: {review.Preview.AddedCustomers} Kunden, " +
             $"{review.Preview.AddedKeyVersions} Schlüsselversionen. Offene Konflikte: {review.Details.Length}."));
-        var hard = review.Details.Any(d => d.Options.Length == 0);
+        var hard = review.Details.Any(d => !d.Options.Any(o => o.Allowed));
         if (hard)
             panel.Children.Add(Note("Nicht entscheidbare Konflikte vorhanden. Kein Upload möglich. " +
                 "Alle Quellen unverändert aufbewahren und die Historie gesondert klären."));
@@ -54,16 +54,14 @@ internal sealed class KeyLibraryMergeReviewWindow : Window
             panel.Children.Add(box);
         }
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        var next = new Button { Content = "Entscheidungen prüfen", IsDefault = true, IsEnabled = !hard, Margin = new Thickness(4) };
+        bool Ready() => !hard && selections.All(s => s.Box.SelectedItem is Choice);
+        var next = new Button { Content = "Entscheidungen prüfen", IsDefault = true, IsEnabled = Ready(), Margin = new Thickness(4) };
+        foreach (var selection in selections)
+            selection.Box.SelectionChanged += (_, _) => next.IsEnabled = Ready();
         var cancel = new Button { Content = "Schließen", IsCancel = true, Margin = new Thickness(4) };
         next.Click += (_, _) =>
         {
-            if (selections.Any(s => s.Box.SelectedItem is not Choice))
-            {
-                MessageBox.Show(this, "Bitte jeden Konflikt ausdrücklich entscheiden.", Title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
+            if (!Ready()) return;
             Decisions = selections.Select(s => new KeyLibraryMergeDecision(s.Issue.Kind,
                 s.Issue.CustomerId, s.Issue.KeyId, s.Issue.Version, ((Choice)s.Box.SelectedItem).SourceId)).ToArray();
             DialogResult = true;

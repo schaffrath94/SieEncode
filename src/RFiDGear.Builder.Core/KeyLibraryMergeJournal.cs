@@ -194,7 +194,7 @@ public sealed class KeyLibraryMergeJournal(string journalPath, Guid libraryId,
     {
         if (string.Equals(path, vault, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Zusammenführungsjournal darf nicht der Vault sein.");
-        if (!File.Exists(path)) return (null, FileRevision.Missing);
+        if (!LocalSyncStateFile.IsPresent(path)) return (null, FileRevision.Missing);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length is <= 0 or > MaximumProtectedBytes)
             throw new InvalidDataException("Geschütztes Zusammenführungsjournal ist ungültig.");

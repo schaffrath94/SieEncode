@@ -280,7 +280,7 @@ public sealed class KeyLibraryPolicyTransitionJournal(string journalPath, Guid l
     {
         if (string.Equals(path, vaultPath, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Richtlinienjournal darf nicht der Bibliotheks-Vault sein.");
-        if (!File.Exists(path)) return (null, FileRevision.Missing);
+        if (!LocalSyncStateFile.IsPresent(path)) return (null, FileRevision.Missing);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length is <= 0 or > MaximumProtectedBytes)
             throw new InvalidDataException("Geschütztes Richtlinienjournal ist ungültig.");

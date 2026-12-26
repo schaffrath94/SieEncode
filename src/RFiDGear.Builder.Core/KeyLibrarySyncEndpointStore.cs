@@ -53,7 +53,7 @@ public sealed class KeyLibrarySyncEndpointStore(
 
     public KeyLibrarySyncEndpoint? Load()
     {
-        if (!File.Exists(path)) return null;
+        if (!LocalSyncStateFile.IsPresent(path)) return null;
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length is <= 0 or > MaxBytes)
             throw new InvalidDataException("Geschützte Zentralverbindung hat ungültige Dateigröße.");
@@ -81,7 +81,7 @@ public sealed class KeyLibrarySyncEndpointStore(
         Validate(settings);
         if (settings.LibraryId != libraryId)
             throw new CryptographicException("Zentralverbindung gehört nicht zu dieser Bibliothek.");
-        var expected = ConcurrentFileWriter.Capture(path);
+        var expected = LocalSyncStateFile.IsPresent(path) ? ConcurrentFileWriter.Capture(path) : FileRevision.Missing;
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(settings, Options);
         try
         {

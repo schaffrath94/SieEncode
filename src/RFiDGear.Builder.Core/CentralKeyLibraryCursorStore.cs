@@ -211,7 +211,7 @@ public sealed class CentralKeyLibraryCursorStore(
 
     private (Cursor? State, FileRevision Revision) Read()
     {
-        if (!File.Exists(path)) return (null, FileRevision.Missing);
+        if (!LocalSyncStateFile.IsPresent(path)) return (null, FileRevision.Missing);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read,
             FileShare.Read);
         if (file.Length is <= 0 or > MaximumBytes)

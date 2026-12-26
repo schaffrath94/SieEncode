@@ -14,13 +14,7 @@ public static class KeyLibraryMergeReferenceStore
 
     private static FileRevision Inspect(string path)
     {
-        if (!File.Exists(path))
-        {
-            if (Directory.Exists(path)) throw new InvalidDataException("Referenzspeicher ist kein regulärer Dateipfad.");
-            return FileRevision.Missing;
-        }
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            throw new InvalidDataException("Verknüpfungen sind im Referenzspeicher nicht zulässig.");
+        if (!LocalSyncStateFile.IsPresent(path)) return FileRevision.Missing;
         var bytes = KeyLibraryVaultStore.ReadBytes(path);
         return new(true, KeyLibrarySyncTransport.CiphertextSha256(bytes));
     }

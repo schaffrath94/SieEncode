@@ -110,6 +110,7 @@ internal static class KeyLibraryMergePlanner
         var customerGroups = ordered.SelectMany(s => s.Value.Catalog.Customers
             .Select(c => (Source: s.Key, Customer: c))).GroupBy(x => x.Customer.CustomerId).ToArray();
         var customersCombined = new List<KeyLibraryCustomer>();
+        var unresolvedNames = new HashSet<Guid>();
         foreach (var group in customerGroups)
         {
             var first = group.First().Customer;
@@ -118,11 +119,19 @@ internal static class KeyLibraryMergePlanner
                 var choice = Choose(KeyLibraryMergeIssueKind.CustomerMetadata, group.Key, null, null,
                     group.Select(x => x.Source));
                 if (choice is Guid source) first = group.Single(x => x.Source == source).Customer;
-                else Issue(KeyLibraryMergeIssueKind.CustomerMetadata, group.Key, null, null, group.Select(x => x.Source));
+                else
+                {
+                    unresolvedNames.Add(group.Key);
+                    Issue(KeyLibraryMergeIssueKind.CustomerMetadata, group.Key, null, null, group.Select(x => x.Source));
+                }
             }
             customersCombined.Add(first);
         }
-        foreach (var group in customersCombined.GroupBy(c => c.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+        // A placeholder from the first source is not a decision. A pending
+        // rename already blocks preparation. Check its actual name as soon
+        // as a choice is supplied, independently of source ordering.
+        foreach (var group in customersCombined.Where(c => !unresolvedNames.Contains(c.CustomerId))
+                     .GroupBy(c => c.Name.Trim(), StringComparer.OrdinalIgnoreCase)
                      .Where(g => g.Count() > 1))
             foreach (var customer in group)
                 Issue(KeyLibraryMergeIssueKind.DuplicateCustomerName, customer.CustomerId, null, null,
