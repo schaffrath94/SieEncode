@@ -26,11 +26,12 @@ public static partial class ProjectContractValidator
             issues.Add(new("PROFILE_COMPOSITION", exception.Message));
             return issues;
         }
-        issues.AddRange(CardOperationMode.Validate(composed, project));
-
-        IReadOnlyList<ApplicationDefinition> operationApplications;
-        try { operationApplications = CardOperationMode.SelectApplications(composed, project); }
-        catch (InvalidDataException) { operationApplications = []; }
+        var modeIssues = CardOperationMode.Validate(composed, project);
+        issues.AddRange(modeIssues);
+        // An incomplete extension has no operation scope yet. Keep the validation errors
+        // and avoid asking SelectVariables for the same invalid application set again.
+        IReadOnlyList<ApplicationDefinition> operationApplications = modeIssues.Count == 0
+            ? CardOperationMode.SelectApplications(composed, project) : [];
 
         var needsCoding = project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase);
         foreach (var keyType in operationApplications.Select(application => application.KeyType).Distinct(StringComparer.Ordinal))
@@ -65,7 +66,7 @@ public static partial class ProjectContractValidator
             }
         }
 
-        if (needsCoding)
+        if (needsCoding && modeIssues.Count == 0)
         {
             foreach (var variable in CardOperationMode.SelectVariables(composed, project).Where(variable => variable.Scope == "project"))
             {

@@ -45,19 +45,31 @@ public sealed class ProfileEditingService
     public ProfileDefinition CreateCloneDraft(ProfileDefinition source, IEnumerable<string> existingProfileIds)
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(existingProfileIds);
         if (!string.Equals(source.Profile.Kind, "customer", StringComparison.Ordinal))
             throw new InvalidDataException("Nur Kundenprofile können dupliziert werden.");
+        return CopyAsDraft(source, existingProfileIds, "Kopie");
+    }
 
+    public ProfileDefinition CreateBaseVariantDraft(ProfileDefinition source, IEnumerable<string> existingProfileIds)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.Profile.Kind != "base")
+            throw new InvalidDataException("Eine Grundprofilvariante benötigt ein Grundprofil als Vorlage.");
+        return CopyAsDraft(source, existingProfileIds, "Variante");
+    }
+
+    private ProfileDefinition CopyAsDraft(ProfileDefinition source, IEnumerable<string> existingProfileIds, string label)
+    {
+        ArgumentNullException.ThrowIfNull(existingProfileIds);
         var existing = existingProfileIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var root = source.Profile.Id + "-Kopie";
+        var root = source.Profile.Id + "-" + label;
         var id = root;
         for (var suffix = 2; existing.Contains(id); suffix++) id = root + "-" + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var clone = Clone(source);
         clone.Profile.Id = id;
-        clone.Profile.Code = source.Profile.Code + "-KOPIE";
-        clone.Profile.Name = source.Profile.Name + " (Kopie)";
-        clone.Profile.Kind = "customer";
+        var number = label == "Variante" ? id[root.Length..] : "";
+        clone.Profile.Code = source.Profile.Code + "-" + label.ToUpperInvariant() + number;
+        clone.Profile.Name = source.Profile.Name + " (" + label + number.Replace('-', ' ') + ")";
         clone.Profile.Version = "1.0";
         clone.Profile.CreatedAt = null;
         clone.Profile.ModifiedAt = null;
@@ -151,17 +163,29 @@ public sealed class ProfileStore
     public string UserDirectory => userDirectory;
     public string BaseDirectory => baseDirectory;
     public string HistoryDirectory => Path.Combine(Directory.GetParent(userDirectory)?.FullName ?? userDirectory, "history");
-    public string GetCustomerPath(string profileId) => Path.Combine(userDirectory, profileId + ".json");
-    public string GetBasePath(string profileId) => Path.Combine(baseDirectory, profileId + ".json");
+    public string GetCustomerPath(string profileId) => Path.Combine(userDirectory, StorageId(profileId) + ".json");
+    public string GetBasePath(string profileId) => Path.Combine(baseDirectory, StorageId(profileId) + ".json");
+
+    private static bool IsStorageId(string id) =>
+        Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9_.-]*\z", RegexOptions.CultureInvariant);
+
+    private static string StorageId(string id) => IsStorageId(id) ? id
+        : throw new InvalidDataException("Profil-ID muss mit einem Buchstaben oder einer Ziffer beginnen. Erlaubt sind A–Z, a–z, 0–9, Punkt, Unterstrich und Bindestrich.");
+
+    public bool IsManaged(ProfileDefinition profile) =>
+        IsStorageId(profile.Profile.Id) &&
+        File.Exists(profile.Profile.Kind == "base" ? GetBasePath(profile.Profile.Id) : GetCustomerPath(profile.Profile.Id));
 
     public ProfileLibrary Load()
     {
         var bundled = ProfileLibrary.Load(bundledDirectory).Profiles.ToDictionary(profile => profile.Profile.Id, new ProfileEditingService().Clone, StringComparer.Ordinal);
+        var managedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (Directory.Exists(baseDirectory))
         {
             foreach (var path in Directory.EnumerateFiles(baseDirectory, "*.json", SearchOption.TopDirectoryOnly).Order(StringComparer.OrdinalIgnoreCase))
             {
                 var profile = LoadProfile(path);
+                if (!managedIds.Add(profile.Profile.Id)) throw new InvalidDataException($"Profil-ID mehrfach im Profilordner vorhanden: {profile.Profile.Id}");
                 if (!string.Equals(profile.Profile.Kind, "base", StringComparison.Ordinal))
                     throw new InvalidDataException($"Im Grundprofilordner sind ausschließlich Grundprofile erlaubt: {path}");
                 if (bundled.TryGetValue(profile.Profile.Id, out var original) && string.Equals(original.Profile.Kind, "customer", StringComparison.Ordinal))
@@ -174,6 +198,7 @@ public sealed class ProfileStore
             foreach (var path in Directory.EnumerateFiles(userDirectory, "*.json", SearchOption.TopDirectoryOnly).Order(StringComparer.OrdinalIgnoreCase))
             {
                 var profile = LoadProfile(path);
+                if (!managedIds.Add(profile.Profile.Id)) throw new InvalidDataException($"Profil-ID mehrfach im Profilordner vorhanden: {profile.Profile.Id}");
                 if (!string.Equals(profile.Profile.Kind, "customer", StringComparison.Ordinal))
                     throw new InvalidDataException($"Im Benutzerprofilordner sind ausschließlich Kundenprofile erlaubt: {path}");
                 if (bundled.TryGetValue(profile.Profile.Id, out var original) && string.Equals(original.Profile.Kind, "base", StringComparison.Ordinal))
@@ -187,29 +212,25 @@ public sealed class ProfileStore
         return library;
     }
 
-    public string SaveBase(ProfileDefinition profile)
+    public string SaveBase(ProfileDefinition profile) => SaveBase(profile, null);
+
+    public string SaveBase(ProfileDefinition profile, FileRevision? expectedRevision)
     {
         ArgumentNullException.ThrowIfNull(profile);
         if (!string.Equals(profile.Profile.Kind, "base", StringComparison.Ordinal))
             throw new InvalidDataException("Nur Profile vom Typ 'base' dürfen als Grundprofil importiert werden.");
         var issues = ProfileValidator.Validate(profile);
         if (issues.Count > 0) throw new InvalidDataException(string.Join(Environment.NewLine, issues.Select(issue => $"{issue.Code}: {issue.Message}")));
-        if (!Regex.IsMatch(profile.Profile.Id, "^[A-Za-z0-9][A-Za-z0-9_.-]*$", RegexOptions.CultureInvariant))
-            throw new InvalidDataException("Profil-ID enthält unzulässige Zeichen.");
-        if (File.Exists(GetCustomerPath(profile.Profile.Id)))
-            throw new InvalidDataException($"Die Profil-ID '{profile.Profile.Id}' wird bereits von einem Kundenprofil verwendet.");
+        using var idLock = LockProfileId(profile.Profile.Id);
 
         Directory.CreateDirectory(baseDirectory);
         var path = GetBasePath(profile.Profile.Id);
-        var expectedRevision = ConcurrentFileWriter.Capture(path);
+        expectedRevision ??= ConcurrentFileWriter.Capture(path);
         _ = ConcurrentFileWriter.Write(path, expectedRevision, temporary =>
         {
-            var previous = File.Exists(path) ? LoadProfile(path) : Load().Profiles.SingleOrDefault(candidate =>
-                string.Equals(candidate.Profile.Id, profile.Profile.Id, StringComparison.Ordinal));
+            var previous = PreviousProfile(path, profile.Profile);
             if (previous is not null)
             {
-                if (!string.Equals(previous.Profile.Kind, "base", StringComparison.Ordinal))
-                    throw new InvalidDataException($"Die Profil-ID '{profile.Profile.Id}' gehört nicht zu einem Grundprofil.");
                 var previousDigest = ProfileIdentityService.ComputeDigest(previous);
                 var currentDigest = ProfileIdentityService.ComputeDigest(profile);
                 if (string.Equals(previousDigest, currentDigest, StringComparison.OrdinalIgnoreCase))
@@ -250,25 +271,13 @@ public sealed class ProfileStore
         if (!string.Equals(profile.Profile.Kind, "customer", StringComparison.Ordinal)) throw new InvalidDataException("Nur Kundenprofile dürfen im dauerhaften Benutzerprofilordner gespeichert werden.");
         var issues = ProfileValidator.Validate(profile);
         if (issues.Count > 0) throw new InvalidDataException(string.Join(Environment.NewLine, issues.Select(issue => $"{issue.Code}: {issue.Message}")));
-        if (!Regex.IsMatch(profile.Profile.Id, "^[A-Za-z0-9][A-Za-z0-9_.-]*$", RegexOptions.CultureInvariant))
-            throw new InvalidDataException("Profil-ID enthält unzulässige Zeichen.");
-
+        using var idLock = LockProfileId(profile.Profile.Id);
         Directory.CreateDirectory(userDirectory);
         var path = GetCustomerPath(profile.Profile.Id);
         expectedRevision ??= ConcurrentFileWriter.Capture(path);
         _ = ConcurrentFileWriter.Write(path, expectedRevision, temporary =>
         {
-            var previous = LoadCustomer(path);
-            if (previous is null)
-            {
-                try
-                {
-                    previous = Load().Profiles.SingleOrDefault(candidate =>
-                        string.Equals(candidate.Profile.Id, profile.Profile.Id, StringComparison.Ordinal) &&
-                        string.Equals(candidate.Profile.Kind, "customer", StringComparison.Ordinal));
-                }
-                catch (KeyNotFoundException) { }
-            }
+            var previous = PreviousProfile(path, profile.Profile);
             if (previous is null)
             {
                 var now = utcNow();
@@ -281,7 +290,7 @@ public sealed class ProfileStore
                 var currentDigest = ProfileIdentityService.ComputeDigest(profile);
                 if (!string.Equals(previousDigest, currentDigest, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(previous.Profile.Version, profile.Profile.Version, StringComparison.Ordinal))
+                if (string.Equals(previous.Profile.Version, profile.Profile.Version, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException($"Profilinhalt wurde geändert, aber die Version ist weiterhin '{profile.Profile.Version}'. Bitte vor dem Speichern eine neue Profilversion vergeben.");
                     EnsureVersionNotArchived(profile.Profile.Id, profile.Profile.Version);
                     var now = utcNow();
@@ -306,12 +315,33 @@ public sealed class ProfileStore
         return path;
     }
 
-    private static ProfileDefinition? LoadCustomer(string path)
+    // Both profile types share the same ID namespace and version history, even on first save.
+    private FileStream LockProfileId(string id)
     {
-        if (!File.Exists(path)) return null;
-        using var stream = File.OpenRead(path);
-        return JsonSerializer.Deserialize<ProfileDefinition>(stream, ProfileEditingService.SerializationOptions)
-            ?? throw new InvalidDataException($"Profil ist leer: {path}");
+        var path = Path.Combine(HistoryDirectory, StorageId(id).ToUpperInvariant() + ".profile.lock");
+        Directory.CreateDirectory(HistoryDirectory);
+        try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException exception)
+        {
+            throw new IOException($"Die Profil-ID '{id}' kann gerade nicht zum Speichern gesperrt werden. Bitte den Profilordner prüfen und erneut versuchen.", exception);
+        }
+    }
+
+    private ProfileDefinition? PreviousProfile(string path, ProfileMetadata target)
+    {
+        var existing = Load().Profiles.SingleOrDefault(p => target.Id.Equals(p.Profile.Id, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null && (existing.Profile.Id != target.Id || existing.Profile.Kind != target.Kind))
+            throw new InvalidDataException($"Die Profil-ID '{target.Id}' ist bereits für ein anderes Profil vergeben.");
+        if (File.Exists(path))
+        {
+            var stored = LoadProfile(path);
+            if (stored.Profile.Id != target.Id || stored.Profile.Kind != target.Kind)
+                throw new InvalidDataException("Profil-ID oder Typ stimmt nicht mit der Zieldatei überein.");
+            return stored;
+        }
+        if (existing is not null && !ProfileLibrary.Load(bundledDirectory).Profiles.Any(p => p.Profile.Id == target.Id))
+            throw new InvalidDataException("Diese Vorlage hat einen abweichenden Dateinamen. Bitte eine eigene Profil-ID wählen.");
+        return existing;
     }
 
     private static ProfileDefinition LoadProfile(string path)
@@ -321,9 +351,11 @@ public sealed class ProfileStore
             ?? throw new InvalidDataException($"Profil ist leer: {path}");
     }
 
+    internal string GetHistoryDirectory(string profileId) => Path.Combine(HistoryDirectory, StorageId(profileId));
+
     public IReadOnlyList<string> ListHistory(string profileId)
     {
-        var directory = Path.Combine(HistoryDirectory, profileId);
+        var directory = GetHistoryDirectory(profileId);
         return Directory.Exists(directory)
             ? Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly).Order(StringComparer.OrdinalIgnoreCase).ToArray()
             : [];
@@ -332,10 +364,12 @@ public sealed class ProfileStore
     private void Archive(ProfileDefinition profile, string digest)
     {
         var safeVersion = Regex.Replace(profile.Profile.Version, "[^A-Za-z0-9_.-]", "_");
-        var directory = Path.Combine(HistoryDirectory, profile.Profile.Id);
+        var directory = GetHistoryDirectory(profile.Profile.Id);
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, $"{safeVersion}_{digest[..12]}.json");
         if (!File.Exists(path)) SaveAtomic(path, profile, overwrite: false);
+        else if (ProfileIdentityService.ComputeDigest(LoadProfile(path)) != digest)
+            throw new InvalidDataException("Der bereits vorhandene Historienstand wurde verändert. Das aktuelle Profil bleibt erhalten.");
     }
 
     private void EnsureVersionNotArchived(string profileId, string version)

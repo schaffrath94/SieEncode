@@ -100,6 +100,8 @@ var tests = new (string Name, Action Run)[]
     ("Project draft profile synchronization", TestProjectDraft),
     ("Managed multi-base profile library", TestManagedBaseProfiles),
     ("Pinned profile identity and version history", TestProfileBindingAndHistory),
+    ("Base profile variants, pinned selection and revision-safe restore", TestProfileVariants),
+    ("Profile ID isolation across simultaneous saves and archive conflicts", TestProfileStorageIsolation),
     ("Project paths", TestPaths),
     ("Persistent settings and project catalog", TestSettingsAndCatalog),
     ("Safe project-definition deletion", TestProjectDeletion),
@@ -964,6 +966,143 @@ static void TestManagedBaseProfiles()
             "Grundprofiländerungen werden nicht versioniert und archiviert.");
     }
     finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+}
+
+static void TestProfileVariants()
+{
+    var root = Directory.CreateTempSubdirectory("sieencode-profile-variants-").FullName;
+    try
+    {
+        var store = new ProfileStore(Path.Combine(root, "assets"), Path.Combine(root, "customer"));
+        var editing = new ProfileEditingService();
+        var first = MinimalProfile("Alpha", "base", "F00001",
+            new VariableDefinition { Id = "cardNumber", Label = "Test", Type = "digits", Scope = "card", Required = true, Length = 6 });
+        var firstPath = store.SaveBase(first, FileRevision.Missing);
+        var firstRevision = ConcurrentFileWriter.Capture(firstPath);
+        var variant = editing.CreateBaseVariantDraft(first, ["Alpha", "ALPHA-VARIANTE"]);
+        Assert(variant.Profile.Id == "Alpha-Variante-2" && variant.Profile.Kind == "base" &&
+            variant.Profile.Version == "1.0" && variant.Profile.CreatedAt is null &&
+            variant.Profile.ModifiedAt is null && variant.Profile.PreviousVersion is null,
+            "A variant must have its own identity without source history.");
+        variant.Picc = new PiccProfileSettings { ProductiveKeySettings = "03" };
+        variant.Variables[0].Length = 4;
+        var file = variant.Applications[0].Files[0];
+        file.Size = 4;
+        file.Coding!.Recipe[0].Width = 4;
+        var path = store.SaveBase(variant, FileRevision.Missing);
+        Assert(ConcurrentFileWriter.Capture(firstPath) == firstRevision && first.Applications[0].Files[0].Size == 6,
+            "Editing a new variant changed the source.");
+        AssertThrows<InvalidDataException>(() => editing.CreateBaseVariantDraft(editing.CreateCustomer(), []));
+        var extra = editing.CreateCustomer();
+        extra.Profile.Id = first.Profile.Id;
+        AssertThrows<InvalidDataException>(() => store.SaveCustomer(extra));
+        extra.Profile.Id = "Extra";
+        store.SaveCustomer(extra);
+        var library = store.Load();
+        AssertThrows<InvalidDataException>(() => ProjectDraftFactory.CreateForBase(library, extra.Profile.Id));
+        AssertThrows<KeyNotFoundException>(() => ProjectDraftFactory.CreateForBase(library, "unknown"));
+        var extension = ProjectDraftFactory.CreateForBase(library, variant.Profile.Id);
+        extension.Project.CardMode = CardOperationMode.ExtendExisting;
+        var missingExtra = ProjectContractValidator.Validate(extension, library, requireProductiveSecrets: true);
+        Assert(missingExtra.Any(issue => issue.Code == "EXTENSION_PROFILE"),
+            "Extending a card without an extra profile must yield a validation issue without throwing.");
+        extension.Profiles.Customers.Add(extra.Profile.Id);
+        Assert(ProjectContractValidator.Validate(extension, library).Any(issue => issue.Code == "EXTENSION_SCOPE"),
+            "An extra profile without a new application must keep the operation blocked.");
+        AssertThrows<InvalidDataException>(() => CardOperationMode.SelectVariables(
+            library.Compose(variant.Profile.Id, extension.Profiles.Customers), extension));
+        var draft = ProjectDraftFactory.CreateForBase(library, variant.Profile.Id);
+        Assert(draft.Profiles.Base == variant.Profile.Id && draft.Profiles.Customers.Count == 0 &&
+            draft.Productive.PiccKeySettings == "03" && ProfileBindingService.Evaluate(draft, library).Single().IsMatch,
+            "The explicit variant must supply the settings and binding of the new project.");
+
+        var original = ConcurrentFileWriter.Capture(path);
+        var stale = editing.Clone(variant);
+        stale.Profile.Version = "2.0";
+        variant.Profile.Name = "Version B";
+        variant.Profile.Version = "1.1";
+        store.SaveBase(variant, original);
+        AssertThrows<ConcurrentFileChangeException>(() => store.SaveBase(stale, original));
+        var history = new ProfileHistoryService(store);
+        var entry = history.List(variant.Profile.Id).Single(row => !row.IsCurrent);
+        Assert(entry.Kind == "base" && entry.IntegrityValid && history.CompareWithCurrent(entry).Changed > 0,
+            "Managed base profiles must have a usable history and comparison.");
+        AssertThrows<InvalidDataException>(() => history.Load(entry with { Kind = "customer" }));
+        AssertThrows<InvalidDataException>(() => history.Load(entry with { Digest = new string('0', 64) }));
+        AssertThrows<InvalidDataException>(() => history.RestoreAsNewVersion(entry, "1.1"));
+        variant.Profile.Name = "Version C";
+        variant.Profile.Version = "1.2";
+        store.SaveBase(variant, ConcurrentFileWriter.Capture(path));
+        var newer = ConcurrentFileWriter.Capture(path);
+        AssertThrows<ConcurrentFileChangeException>(() => history.RestoreAsNewVersion(entry, "2.0"));
+        Assert(ConcurrentFileWriter.Capture(path) == newer, "A stale restore replaced the current variant.");
+        var archived = history.List(variant.Profile.Id).Single(item => item.Version == "1.0");
+        var restored = history.RestoreAsNewVersion(archived, "2.0");
+        Assert(restored.ProfilePath == path && restored.PreviousVersion == "1.2" &&
+            !File.Exists(store.GetCustomerPath(variant.Profile.Id)) && store.ListHistory(variant.Profile.Id).Count == 3 &&
+            store.Load().Get(variant.Profile.Id).Profile.Name == stale.Profile.Name &&
+            ProfileBindingService.Evaluate(draft, store.Load()).Single().State == ProfileBindingState.VersionMismatch,
+            "A base restore must keep the original file type and leave previous projects pinned.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
+static void TestProfileStorageIsolation()
+{
+    var root = Directory.CreateTempSubdirectory("sieencode-profile-isolation-").FullName;
+    try
+    {
+        var assets = Directory.CreateDirectory(Path.Combine(root, "assets")).FullName;
+        var customers = Path.Combine(root, "customer");
+        var store = new ProfileStore(assets, customers);
+        var editing = new ProfileEditingService();
+        var template = editing.CreateBase();
+        template.Profile.Id = "Template";
+        File.WriteAllText(Path.Combine(assets, "template.json"), JsonSerializer.Serialize(template, ProjectJson.Options));
+        var extra = editing.CreateCustomer();
+        extra.Profile.Id = template.Profile.Id;
+        AssertThrows<InvalidDataException>(() => store.SaveCustomer(extra));
+        Assert(!File.Exists(store.GetCustomerPath(extra.Profile.Id)), "Bundled ID collision wrote a shadow file.");
+        AssertThrows<InvalidDataException>(() => store.GetBasePath("../external"));
+        AssertThrows<InvalidDataException>(() => store.ListHistory(".."));
+
+        var shared = editing.CreateBaseVariantDraft(template, [template.Profile.Id]);
+        extra.Profile.Id = shared.Profile.Id;
+        using var writing = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var other = new ProfileStore(assets, customers, () =>
+        {
+            writing.Set();
+            if (!finish.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("Profile writer timed out.");
+            return DateTimeOffset.UtcNow;
+        });
+        var saving = Task.Run(() => other.SaveBase(shared, FileRevision.Missing));
+        try
+        {
+            Assert(writing.Wait(TimeSpan.FromSeconds(10)), "Concurrent profile writer did not reach the critical section.");
+            AssertThrows<IOException>(() => store.SaveCustomer(extra, FileRevision.Missing));
+        }
+        finally { finish.Set(); }
+        var path = saving.GetAwaiter().GetResult();
+        var original = ConcurrentFileWriter.Capture(path);
+        Assert(original.Exists && !File.Exists(store.GetCustomerPath(extra.Profile.Id)),
+            "The same new ID was concurrently created under two profile types.");
+        extra.Profile.Id = shared.Profile.Id.ToLowerInvariant();
+        AssertThrows<InvalidDataException>(() => store.SaveCustomer(extra, FileRevision.Missing));
+
+        var updated = editing.Clone(shared);
+        updated.Profile.Version = "2.0";
+        var history = Directory.CreateDirectory(Path.Combine(store.HistoryDirectory, shared.Profile.Id)).FullName;
+        var snapshotPath = Path.Combine(history, $"1.0_{ProfileIdentityService.ComputeDigest(shared)[..12]}.json");
+        var damaged = editing.Clone(shared);
+        damaged.Profile.Name = "Unexpected content";
+        File.WriteAllText(snapshotPath, JsonSerializer.Serialize(damaged, ProjectJson.Options));
+        AssertThrows<InvalidDataException>(() => store.SaveBase(updated, original));
+        Assert(ConcurrentFileWriter.Capture(path) == original &&
+            !new ProfileHistoryService(store).List(shared.Profile.Id).Single(row => !row.IsCurrent).IntegrityValid,
+            "An unusable archive was mistaken for a safe backup of the current version.");
+    }
+    finally { Directory.Delete(root, true); }
 }
 
 static void TestProfileBindingAndHistory()

@@ -10,6 +10,24 @@ public static class ProjectDraftFactory
             .ThenBy(profile => profile.Profile.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(profile => profile.Profile.Id, StringComparer.Ordinal)
             .FirstOrDefault() ?? throw new InvalidDataException("Die Profilbibliothek enthält kein Grundprofil.");
+        return CreateForBase(library, baseProfile.Profile.Id, name);
+    }
+
+    public static string DefaultPiccSettings(ProfileDefinition baseProfile)
+    {
+        var settings = baseProfile.Picc?.ProductiveKeySettings;
+        if (string.IsNullOrWhiteSpace(settings)) return "0F";
+        _ = ProfileEditingService.KeySettingsFlags(settings);
+        return settings.ToUpperInvariant();
+    }
+
+    public static ProjectDefinition CreateForBase(ProfileLibrary library, string baseProfileId, string name = "Neues Projekt")
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseProfileId);
+        var baseProfile = library.Get(baseProfileId);
+        if (baseProfile.Profile.Kind != "base")
+            throw new InvalidDataException("Für eine Projektvariante wird ein Grundprofil benötigt.");
         var project = new ProjectDefinition
         {
             Project = new ProjectSection { Id = Guid.NewGuid(), Name = name, OutputDirectory = ".", Build = ["Mastering", "Coding"], CardMode = CardOperationMode.FullCard },
@@ -28,7 +46,7 @@ public static class ProjectDraftFactory
             Productive = new ProductiveConfiguration
             {
                 PiccKey = new KeyReference { Type = "DF_KEY_AES", Value = "" },
-                PiccKeySettings = string.IsNullOrWhiteSpace(baseProfile.Picc?.ProductiveKeySettings) ? "0F" : baseProfile.Picc!.ProductiveKeySettings
+                PiccKeySettings = DefaultPiccSettings(baseProfile)
             }
         };
         Synchronize(project, library);
