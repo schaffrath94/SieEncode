@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Xml.Linq;
 using RFiDGear.Builder.Core;
 
@@ -5,7 +6,11 @@ namespace RFiDGear.Builder.RfPrj;
 
 /// <summary>One expected check. The opaque reference identifies a slot, never a permission.</summary>
 public sealed record OfficialBridgeCheck(
-    int TaskIndex, string TaskType, string ApplicationId, int? FileNumber, string Algorithm, string Reference);
+    int TaskIndex, string TaskType, string ApplicationId, int? FileNumber, string Algorithm, string Reference)
+{
+    // One immutable copy of the expected wire values, independent of subsequent profile or XML edits.
+    public IReadOnlyDictionary<string, int>? ExpectedFileSettings { get; internal init; }
+}
 
 /// <summary>
 /// Offline preparation for the optional official host. Only generates independent checks
@@ -18,6 +23,26 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
     public const string Slot = "desfire.app.current";
     public const int KeyNumber = 0;
 
+    private sealed record Projection(XDocument Xml, IReadOnlyList<OfficialBridgeCheck> Checks);
+    private Projection? Generated { get; init; }
+
+    private static OfficialBridgeCheckPlan Capture(RfPrjDocument document, List<OfficialBridgeCheck> checks)
+    {
+        var frozen = checks.AsReadOnly();
+        return new(document, frozen) { Generated = new(new XDocument(document.Xml), frozen) };
+    }
+
+    /// <summary>Check the exact generated tasks after a round trip, ignoring only XML indentation.</summary>
+    public bool MatchesGeneratedProject(RfPrjDocument candidate)
+    {
+        if (Generated is null || !ReferenceEquals(Generated.Checks, Checks) ||
+            !XNode.DeepEquals(Generated.Xml, Project.Xml)) return false;
+        var copy = new XDocument(candidate.Xml);
+        copy.DescendantNodes().OfType<XText>().Where(t => (t.Parent is null or { HasElements: true }) &&
+            t.NodeType == System.Xml.XmlNodeType.Text && string.IsNullOrWhiteSpace(t.Value)).Remove();
+        return XNode.DeepEquals(Generated.Xml, copy);
+    }
+
     /// <summary>One card-level check, never a sequence of automatic credential attempts.</summary>
     public static OfficialBridgeCheckPlan CreateCardAuthentication(string algorithm)
     {
@@ -26,7 +51,7 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
         var document = RfPrjDocument.Create();
         var checks = new List<OfficialBridgeCheck>();
         AddCheck(document, checks, "AuthenticateApplication", "000000", algorithm);
-        return new(document, checks.AsReadOnly());
+        return Capture(document, checks);
     }
 
     public static OfficialBridgeCheckPlan Create(ComposedProfiles profiles, ProjectDefinition project)
@@ -47,8 +72,8 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
             if (aid.Length != 6 || aid == "000000")
                 throw new InvalidDataException("Die Kartenebene ist kein Ziel der Applikationsprüfung.");
 
-            XElement Add(string type, int? fileNumber = null) =>
-                AddCheck(document, checks, type, aid, application.KeyType, fileNumber);
+            XElement Add(string type, FileDefinition? file = null) =>
+                AddCheck(document, checks, type, aid, application.KeyType, file);
 
             var settings = Add("ReadAppSettings");
             TaskXml.SetKeySettings(settings, application.ProductiveKeySettings, application.ChangeKeyMode);
@@ -56,7 +81,7 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
             TaskXml.Set(Add("CheckAppKeyCount"), "SelectedDesfireAppMaxNumberOfKeys", application.KeyCount);
             foreach (var file in application.Files)
             {
-                var task = Add("CheckFileSettings", file.Id);
+                var task = Add("CheckFileSettings", file);
                 TaskXml.SetFile(task, file);
                 TaskXml.Set(task, "FileSettingsCompareMode", "AllSelected");
                 TaskXml.Set(task, "FileSizeRelation", "Equal");
@@ -64,13 +89,13 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
                     TaskXml.Set(task, "IsFile" + field + "Compared", "true");
             }
         }
-        return new(document, checks.AsReadOnly());
+        return Capture(document, checks);
     }
 
     // Build from structured metadata only. Copying an old shell or a complete
     // project could include embedded keys, labels, output paths or payloads.
     private static XElement AddCheck(RfPrjDocument document, List<OfficialBridgeCheck> checks,
-        string type, string aid, string algorithm, int? fileNumber = null)
+        string type, string aid, string algorithm, FileDefinition? file = null)
     {
         var index = checked((checks.Count + 1) * 10);
         var reference = "check/" + Guid.NewGuid().ToString("N");
@@ -85,7 +110,25 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
         task.Add(new XElement("KeyBindings", new XElement("KeyBindingEntry",
             new XElement("Slot", Slot), new XElement("ProviderId", Provider),
             new XElement("Reference", reference))));
-        checks.Add(new(index, type, aid, fileNumber, algorithm, reference));
+        checks.Add(new(index, type, aid, file?.Id, algorithm, reference)
+        {
+            ExpectedFileSettings = file is null ? null : new Dictionary<string, int>
+            {
+                ["fileType"] = file.Type switch
+                {
+                    "StdDataFile" => 0, "BackupFile" => 1, _ => throw new InvalidDataException()
+                },
+                ["fileSize"] = file.Size,
+                ["communicationMode"] = file.Communication switch
+                {
+                    "CM_PLAIN" => 0, "CM_MAC" => 1, "CM_ENCRYPT" => 3, _ => throw new InvalidDataException()
+                },
+                ["accessRead"] = file.Access.Read,
+                ["accessWrite"] = file.Access.Write,
+                ["accessReadWrite"] = file.Access.ReadWrite,
+                ["accessChange"] = file.Access.Change
+            }.ToFrozenDictionary(StringComparer.Ordinal)
+        });
         return task;
     }
 }

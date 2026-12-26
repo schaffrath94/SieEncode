@@ -1,0 +1,125 @@
+using System.Globalization;
+using System.Text.Json;
+using RFiDGear.Builder.RfPrj;
+
+namespace RFiDGear.Builder.Runtime;
+
+/// <summary>
+/// Correlates one read-only check on one connection. Contains no keys and never
+/// grants access to the Studio vault. Only the isolated software lab consumes it.
+/// </summary>
+internal sealed class OfficialBridgeCheckRun
+{
+    internal string RequestId { get; } = Guid.NewGuid().ToString("N");
+    internal string Instance { get; }
+    internal string ConnectionId { get; }
+    internal string Revision { get; }
+    internal string ArchiveSha256 { get; }
+    internal string CardUid { get; }
+    internal string? RunId { get; private set; }
+    internal IReadOnlyList<OfficialBridgeCheck> Checks { get; }
+    internal int ConfirmedRequests { get; private set; }
+    private bool closed;
+
+    internal OfficialBridgeCheckRun(OfficialBridgeProtocol.Session host, OfficialBridgeCheckPlan plan,
+        string archiveSha256, string path, string uid, int typeCode, JsonElement loaded, JsonElement scan, JsonElement provider)
+    {
+        if (!host.Status.IdleStatusObserved || !host.Status.RequiredCapabilitiesObserved ||
+            string.IsNullOrWhiteSpace(host.Instance) || string.IsNullOrWhiteSpace(host.ConnectionId) ||
+            archiveSha256.Length != 64 || !archiveSha256.All(Uri.IsHexDigit) ||
+            !Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(uid) || !uid.All(Uri.IsHexDigit) ||
+            plan.Checks.Count == 0 || !plan.MatchesGeneratedProject(plan.Project))
+            throw Invalid();
+
+        OfficialBridgeProtocol.RejectDuplicates(loaded);
+        OfficialBridgeProtocol.RejectDuplicates(scan);
+        OfficialBridgeProtocol.RejectDuplicates(provider);
+        if (!string.Equals(loaded.GetProperty("path").GetString(), path, StringComparison.OrdinalIgnoreCase) ||
+            loaded.GetProperty("taskCount").GetInt32() != plan.Checks.Count ||
+            provider.GetProperty("providerId").GetString() != OfficialBridgeCheckPlan.Provider ||
+            !provider.GetProperty("ownRunsOnly").GetBoolean())
+            throw Invalid();
+
+        var reader = scan.GetProperty("reader");
+        var cards = reader.GetProperty("credentials");
+        if (reader.GetProperty("state").GetString() != "ready" || !reader.GetProperty("hasCard").GetBoolean() ||
+            cards.GetArrayLength() != 1 || !cards[0].GetProperty("isPrimary").GetBoolean() ||
+            cards[0].GetProperty("typeCode").GetInt32() != typeCode || cards[0].GetProperty("uid").GetString() != uid)
+            throw Invalid();
+
+        Revision = RequiredId(loaded, "revision");
+        Instance = host.Instance;
+        ConnectionId = host.ConnectionId;
+        ArchiveSha256 = archiveSha256;
+        CardUid = uid;
+        Checks = Array.AsReadOnly(plan.Checks.ToArray());
+    }
+
+    internal void ConfirmStart(JsonElement answer)
+    {
+        // A missing or ambiguous acknowledgement never opens a key callback.
+        if (closed || RunId is not null) { closed = true; throw Invalid(); }
+        closed = true;
+        OfficialBridgeProtocol.RejectDuplicates(answer);
+        if (answer.GetProperty("requestId").GetString() != RequestId ||
+            answer.GetProperty("state").GetString() != "running" || answer.GetProperty("duplicate").GetBoolean())
+            throw Invalid();
+        RunId = RequiredId(answer, "runId");
+        closed = false;
+    }
+
+    // One callback in plan order per task. A rejection locks this attempt.
+    internal bool TryConfirmRequest(OfficialBridgeProtocol.Session host, string archiveSha256, JsonElement request,
+        Func<OfficialBridgeCheck, bool> authorize)
+    {
+        if (closed) return false;
+        closed = true;
+        if (RunId is null || host.Instance != Instance || host.ConnectionId != ConnectionId ||
+            ArchiveSha256 != archiveSha256 || ConfirmedRequests >= Checks.Count)
+            return false;
+        try
+        {
+            OfficialBridgeProtocol.RejectDuplicates(request);
+            var expected = Checks[ConfirmedRequests];
+            string? algorithm = expected.Algorithm switch
+            {
+                "DF_KEY_AES" => "aes128", "DF_KEY_DES" => "des", "DF_KEY_3K3DES" => "tripleDes3K", _ => null
+            };
+            if (algorithm is null || request.GetProperty("source").GetString() != "bridge" ||
+                request.GetProperty("requestId").GetString() != RequestId || request.GetProperty("runId").GetString() != RunId ||
+                request.GetProperty("projectRevision").GetString() != Revision ||
+                request.GetProperty("cardUid").GetString() != CardUid || request.GetProperty("interactive").GetBoolean() ||
+                request.GetProperty("taskIndex").GetString() != expected.TaskIndex.ToString(CultureInfo.InvariantCulture) ||
+                request.GetProperty("applicationId").GetInt32() != Convert.ToInt32(expected.ApplicationId, 16) ||
+                request.GetProperty("keyNumber").GetInt32() != OfficialBridgeCheckPlan.KeyNumber ||
+                request.GetProperty("slotId").GetString() != OfficialBridgeCheckPlan.Slot ||
+                request.GetProperty("reference").GetString() != expected.Reference ||
+                request.GetProperty("usage").GetString() != "authenticate" ||
+                request.GetProperty("algorithm").GetString() != algorithm)
+                return false;
+            if (!authorize(expected)) return false;
+            ConfirmedRequests++;
+            closed = false;
+            return true;
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or FormatException or InvalidOperationException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    internal bool CloseRequests()
+    {
+        bool complete = !closed && RunId is not null && ConfirmedRequests == Checks.Count;
+        closed = true;
+        return complete;
+    }
+
+    private static string RequiredId(JsonElement obj, string name)
+    {
+        var value = obj.GetProperty(name).GetString();
+        return !string.IsNullOrWhiteSpace(value) && value.Length <= 256 ? value : throw Invalid();
+    }
+
+    private static InvalidDataException Invalid() => new("Prüfauftrag konnte nicht eindeutig zugeordnet werden.");
+}

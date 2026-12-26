@@ -69,8 +69,12 @@ public static class OfficialBridgeInspector
     private static async Task<string> HashAsync(FileStream file, CancellationToken token) =>
         Convert.ToHexString(await SHA256.HashDataAsync(file, token).ConfigureAwait(false));
 
-    internal static async Task<OfficialBridgeObservation> ObserveEndpointAsync(
-        string pipeName, string expectedImage, CancellationToken token)
+    internal static Task<OfficialBridgeObservation> ObserveEndpointAsync(
+        string pipeName, string expectedImage, CancellationToken token) =>
+        WithPeerAsync(pipeName, expectedImage, OfficialBridgeProtocol.ObserveAsync, token);
+
+    internal static async Task<T> WithPeerAsync<T>(string pipeName, string expectedImage,
+        Func<Stream, CancellationToken, Task<T>> observe, CancellationToken token)
     {
         using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
@@ -80,7 +84,7 @@ public static class OfficialBridgeInspector
         using var peer = Process.GetProcessById(checked((int)pid));
         if (peer.HasExited || !string.Equals(peer.MainModule?.FileName, expectedImage, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Anderer Bridge-Prozess.");
-        var response = await OfficialBridgeProtocol.ObserveAsync(pipe, token).ConfigureAwait(false);
+        var response = await observe(pipe, token).ConfigureAwait(false);
         if (peer.HasExited || !GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint endPid) || pid != endPid)
             throw new InvalidDataException("Bridge-Prozess nicht mehr verfügbar.");
         return response;

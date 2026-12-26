@@ -34,7 +34,12 @@ internal static class OfficialBridgeProtocol
 
     private static InvalidDataException Invalid() => new("Ungültige Antwort der RFiDGear-Bridge.");
 
-    internal static async Task<OfficialBridgeObservation> ObserveAsync(Stream pipe, CancellationToken token)
+    internal sealed record Session(string Instance, string ConnectionId, int MessageLimit, OfficialBridgeObservation Status);
+
+    internal static async Task<OfficialBridgeObservation> ObserveAsync(Stream pipe, CancellationToken token) =>
+        (await OpenAsync(pipe, token).ConfigureAwait(false)).Status;
+
+    internal static async Task<Session> OpenAsync(Stream pipe, CancellationToken token)
     {
         try
         {
@@ -51,7 +56,7 @@ internal static class OfficialBridgeProtocol
                 protocol.GetProperty("minor").GetInt32() < 0 || info.GetProperty("events").GetArrayLength() != 0)
                 throw Invalid();
             var instance = Id(info, "instanceId");
-            _ = Id(info, "sessionId");
+            var connectionId = Id(info, "sessionId");
             int limit = Math.Min(MessageLimit, info.GetProperty("limits").GetProperty("maxMessageBytes").GetInt32());
             var capabilities = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cap in info.GetProperty("capabilities").EnumerateArray())
@@ -77,10 +82,11 @@ internal static class OfficialBridgeProtocol
             }
             else if (capabilities.Contains("autoMode")) throw Invalid();
 
-            return new(state.GetProperty("startupComplete").GetBoolean(), state.GetProperty("uiResponsive").GetBoolean(),
+            var observation = new OfficialBridgeObservation(state.GetProperty("startupComplete").GetBoolean(), state.GetProperty("uiResponsive").GetBoolean(),
                 state.GetProperty("stale").GetBoolean(), state.GetProperty("readerInitializing").GetBoolean(), busy,
                 Required.Where(c => !capabilities.Contains(c)).ToArray(),
                 PerPresentation.Where(c => !capabilities.Contains(c)).ToArray());
+            return new(instance, connectionId, limit, observation);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -98,7 +104,7 @@ internal static class OfficialBridgeProtocol
     private static bool Present(JsonElement value, string name) =>
         value.TryGetProperty(name, out var item) && item.ValueKind != JsonValueKind.Null;
 
-    private static JsonElement Result(JsonDocument message, int expected)
+    internal static JsonElement Result(JsonDocument message, int expected)
     {
         var rpc = message.RootElement;
         RejectDuplicates(rpc);
@@ -107,7 +113,7 @@ internal static class OfficialBridgeProtocol
         return rpc.GetProperty("result");
     }
 
-    private static void RejectDuplicates(JsonElement element)
+    internal static void RejectDuplicates(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -122,7 +128,7 @@ internal static class OfficialBridgeProtocol
             foreach (var item in element.EnumerateArray()) RejectDuplicates(item);
     }
 
-    private static async Task WriteAsync(Stream pipe, byte[] request, CancellationToken token)
+    internal static async Task WriteAsync(Stream pipe, byte[] request, CancellationToken token)
     {
         var header = Encoding.ASCII.GetBytes(FormattableString.Invariant($"Content-Length: {request.Length}\r\n\r\n"));
         await pipe.WriteAsync(header, token).ConfigureAwait(false);
@@ -130,7 +136,7 @@ internal static class OfficialBridgeProtocol
         await pipe.FlushAsync(token).ConfigureAwait(false);
     }
 
-    private static async Task<JsonDocument> ReadAsync(Stream pipe, int limit, CancellationToken token)
+    internal static async Task<JsonDocument> ReadAsync(Stream pipe, int limit, CancellationToken token)
     {
         // Read only the header, never consume a byte from a later response.
         var header = new byte[2048];
