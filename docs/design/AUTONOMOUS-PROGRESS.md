@@ -1,5 +1,25 @@
 # SieEncode · Entwicklungsstand
 
+## 26.12.2026 · Nachträgliche Verbindung, Rechtevorschau und Profiltest
+
+[Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/ac57a33759603e703d0bcd683612cb7042f10158) auf `codex/offline-vault-groups`. Die [Bedienanleitung](../SCHLUESSELBIBLIOTHEK-1.0.md) beschreibt den Einstieg ohne vorhandenes Projekt und die Prüfung vor dem Signieren.
+
+- Nach einer Offline-Registrierung lässt sich die Zentralverbindung in der Bibliothek nachtragen. Erst ein gültiger persönlicher Gruppenzugang erlaubt die Einrichtung. Eine reine Registrierung wird dem Projekt und der Station nicht als Bestand angeboten. Der Dialog verwirft die Bestätigung beim Bearbeiten. Ein inzwischen geänderter Servereintrag kann nicht mit einer veralteten Fassung überschrieben werden. Nach fehlgeschlagener Kopierprüfung muss die Bibliothek neu geprüft werden.
+- Die Vorschau zeigt bisherige und geplante Kunden- und Bedienrechte, ruhende Zugänge und aktive Geräte. Signieren erfordert eine Bestätigung für den geprüften Katalog. Auch die Übernahme eines delegierten Mitgliedschaftswechsels in der Bibliotheksgruppe durchläuft diese Prüfung bei aktiver Kundentrennung.
+- Lokal mit SDK 8.0.428 lief `Test-CI.ps1` erfolgreich bis `e005a44`. Fünf Builds mit jeweils null Fehlern und Warnungen, 85/85 Testgruppen, 13/13 zusätzliche Profiltestphasen auf **einem** Windows-Konto sowie ein positiver und acht negative Tests der Paketbeilagen. Nach dem ergänzenden Delegationsschutz wurde Studio nochmals ohne Warnung und Fehler gebaut. Die isolierte WPF-Prüfung ergab 80 Prüfmeldungen und fünf Modellprojekte. Sie umfasst Gruppenwechsel, unveränderte Mitgliedschaft bei Umsortierung und den Abgleich von Gerätefingerabdrücken in der Vorschau. 78 unterschiedliche angeführte Bedienbegriffe der Anleitung wurden mit dem Quelltext abgeglichen.
+- [Profiltest](SCHLUESSELBIBLIOTHEK-PROFILTEST.md) mit eigener Windows-x64-Prüfdatei, lokal ebenfalls 13/13 Phasen und beide Bereinigungen erfolgreich. Der Test umfasst einen Prozesswechsel mitten in der Übernahme der neuen Berechtigungen, den Wechsel zwischen Testkunden, Projektbindung, Anzeige ohne Kopierfreigabe, lokales Audit, Recovery, Verwaltungssicherung und den abgelehnten signierten Folgeabruf. Alte Offline-Kopien bleiben zugänglich. Falsche Prüfdateisumme, identischer Kontoname und Domänenangabe wurden vor einer Gastaktion abgewiesen.
+- **Zwei Windows-Konten bleiben offen.** Die vorhandene Test-VM meldet eine abgelaufene Windows-Evaluierung. VirtualBox verweigert alle drei Laborkonten wegen einer Kontobeschränkung. Der genaue Grund der Kontobeschränkung ist unbekannt. Die VM ist mit getrenntem Netz und deaktiviertem Austausch über Zwischenablage und Drag-and-Drop wieder gespeichert. Der neue Test lief noch nicht in einem Gast. Er benötigt eine gültig lizenzierte Testumgebung mit zwei nutzbaren lokalen Standardkonten. Keine Änderung an Domäne, Anmeldedaten, Produktinstallation oder vorhandenen Vaults.
+- [RFiDGear #480](https://github.com/c3rebro/RFiDGear/issues/480) wurde dem Originalentwickler übergeben. Die [offenen Nachweise](RFIDGEAR-RECHTE-2026-12-26.md) bleiben bis zur Klärung bestehen. Keine Plattformänderung, Hardwareabnahme, Runtime-Migration, Veröffentlichung oder Übernahme in main.
+
+SHA-256 der lokalen Testdateien vor dem jeweiligen Quellcommit. Die eigenständige Prüfdatei wurde zweimal mit identischem Hash erzeugt. Sie ist kein Studio-Installer.
+
+| Datei | SHA-256 |
+| --- | --- |
+| `SieEncode.KeyLibraryLab.exe` (71925736 Bytes) | `5A276C597A8E2156BA06378212FFA2694CDA742AA64CDF2C7286F5D745798F0C` |
+| `SieEncode.exe` | `441324B4B685110CA9A7439FB669FC0A4F18A8A2F57AD4320F94A53622F84EE4` |
+| `SieEncode.dll` | `9E8AF262D616865D261E8713D09A785A11C5C4C37E989DA00EF1E0CE67929959` |
+| `RFiDGear.Builder.Core.dll` | `BB3BBBB4DCC6C249595E577A0CFD02DA7D4214AB34FB334EBAB284B5314E9280` |
+
 ## 26.12.2026 · Bibliotheksbedienung und Rechte vor Weitergabe
 
 Geprüfte Änderungen bis [a9328fe](https://github.com/schaffrath94/SieEncode/commit/a9328fec90e3a011d19998265809e7893c2b2bde) auf `codex/offline-vault-groups`. Die [Anleitung](../SCHLUESSELBIBLIOTHEK-1.0.md) ist direkt aus der Bibliothek und in den Einstellungen erreichbar. Die Hauptverwaltung benötigt für Anzeige und Kopie ebenfalls eine signierte persönliche Freigabe. Die Projektzuordnung verwendet nur das ausgewählte Gerät.
