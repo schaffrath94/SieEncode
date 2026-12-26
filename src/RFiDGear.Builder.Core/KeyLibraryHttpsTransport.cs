@@ -47,6 +47,7 @@ public sealed class KeyLibraryHttpsTransport : IDisposable, IKeyLibrarySyncTrans
             ClientCertificateOptions = ClientCertificateOption.Manual,
             AllowAutoRedirect = false,
             UseCookies = false,
+            UseProxy = !origin.IsLoopback,
             SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             AutomaticDecompression = DecompressionMethods.None,
             ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>

@@ -185,7 +185,12 @@ internal static class CentralGroupPolicyWorkflow
         catch (KeyLibraryCentralUnavailableException)
         {
             RequireNoPending(id);
-            return "Offline · zentraler Ausgangsstand nicht erreichbar oder TLS-Anmeldung nicht bestätigt; nur bisheriger Offline-Stand";
+            return "Offline · Zentrale nicht erreichbar. Es gilt der bisherige lokale Stand.";
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException(
+                "Die Zentrale hat die Verbindung oder den Abgleich nicht bestätigt. Bitte Server-Fingerabdruck und Gerätefreigabe prüfen. Kein automatischer Wechsel zum Offline-Stand.", ex);
         }
     }
 

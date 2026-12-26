@@ -1,4 +1,5 @@
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -42,13 +43,37 @@ public static class KeyLibraryAutomaticSync
         ArgumentNullException.ThrowIfNull(trust);
         ArgumentNullException.ThrowIfNull(cursor);
         ArgumentNullException.ThrowIfNull(personalIdentity);
+        var policy = trust.LoadOffline();
+        RequireHttpsBinding(transport, policy, personalIdentity);
+        var remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false);
+        return await SynchronizeHeadAsync(transport, localVaultPath, trust, cursor, groupId, personalIdentity,
+            administration, policy, remote, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void RequireHttpsBinding(IKeyLibrarySyncTransport transport, VerifiedGroupPolicy policy,
+        X509Certificate2 device)
+    {
+        if (transport is KeyLibraryHttpsTransport https &&
+            (https.Endpoint.LibraryId != policy.Policy.LibraryId ||
+             https.DeviceFingerprint != CertificateVaultService.Fingerprint(device)))
+            throw new CryptographicException("HTTPS-Verbindung gehört nicht zur ausgewählten Bibliothek und Geräteidentität.");
+    }
+
+    // Consume the authenticated head exactly once. A second read could replace
+    // an already observed conflict or newer revision before the cursor sees it.
+    private static async Task<KeyLibrarySyncResult> SynchronizeHeadAsync(
+        IKeyLibrarySyncTransport transport, string localVaultPath, OfflineGroupTrustStore trust,
+        CentralKeyLibraryCursorStore cursor, string groupId, X509Certificate2 personalIdentity,
+        OfflineGroupAdministrationStore? administration, VerifiedGroupPolicy policy,
+        CentralKeyLibraryHead remote, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         KeyLibrarySyncResult Record(KeyLibrarySyncOutcome outcome,
             CentralKeyLibraryHead head)
         {
             cursor.Remember(head);
             return new(outcome, head);
         }
-        var policy = trust.LoadOffline();
         KeyLibrarySyncResult Reconciled(KeyLibrarySyncOutcome outcome,
             CentralKeyLibraryHead head, FileRevision file, byte[]? exact = null)
         {
@@ -68,9 +93,8 @@ public static class KeyLibraryAutomaticSync
             if (preserve) KeyLibraryMergeReferenceStore.Finish(localVaultPath, cursor, head);
             return new(outcome, head);
         }
-        var remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false);
         if (remote.LibraryId != policy.Policy.LibraryId ||
-            remote.Policy != policy.Checkpoint ||
+            remote.Policy != policy.Checkpoint || trust.LoadOffline().Checkpoint != policy.Checkpoint ||
             remote.CentralRevision > 0 && remote.GroupId != groupId)
             throw new CryptographicException("Zentrale und lokal bestätigte Gruppenbibliothek stimmen nicht überein.");
         cursor.RequireNotRolledBack(remote);
@@ -177,6 +201,16 @@ public static class KeyLibraryAutomaticSync
         return Reconciled(KeyLibrarySyncOutcome.Uploaded, acknowledged, expectedLocal, signed.EncryptedVault);
     }
 
+    // TLS rejections (including a revoked certificate on a fresh connection)
+    // and interrupted responses also have no HTTP status. Only a known failure
+    // to reach the service qualifies for initial offline use.
+    private static bool IsUnreachable(HttpRequestException error) =>
+        error.StatusCode is null && (error.HttpRequestError == HttpRequestError.NameResolutionError ||
+        error.HttpRequestError == HttpRequestError.ConnectionError &&
+        error.InnerException is SocketException { SocketErrorCode:
+            SocketError.ConnectionRefused or SocketError.HostUnreachable or SocketError.NetworkUnreachable or
+            SocketError.HostDown or SocketError.NetworkDown or SocketError.TimedOut });
+
     /// <summary>Read-only workstation sync. The member never submits a
     /// central write, even when an administrator has a pending journal.</summary>
     public static async Task<KeyLibrarySyncResult> SynchronizeMemberAsync(
@@ -186,6 +220,7 @@ public static class KeyLibraryAutomaticSync
         X509Certificate2 personalIdentity, CancellationToken cancellationToken = default,
         bool allowPolicyAdoption = true)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (journal.HasPending)
         {
             if (!allowPolicyAdoption || !journal.IsReceiveOnly || journal.PendingExpected?.GroupId != groupId)
@@ -196,20 +231,22 @@ public static class KeyLibraryAutomaticSync
         }
 
         var policy = trust.LoadOffline();
+        RequireHttpsBinding(transport, policy, personalIdentity);
+        _ = KeyLibraryDisclosure.RequireMember(policy, groupId, personalIdentity, DateTimeOffset.UtcNow);
         CentralKeyLibraryHead remote;
         try { remote = await transport.ReadHeadAsync(cancellationToken).ConfigureAwait(false); }
-        catch (HttpRequestException ex) when (ex.StatusCode is null)
+        catch (HttpRequestException ex) when (!cancellationToken.IsCancellationRequested && IsUnreachable(ex))
         { throw new KeyLibraryCentralUnavailableException(ex); }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        { throw new KeyLibraryCentralUnavailableException(ex); }
+        // A cancellation or truncated response may have interrupted a refusal.
+        // Neither one proves that the workstation was offline.
         // Once a head was observed, any later download failure is a failed
         // reconciliation, not permission to silently use an older snapshot.
         if (remote.LibraryId != policy.Policy.LibraryId ||
             remote.CentralRevision > 0 && remote.GroupId != groupId)
             throw new CryptographicException("Zentrale gehört zu einer anderen Bibliothek oder Gruppe.");
         if (remote.Policy == policy.Checkpoint)
-            return await SynchronizeOnceAsync(transport, localVaultPath, trust, cursor, groupId,
-                personalIdentity, null, cancellationToken).ConfigureAwait(false);
+            return await SynchronizeHeadAsync(transport, localVaultPath, trust, cursor, groupId,
+                personalIdentity, null, policy, remote, cancellationToken).ConfigureAwait(false);
 
         if (!allowPolicyAdoption)
             throw new InvalidOperationException("Dieser Arbeitsplatz besitzt eine Hauptverwaltung. Richtlinienwechsel dort kontrolliert übernehmen.");
@@ -246,6 +283,7 @@ public static class KeyLibraryAutomaticSync
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(independentlyConfirmedHead);
         var policy = trust.LoadOffline();
+        RequireHttpsBinding(transport, policy, personalIdentity);
         _ = KeyLibraryDisclosure.RequireMember(policy, groupId, personalIdentity, DateTimeOffset.UtcNow);
         if (!policy.Policy.CustomerScopesEnabled || independentlyConfirmedHead.CentralRevision <= 0 ||
             independentlyConfirmedHead.LibraryId != policy.Policy.LibraryId ||

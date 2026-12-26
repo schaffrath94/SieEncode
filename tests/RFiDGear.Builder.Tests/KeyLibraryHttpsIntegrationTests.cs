@@ -79,6 +79,7 @@ internal static class KeyLibraryHttpsIntegrationTests
         CentralKeyLibraryHead confirmed;
         SignedKeyLibraryDownload replay;
         KeyLibraryAuditReceipt receipt;
+        Uri stoppedService;
         using (var original = await Host.StartAsync(root, options, token))
         {
             using var a = new KeyLibraryHttpsTransport(original.Uri, library, tlsPin, first);
@@ -123,6 +124,11 @@ internal static class KeyLibraryHttpsIntegrationTests
                 await RejectAsync<CryptographicException>(() => request.Transport.DownloadAsync(request.Proof, token));
             await local.ReceiveAsync(a, first, firstHead, 2, token);
             await limited.ReceiveAsync(b, other, firstHead, 1, token);
+            // Even the no-download path must bind mTLS to the device opening the Vault.
+            await RejectAsync<CryptographicException>(() => limited.ReceiveAsync(a, other, firstHead, 1, token));
+            using var wrongLibrary = new KeyLibraryHttpsTransport(original.Uri, Guid.NewGuid(), tlsPin, other);
+            await RejectAsync<CryptographicException>(() => limited.ReceiveAsync(wrongLibrary, other, firstHead, 1, token));
+            limited.RequireOffline(firstHead, other, 1);
             Console.WriteLine("PASS mTLS, pin, CAS, device binding, replay, two scoped offline libraries");
 
             var report = KeyLibraryAuditSync.Sign(new(Guid.NewGuid(), DateTimeOffset.UtcNow, library, Group,
@@ -147,6 +153,9 @@ internal static class KeyLibraryHttpsIntegrationTests
                 throw new Exception("Concurrent CAS did not select exactly one signed snapshot.");
             Console.WriteLine("PASS parallel authorized reads, replay denial and exactly one competing writer");
             await limited.ReceiveAsync(b, other, advanced, 1, token);
+            using var invalidServer = new KeyLibraryHttpsTransport(original.Uri, library, new string('0', 64), other);
+            if (await limited.CanFallBackAsync(invalidServer, other, advanced, token))
+                throw new Exception("Server pin rejection treated as offline.");
             var revoked = Enroll(policy with { Revision = 2, People = [memberA], Groups = [new(Group, "Keys", ["first"])] });
             var change = new SignedKeyLibraryPolicyTransition(revoked, Transfer(revoked, advanced, nextCatalog));
             await RejectAsync<CryptographicException>(() => b.ChangePolicyAsync(change, token));
@@ -154,11 +163,26 @@ internal static class KeyLibraryHttpsIntegrationTests
             await issuer.ReceiveAsync(a, first, advanced, 2, token);
             confirmed = await issuer.ChangeAsync(a, wrongPin, b, first, advanced, change, token);
             await RejectAsync<CryptographicException>(() => b.ReadHeadAsync(token));
+            if (await limited.CanFallBackAsync(b, other, advanced, token))
+                throw new Exception("HTTP refusal treated as offline.");
+            using var fresh = new KeyLibraryHttpsTransport(original.Uri, library, tlsPin, other);
+            if (await limited.CanFallBackAsync(fresh, other, advanced, token))
+                throw new Exception("Revoked device on fresh connection treated as offline.");
+            stoppedService = original.Uri;
             await local.ReceiveAsync(a, first, confirmed, 2, token);
             replay = KeyLibraryDownloadAuthorization.Sign(confirmed, first, DateTimeOffset.UtcNow);
             _ = await a.DownloadAsync(replay, token);
             Console.WriteLine("PASS audit attribution, idempotency, policy transfer and revocation on an existing connection");
         }
+
+        using (var offline = new KeyLibraryHttpsTransport(stoppedService, library, tlsPin, first))
+        {
+            if (!await local.CanFallBackAsync(offline, first, confirmed, token))
+                throw new Exception("A stopped local service prevents offline work.");
+            local.RequireOffline(confirmed, first, 2);
+            Console.WriteLine("PASS stopped service preserves the last authorized offline catalog");
+        }
+        Console.WriteLine("PASS pin and revoked device refused without offline fallback on reused and fresh connections");
 
         // The entire initial server process has exited. Use a separate target and
         // the actual restore startup path, then start the resulting service again.
@@ -238,6 +262,31 @@ internal static class KeyLibraryHttpsIntegrationTests
             CentralKeyLibraryHead expected, int count, CancellationToken token)
         {
             await KeyLibraryAutomaticSync.SynchronizeMemberAsync(transport, path, trust, cursor, journal, Group, device, token);
+            RequireOffline(expected, device, count);
+        }
+
+        internal async Task<bool> CanFallBackAsync(KeyLibraryHttpsTransport transport, X509Certificate2 device,
+            CentralKeyLibraryHead expected, CancellationToken token)
+        {
+            var original = ConcurrentFileWriter.Capture(path);
+            try
+            {
+                await KeyLibraryAutomaticSync.SynchronizeMemberAsync(transport, path, trust, cursor, journal, Group, device, token);
+                throw new Exception("Untrusted or unavailable service reported synchronization.");
+            }
+            catch (KeyLibraryCentralUnavailableException) { return true; }
+            catch (HttpRequestException) { return false; }
+            catch (CryptographicException) { return false; }
+            finally
+            {
+                if (ConcurrentFileWriter.Capture(path) != original || cursor.ReadReconciledHead() != expected ||
+                    trust.LoadOffline().Checkpoint != expected.Policy || journal.HasPending)
+                    throw new Exception("A refused request changed a confirmed workstation.");
+            }
+        }
+
+        internal void RequireOffline(CentralKeyLibraryHead expected, X509Certificate2 device, int count)
+        {
             var opened = KeyLibraryVaultStore.Load(path, trust, Group, [device]);
             if (cursor.ReadReconciledHead() != expected || opened.Secrets.Length != count ||
                 opened.Catalog.Revision != expected.CatalogRevision || journal.HasPending ||

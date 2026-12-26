@@ -861,7 +861,7 @@ internal sealed class KeyLibraryManagementWindow : Window
         {
             centralStatus.Text = mergePending
                 ? "Zusammenführung weiterhin ausstehend. Zentralen Stand erneut prüfen; keine weitere Änderung freigegeben."
-                : "Zentrale nicht erreichbar oder HTTPS-Vertrauen fehlgeschlagen. Lokale Schlüsselbibliothek bleibt offline verfügbar; kein Upload bestätigt.";
+                : "Abgleich nicht bestätigt. Verbindung, Server-Fingerabdruck und Gerätefreigabe prüfen. Vor einer weiteren Änderung den zentralen Stand erneut abrufen.";
         }
         catch (TaskCanceledException)
         {

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using RFiDGear.Builder.Core;
@@ -797,6 +799,42 @@ internal static class ScopedKeyLibraryVaultTests
             Sync(second, admin: false).Outcome != KeyLibrarySyncOutcome.Downloaded)
             throw new Exception("Failed upload completion lost the exact head or resubmitted.");
 
+        // A member must act on the first authenticated head. Neither a rejected
+        // connection nor a later download failure authorizes the offline path.
+        var memberTransport = new ReplacementTransport(center, device);
+        var memberJournal = new KeyLibraryPolicyTransitionJournal(second + ".journal", id, second, protection);
+        KeyLibrarySyncResult Member(CancellationToken token = default) =>
+            KeyLibraryAutomaticSync.SynchronizeMemberAsync(memberTransport, second, trust, Cursor(second),
+                memberJournal, "keys", device, token).GetAwaiter().GetResult();
+        var checkpoint = ConcurrentFileWriter.Capture(second);
+        if (Member().Outcome != KeyLibrarySyncOutcome.InSync || memberTransport.HeadReads != 1)
+            throw new Exception("Member replaced an observed head with a second lookup.");
+        foreach (var error in new[]
+        {
+            new HttpRequestException(HttpRequestError.SecureConnectionError),
+            new HttpRequestException(HttpRequestError.ResponseEnded),
+            new HttpRequestException(HttpRequestError.ConnectionError, null, new SocketException((int)SocketError.ConnectionReset)),
+            new HttpRequestException(null, null, HttpStatusCode.Forbidden),
+            new HttpRequestException()
+        })
+        {
+            memberTransport.HeadFailure = error;
+            Reject<HttpRequestException>(() => Member());
+        }
+        memberTransport.HeadFailure = new OperationCanceledException();
+        Reject<OperationCanceledException>(() => Member());
+        memberTransport.HeadFailure = new HttpRequestException(HttpRequestError.NameResolutionError);
+        Reject<KeyLibraryCentralUnavailableException>(() => Member());
+        using (var canceled = new CancellationTokenSource())
+        {
+            canceled.Cancel();
+            Reject<OperationCanceledException>(() => Member(canceled.Token));
+        }
+        memberTransport.HeadFailure = null;
+        if (memberTransport.UploadCount != 0 || memberJournal.HasPending || Cursor(second).ReadReconciledHead() != accepted ||
+            ConcurrentFileWriter.Capture(second) != checkpoint)
+            throw new Exception("Member error path changed the offline base.");
+
         var branch = KeyLibraryEditing.AddCustomer(initial, "Synthetic second").Next;
         Write(second, branch);
         if (Sync(second, admin: false).Outcome != KeyLibrarySyncOutcome.AdministrationRequired)
@@ -804,6 +842,10 @@ internal static class ScopedKeyLibraryVaultTests
         Write(first, KeyLibraryEditing.AddCustomer(initial, "Synthetic first").Next);
         var upload = Sync(first);
         var before = ConcurrentFileWriter.Capture(second);
+        memberTransport.DownloadFailure = new HttpRequestException(HttpRequestError.NameResolutionError);
+        Reject<HttpRequestException>(() => Member());
+        if (Cursor(second).ReadReconciledHead() != accepted || ConcurrentFileWriter.Capture(second) != before)
+            throw new Exception("Unfinished download reconciled or replaced an offline branch.");
         if (upload.Outcome != KeyLibrarySyncOutcome.Uploaded || upload.Central != center.ReadHead() ||
             Sync(second).Outcome != KeyLibrarySyncOutcome.Conflict || ConcurrentFileWriter.Capture(second) != before)
             throw new Exception("Equal revision with different ciphertext silently overwrote a branch.");
@@ -823,11 +865,14 @@ internal static class ScopedKeyLibraryVaultTests
         public CentralKeyLibraryHead? HeadAfterDownload { get; set; }
         public CentralKeyLibraryHead? HeadAfterUpload { get; set; }
         public int HeadReads { get; private set; }
+        public Exception? HeadFailure { get; set; }
+        public Exception? DownloadFailure { get; set; }
         public bool Downloaded { get; set; }
 
         public Task<CentralKeyLibraryHead> ReadHeadAsync(CancellationToken cancellationToken = default)
         {
             HeadReads++;
+            if (HeadFailure is not null) throw HeadFailure;
             if (UploadCount != 0 && HeadAfterUpload is not null) return Task.FromResult(HeadAfterUpload);
             return Task.FromResult(Downloaded && HeadAfterDownload is not null ? HeadAfterDownload! : central.ReadHead());
         }
@@ -835,6 +880,7 @@ internal static class ScopedKeyLibraryVaultTests
         public Task<SignedKeyLibrarySync> DownloadAsync(SignedKeyLibraryDownload proof,
             CancellationToken cancellationToken = default)
         {
+            if (DownloadFailure is not null) throw DownloadFailure;
             var result = central.ReadAuthorizedSnapshot(proof, member, DateTimeOffset.UtcNow).Transfer;
             Downloaded = true;
             return Task.FromResult(result);
