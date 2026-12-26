@@ -348,6 +348,61 @@ public partial class MainWindow
         var library = KeyLibraryVaultStore.Load(path, trust, group, [first], requireFull: true);
         var north = library.Catalog.Customers.Single(c => c.Name == "Beispiel Nord").CustomerId;
         var south = library.Catalog.Customers.Single(c => c.Name == "Beispiel Süd").CustomerId;
+        // Only metadata is passed to the final rights review. Duplicate
+        // display names must not hide a different person or their scope.
+        var existing = policy.Policy.People.Single();
+        var originalGroup = policy.Policy.Groups.Single(g => g.Id == group);
+        var full = existing with { AllKeyLibraryCustomers = true };
+        var partial = new OfflineVaultPerson("limited", existing.Name, true, [existing.Devices.Last()])
+        {
+            KeyLibraryCustomers = [south], AllowKeyLibraryView = true
+        };
+        var disabled = new OfflineVaultPerson("inactive", "Test inaktiv", false, []) { AllKeyLibraryCustomers = true };
+        var proposed = policy.Policy with
+        {
+            Revision = checked(policy.Checkpoint.Revision + 1), CustomerScopesEnabled = true,
+            People = [full with { Devices = [existing.Devices.First()] }, partial, disabled],
+            Groups = [originalGroup with { Members = [full.Id, partial.Id, disabled.Id] }]
+        };
+        var reviewed = new CentralKeyLibraryHead(id, 1, ConcurrentFileWriter.Capture(path).Sha256, group,
+            policy.Checkpoint, library.Catalog.Revision);
+        var review = new CustomerScopeReviewWindow(this, reviewed, library.Catalog, policy.Policy, proposed)
+            { ShowInTaskbar = false, ShowActivated = false, Opacity = 0, Width = 805, Height = 530 };
+        try
+        {
+            review.Show();
+            review.UpdateLayout();
+            VerifyAutomationContract(review);
+            var people = Find<ListBox>(review, "ReviewPeople");
+            var detail = Find<TextBox>(review, "ReviewScope");
+            var save = ButtonFor(review, "Signieren und zentral übernehmen");
+            Check(!save.IsEnabled && save.IsVisible && people.ActualHeight > 40 && people.Items.Count == 3 &&
+                detail.Text.Contains(full.Id, StringComparison.Ordinal) && detail.Text.Contains("auch künftige", StringComparison.Ordinal),
+                "Vollzugang ist in der Vorschau nicht eindeutig oder ohne Prüfung freigegeben.");
+            people.SelectedIndex = 1;
+            Check(detail.Text.Contains(partial.Id, StringComparison.Ordinal) && detail.Text.Contains(south.ToString("D"), StringComparison.Ordinal) &&
+                !detail.Text.Contains(north.ToString("D"), StringComparison.Ordinal) && detail.Text.Contains("Nur Anzeigen", StringComparison.Ordinal),
+                "Kunden- oder Bedienfreigabe in der Vorschau verwechselt.");
+            people.SelectedIndex = 2;
+            Check(detail.Text.Contains("deaktiviert", StringComparison.Ordinal), "Ruhender Vollzugang nicht erkennbar.");
+            var confirm = Find<CheckBox>(review);
+            confirm.IsChecked = true;
+            Check(save.IsEnabled, "Bestätigung ohne Wirkung.");
+            confirm.IsChecked = false;
+            Check(!save.IsEnabled, "Widerrufene Bestätigung weiter gültig.");
+            CentralGroupPolicyWorkflow.RequireReviewedHead(reviewed, reviewed with { });
+            try
+            {
+                CentralGroupPolicyWorkflow.RequireReviewedHead(reviewed, reviewed with { CentralRevision = 2 });
+                throw new Exception("Stale customer review accepted.");
+            }
+            catch (InvalidOperationException) { }
+        }
+        finally { review.Close(); }
+        Check(trust.LoadOffline().Checkpoint == policy.Checkpoint && ConcurrentFileWriter.Capture(path).Sha256 == reviewed.CiphertextSha256,
+            "Vorschau verändert Rechte oder Bestand.");
+        checks.Add("Schlüsselbibliothek · Kundenfreigaben vor Signatur, gleichnamige Personen, ruhender Zugang, Bestätigungsrücknahme und veraltete Zentralrevision.");
+
         foreach (var type in required.Values.Distinct())
         {
             if (library.Catalog.Keys.Any(k => k.KeyType == type)) continue;

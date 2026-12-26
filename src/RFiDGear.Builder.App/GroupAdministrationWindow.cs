@@ -293,27 +293,19 @@ internal sealed partial class GroupAdministrationWindow : Window
             People = PersonRows(),
             Groups = groups.Select(g => new OfflineVaultGroup(g.Id, g.Name, g.Members.ToArray())).ToArray()
         };
+        CentralKeyLibraryHead? reviewedHead = null;
         if (proposed.CustomerScopesEnabled)
         {
             var basis = ReadScopeBasis();
-            var customerIds = basis.Catalog.Customers.Select(c => c.CustomerId).ToHashSet();
-            if (proposed.People.Any(p => p.KeyLibraryCustomers.Any(id => !customerIds.Contains(id))))
-                throw new InvalidOperationException("Kundenfreigabe enthält eine unbekannte Kunden-ID.");
-            var activeGroup = proposed.Groups.SingleOrDefault(g => g.Id == basis.Head.GroupId)
-                ?? throw new InvalidOperationException("Die bestehende Bibliotheksgruppe muss erhalten bleiben.");
-            var active = proposed.People.Where(p => p.Enabled && activeGroup.Members.Contains(p.Id, StringComparer.Ordinal) &&
-                p.Devices.Any(d => d.Enabled)).ToArray();
-            if (!active.Any(p => p.AllKeyLibraryCustomers))
-                throw new InvalidOperationException("Mindestens ein aktiver persönlicher Vollzugang muss erhalten bleiben.");
-            var summary = $"Aktive Bibliotheksmitglieder: {active.Length}\nAlle Kunden: {active.Count(p => p.AllKeyLibraryCustomers)}\nAusgewählte Kunden: {active.Count(p => !p.AllKeyLibraryCustomers && p.KeyLibraryCustomers.Length > 0)}\nKeine Kunden: {active.Count(p => !p.AllKeyLibraryCustomers && p.KeyLibraryCustomers.Length == 0)}";
-            if (MessageBox.Show(this, (current.Policy.CustomerScopesEnabled ? "Kundenfreigaben und Gruppenstand zentral übernehmen?" : "Kryptografische Kundentrennung unwiderruflich für den aktuellen Bestand aktivieren?") +
-                "\n\n" + summary + "\n\nAlle Kundenbereiche werden neu verschlüsselt. Alte Offline-Kopien bleiben gegebenenfalls entschlüsselbar.",
-                Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (new CustomerScopeReviewWindow(this, basis.Head, basis.Catalog, current.Policy, proposed)
+                .ShowDialog() != true) return;
+            reviewedHead = basis.Head;
         }
         var reduced = ReducesPreviouslySignedAccess() || !current.Policy.CustomerScopesEnabled && proposed.CustomerScopesEnabled;
         policySyncing = true; IsEnabled = false;
         status.Text = "Berechtigungsänderung wird vorbereitet und zentral bestätigt …";
-        var head = await CentralGroupPolicyWorkflow.SaveAsync(id, store!, OwnTrust(id), proposed, endpoint, expectedPolicy: current.Checkpoint);
+        var head = await CentralGroupPolicyWorkflow.SaveAsync(id, store!, OwnTrust(id), proposed, endpoint,
+            expectedPolicy: current.Checkpoint, reviewedHead: reviewedHead);
         dirty = false;
         LoadAdministration(id, synchronizeOwnRegistration: false);
         lastSignedAccessReduction = reduced;

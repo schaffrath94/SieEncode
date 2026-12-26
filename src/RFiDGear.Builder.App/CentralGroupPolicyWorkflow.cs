@@ -189,10 +189,17 @@ internal static class CentralGroupPolicyWorkflow
         }
     }
 
+    internal static void RequireReviewedHead(CentralKeyLibraryHead reviewed, CentralKeyLibraryHead baseline)
+    {
+        if (reviewed != baseline)
+            throw new InvalidOperationException("Seit der Vorschau wurde die Schlüsselbibliothek geändert. Bitte den neuen Stand und die Kundenfreigaben erneut prüfen.");
+    }
+
     internal static async Task<CentralKeyLibraryHead> SaveAsync(Guid id,
         OfflineGroupAdministrationStore administration, OfflineGroupTrustStore trust,
         OfflineGroupPolicy proposed, KeyLibrarySyncEndpoint endpoint,
-        CancellationToken cancellationToken = default, GroupPolicyCheckpoint? expectedPolicy = null)
+        CancellationToken cancellationToken = default, GroupPolicyCheckpoint? expectedPolicy = null,
+        CentralKeyLibraryHead? reviewedHead = null)
     {
         using var lease = Acquire(id);
         RequireNoPending(id);
@@ -211,6 +218,7 @@ internal static class CentralGroupPolicyWorkflow
             var cursor = Cursor(id);
             var baseline = cursor.ReadReconciledHead() ??
                 throw new InvalidOperationException("Bitte die Schlüsselbibliothek zuerst vollständig zentral abgleichen.");
+            if (reviewedHead is not null) RequireReviewedHead(reviewedHead, baseline);
             var identity = SelectRetained(identities.Select(i => i.Certificate), current.Policy,
                 proposed, baseline.GroupId, requireFull: true);
             using var transport = new KeyLibraryHttpsTransport(new Uri(endpoint.HttpsOrigin), id,

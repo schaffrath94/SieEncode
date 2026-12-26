@@ -145,8 +145,15 @@ Kundendaten noch die Anzeige oder das Kopieren eines Werts.
   künftige. Für jede Person „Kundenfreigabe der Person bearbeiten“ öffnen.
   „Nur ausgewählte Kunden“ oder „Keine Kundenfreigabe“ bewusst wählen, dann
   „In Entwurf übernehmen“. Mindestens einen vollständig befugten Zugang
-  erhalten. Erst nach Kontrolle „Änderungen signiert speichern“. Eine Rückkehr
-  zur gemeinsamen Entschlüsselung ist nicht vorgesehen.
+  erhalten. „Änderungen signiert speichern“ öffnet die letzte Prüfung.
+- In „Kundenfreigaben prüfen“ stehen Vollzugänge oben. Bei jeder Person
+  bisherigen Stand und Entwurf abgleichen. Auch bei gleichem Namen zählen
+  die Personen- und Kunden-IDs. Bei deaktivierten Personen prüfen, welche
+  Rechte bei erneuter Aktivierung gelten würden. „Zurück zum Entwurf“ erlaubt
+  Korrekturen. Erst nach der Prüfung bestätigen und „Signieren und zentral
+  übernehmen“ wählen. Hat sich der Bestand inzwischen geändert, neu abgleichen
+  und die Vorschau erneut prüfen. Eine Rückkehr zur gemeinsamen Entschlüsselung
+  ist nicht vorgesehen.
 - „Aktivitätsprotokoll ansehen“ öffnet die lokalen und verfügbaren zentralen
   Nachweise. Eine ausstehende Nachmeldung ist noch keine zentrale Bestätigung.
 
