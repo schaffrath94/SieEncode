@@ -11,6 +11,8 @@ SieEncode Studio · Entwicklungsstand für 1.0
 
 ## Erste Bedienprobe ohne Karte
 
+Falls noch kein Projekt vorhanden ist, zuerst [ein Testprojekt anlegen und prüfen](ERSTES-PROJEKT.md). Bei derselben unveränderten Projektzeile führt „Zur Kodierstation“ zurück zu den vorhandenen Eingaben. Wer bewusst von vorn beginnen möchte, findet in der Bibliothek unter „Weitere Projektaktionen · untersuchen, Ordner und Löschen“ die Schaltfläche „Auftrag neu laden“. SieEncode fragt vor dem Verwerfen der Eingaben nach.
+
 1. Im Bereich „Projekte“ die „Bibliothek“ öffnen. Eine einsatzbereite synthetische Projektzeile markieren und „Zur Kodierstation“ wählen. Falls nötig, den persönlichen Zugang oder die Testpassphrase nur lokal verwenden.
 2. Projektname prüfen. Unter „Weitere Projektaktionen“ stehen technische Angaben zum geladenen Stand. „Projekt prüfen“ wählen. Ein bestätigter Projektstand sagt noch nichts über den Inhalt einer Karte aus.
 3. Im Feld für die Kartennummer einen passenden erfundenen Testwert eintragen. Im Einzelbetrieb kann „Einzelkarte · Serienmodus ändern“ geschlossen bleiben. **Bei dieser Probe weder Enter drücken noch den Datensatz bereitstellen.**

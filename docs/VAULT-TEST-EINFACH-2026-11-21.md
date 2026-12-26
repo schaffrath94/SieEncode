@@ -6,6 +6,8 @@
 
 Die [kurze Bedienprobe ohne Karte](STARTSEITE-UND-EINSTELLUNGEN.md#kurze-bedienprobe-ohne-karte) in einem isolierten Testprofil durchführen. Unter `Einstellungen` → `Ordner und Leser` den gemeinsamen Testordner und die Testprofile prüfen. Offene Eingaben speichern oder gezielt zurücksetzen. Für die Zugangsprüfung wird kein Leser benötigt.
 
+Für neue Kollegen beschreibt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) die beiden Einstiege über die Schlüsselbibliothek oder einen persönlichen Vault. Die folgende Teamprobe prüft eigene Berechtigungen je Windows-Benutzer.
+
 ## A · Eigenen Zugang auf zwei Windows-Benutzern einrichten
 
 1. Für den Sammeltest zwei getrennte Windows-Konten als Hauptverwaltung und Teammitglied verwenden. Bereits ausdrücklich angelegte Testidentitäten weiterverwenden.

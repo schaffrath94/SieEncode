@@ -318,6 +318,11 @@ Wird die Anzeige abgewählt, entfällt auch die Kopierfreigabe.
    versionsgenauen Zugriff in einer temporären Sitzung ohne Kartenaktion.
    Das Projekt enthält keine Schlüsselwerte und erhält keinen zweiten Vault.
 
+8. Nach erfolgreicher Prüfung „Projekt schließen“ wählen, in der Bibliothek den
+Projektnamen prüfen und „Zur Kodierstation“ wählen. „Projekt prüfen“ steht für
+dieses Projekt in der geöffneten geschützten Sitzung zur Verfügung.
+[Die Bedienprobe ohne Karte](ERSTES-PROJEKT.md#4--vom-projekt-zur-station) zeigt den Rückweg aus der Analyse.
+
 Eine neue Bibliotheksversion ändert bestehende Zuordnungen nicht. Fehlt
 eine Version, den freigegebenen Stand mit der Verwaltung klären. Bei
 bewusstem Wechsel über „Bibliotheksschlüssel zuordnen“ erneut prüfen und

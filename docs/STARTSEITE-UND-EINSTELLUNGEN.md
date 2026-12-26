@@ -4,6 +4,8 @@ SieEncode Studio · Entwicklungsstand für 1.0
 
 Diese Anleitung finden Sie auch unter „Einstellungen“ → „Mein Zugang“ → „Anleitungen für meinen Arbeitsplatz“ → „Übersicht und Einrichtung“.
 
+Zum Üben führt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) von der Einrichtung über die Schlüsselwahl bis zur Station und wieder zurück. In den Arbeitsplatzanleitungen heißt die Schaltfläche „Erstes Projekt ohne Karte prüfen“.
+
 ## Was möchten Sie tun?
 
 | Aufgabe | So geht es |
