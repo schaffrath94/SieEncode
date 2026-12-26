@@ -14,6 +14,8 @@ Stand 26.11.2026. **Arbeitsauftrag, keine Produktionsfreigabe.** Repository scha
 
 ## Auftrag B – SieTask-KI-Kollege: konkrete Plattformintegration
 
+Für den Einstieg bitte die [Schnittstellenübersicht mit Rückfragen, Routen und Nachrichtengrößen](SIETASK-SCHNITTSTELLE-1.0.md) verwenden. Interne Antworten und Infrastrukturdetails ausschließlich im internen SieTask-Projekt dokumentieren.
+
 Du arbeitest auf dem tatsächlichen internen SieTask-Projekt mit genehmigtem Zugriff. Ermittle zuerst Repo/Branch und die vorhandenen Deployment-Dateien, ECS-/Fargate-Task- und Service-Konfiguration, erlaubten Container-/Service-Erweiterungen, Registry/CI, VPC/Netzwerk, persistenten Speicher, IAM/Secrets, Logging, Backup/Retention und tatsächlichen Entra-Sidecar-/Ingress-Vertrag. Nutze read-only Zugriff; keine geratenen IDs, Domains, AWS-Berechtigungen oder Geheimnisse. Wenn Informationen oder Freigaben fehlen, benenne sie konkret. Keine Infrastrukturänderung ohne separate ausdrückliche Freigabe. Kein zweites externes Hosting.
 
 - Prüfe, ob ein eigener headless SieEncode-Container/Service auf der bestehenden Plattform zulässig ist, alternativ Integration in den bestehenden Task. SieEncode Studio bleibt einzige fachliche Verwaltungsoberfläche. Keine zweite editierbare Schlüsselverwaltung und keine DESFire-Klarwerte in SieTask, AWS-Logs oder Server.
