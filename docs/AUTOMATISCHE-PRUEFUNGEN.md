@@ -1,5 +1,7 @@
 # Kompakte Prüfungen auf dem Entwicklungsrechner
 
+Für die Schlüsselbibliothek gibt es einen [Test über mehrere Prozesse und optional zwei Windows-Konten](design/SCHLUESSELBIBLIOTHEK-PROFILTEST.md). Die reguläre Windows-CI verwendet zwei Rollen auf einem Konto. Eine vorbereitete VirtualBox-Prüfung lässt sich unabhängig davon starten.
+
 ## Ein Einstieg, getrennte Prüfbereiche
 
 Aus dem Studio-Repository mit PowerShell 7:
