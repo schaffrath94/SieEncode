@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using RFiDGear.Bridge;
 using RFiDGear.Contracts;
 using RFiDGear.ExtensionSdk;
 using RFiDGear.Infrastructure;
@@ -39,7 +40,7 @@ public sealed partial class SieEncodeOriginalTests
         {
             var reader = new KeySlots.KeyRecordingReader
             {
-                Card = new GenericChipModel("01020304050607", CARD_TYPE.DESFireEV1),
+                Card = new MifareDesfireChipModel("01020304050607", CARD_TYPE.DESFireEV1),
                 KeySettings = 5, MaxNumberOfKeys = 4,
                 FileSettings = new DESFireFileSettings
                 {
@@ -105,6 +106,91 @@ public sealed partial class SieEncodeOriginalTests
         finally { root.Delete(recursive: true); }
     });
 
+    // The original test window normally fakes execution. Hold that seam open and route
+    // the exact admitted request through the real loop with our recording reader.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ApprovedCardAtExecution(bool swapped) =>
+        AutoMode.AutoModeMainWindowTests.WithViewModel(async (view, _, window, _) =>
+        {
+            const string uid = "01020304050607";
+            var reader = new KeySlots.KeyRecordingReader { Card = new MifareDesfireChipModel(uid, CARD_TYPE.DESFireEV1) };
+            using var scope = ReaderDeviceScope.Use(reader);
+            var plan = FilePlan("StdDataFile", "CM_PLAIN", "DF_KEY_AES");
+            foreach (var task in await LoadTasksAsync(plan.Project))
+                view.ChipTasks.TaskCollection.Add(task);
+            var revision = ((IProjectRevisionSource)view.ExtensionHost.Project).GetProjectRevision();
+            Assert.False(string.IsNullOrWhiteSpace(revision));
+            var registry = SecureKeyRegistry.Create(
+                [new SecureKeyProviderRegistration(BridgeKeyProvider.ProviderId, BridgeKeyProvider.DisplayName, new BridgeKeyProvider())],
+                Array.Empty<Lazy<ISecureKeyProvider, ISecureKeyProviderMetadata>>());
+            var loop = new ReadOnlyExecution(reader, swapped ? "swapped" : "denied", registry);
+            var gate = new TaskCompletionSource<TaskExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Gate = gate.Task;
+            window.OnExecute = _ => gate.Task.GetAwaiter().GetResult();
+
+            string pipe = "SieEncode.OriginalLab." + Guid.NewGuid().ToString("N");
+            using var service = new ExternalControlService(view.ExtensionHost, action => { action(); return Task.CompletedTask; },
+                () => false, "1.0", pipe, runFacts: view.RunFacts);
+            Assert.True(service.Start());
+            service.MarkStartupComplete();
+            using var client = await ExternalControl.BridgeTestClient.ConnectAsync(pipe, 5000);
+            await client.HelloAsync(BridgeEvents.CardPresented, BridgeEvents.CardPresentationEnded, BridgeEvents.AutoRunCompleted);
+            var started = await client.Service.StartAutoMode(new StartAutoModeRequest { StopOnDisconnect = true, RequireApproval = true });
+            Assert.True(started.Enabled && !started.AlreadyEnabled && started.StopOnDisconnect && started.RequireApproval);
+            var tick = view.AutoMode.TickAsync();
+            try
+            {
+                var presented = Assert.IsType<CardPresentedEvent>((await client.WaitForEventsAsync(1))[0]);
+                Assert.Equal(uid, presented.Uid);
+                Assert.False(string.IsNullOrWhiteSpace(presented.PresenceId));
+                Assert.Equal(revision, presented.ProjectRevision);
+                Assert.True(presented.ExpiresAt > DateTimeOffset.UtcNow);
+                await client.Service.ApproveCard(new ApproveCardRequest
+                {
+                    PresenceId = presented.PresenceId, ExpectProjectRevision = revision
+                });
+                var ended = Assert.IsType<CardPresentationEndedEvent>((await client.WaitForEventsAsync(2))[1]);
+                Assert.Equal(PresentationEndReasons.Approved, ended.Reason);
+                Assert.Equal(presented.PresenceId, ended.PresenceId);
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (window.Requests.Count == 0 && !tick.IsCompleted) await Task.Delay(10, deadline.Token);
+                var request = Assert.Single(window.Requests);
+                Assert.False(string.IsNullOrWhiteSpace(ended.RunId));
+                Assert.Equal(ended.RunId, request.RunId);
+                Assert.Equal(uid, request.ExpectedCardUid);
+                Assert.Empty(reader.Calls);
+                var before = reader.ReadChipCalls;
+                if (swapped)
+                {
+                    var failure = await Assert.ThrowsAsync<RFiDGear.Services.AutoMode.ApprovedCardChangedException>(
+                        () => loop.ExecuteOnceAsync(request));
+                    gate.SetException(failure);
+                }
+                else gate.SetResult(await loop.ExecuteOnceAsync(request));
+                await AutoMode.AutoModeMainWindowTests.Within(tick);
+                var result = Assert.IsType<AutoRunCompletedEvent>((await client.WaitForEventsAsync(3))[2]).Result;
+                Assert.Equal(ended.RunId, result.RunId);
+                Assert.Equal(presented.PresenceId, result.PresenceId);
+                Assert.Equal(revision, result.ProjectRevision);
+                Assert.Equal(RunSources.AutoMode, result.Source);
+                Assert.NotEqual(RunStatuses.Success, result.Status);
+                if (!swapped)
+                    Assert.Contains(result.TaskOutcomes, outcome => outcome.NormalizedErrorCode == "KeyUnavailable");
+                Assert.Equal(1, loop.Starts);
+                Assert.Equal(before + 1, reader.ReadChipCalls);
+                Assert.Equal(swapped ? 0 : 1, reader.CallsOf("GetMiFareDESFireChipAppIDs").Count);
+                Assert.All(reader.Calls, c => Assert.Equal("GetMiFareDESFireChipAppIDs", c.Method));
+                Assert.Empty(client.KeyRequests);
+            }
+            finally
+            {
+                gate.TrySetCanceled();
+                await client.Service.StopAutoMode(new StopAutoModeRequest());
+            }
+        });
+
     // Guard the real upstream execution loop. It can only see a scripted reader and
     // this specific three-task project. A second execution is always a test failure.
     private sealed class ReadOnlyExecution : ITaskExecutionService, IReaderDeviceProvider
@@ -152,7 +238,7 @@ public sealed partial class SieEncodeOriginalTests
                 Assert.Equal(BridgeKeyProvider.ProviderId, binding.ProviderId);
                 Assert.Equal(SecureKeySlots.DesfireAppCurrent, binding.Slot);
             }
-            if (scenario == "swapped") reader.Card = new GenericChipModel("01020304050608", CARD_TYPE.DESFireEV1);
+            if (scenario == "swapped") reader.Card = new MifareDesfireChipModel("01020304050608", CARD_TYPE.DESFireEV1);
             return service.ExecuteOnceAsync(request, cancellationToken);
         }
     }

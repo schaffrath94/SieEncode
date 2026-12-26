@@ -18,6 +18,7 @@ using Xunit;
 
 namespace RFiDGear.Tests;
 
+[Collection("SettingsFileAccess")]
 public sealed partial class SieEncodeOriginalTests
 {
     [Fact]
@@ -104,6 +105,24 @@ public sealed partial class SieEncodeOriginalTests
         finally { folder.Delete(recursive: true); }
     }
 
+    private static OfficialBridgeCheckPlan FilePlan(string fileType, string mode, string algorithm)
+    {
+        var app = new ApplicationDefinition
+        {
+            Id = "010203", Name = "Synthetic", KeyType = algorithm, KeyCount = 4,
+            ProductiveKeySettings = "05", TransportKeySettings = "0F", ChangeKeyMode = algorithm == "DF_KEY_3K3DES" ? "ChangeKeyUsingKeyNo" : "ChangeKeyUsingMK",
+            Files =
+            [
+                new FileDefinition
+                {
+                    Id = 3, Name = "Synthetic", Type = fileType, Size = 79, Communication = mode,
+                    Access = new AccessDefinition { Read = 3, Write = 2, ReadWrite = 1, Change = 0 }
+                }
+            ]
+        };
+        return OfficialBridgeCheckPlan.Create(new ComposedProfiles([], [app], []), new ProjectDefinition());
+    }
+
     [Theory]
     [InlineData("StdDataFile", "CM_PLAIN", "DF_KEY_DES")]
     [InlineData("BackupFile", "CM_MAC", "DF_KEY_3K3DES")]
@@ -111,20 +130,7 @@ public sealed partial class SieEncodeOriginalTests
     public Task NativeBindingsAndExactChecksArriveInOriginal(string fileType, string mode, string algorithm) =>
         StaTestRunner.RunOnStaThreadAsync(async () =>
         {
-            var app = new ApplicationDefinition
-            {
-                Id = "010203", Name = "Synthetic", KeyType = algorithm, KeyCount = 4,
-                ProductiveKeySettings = "05", TransportKeySettings = "0F", ChangeKeyMode = algorithm == "DF_KEY_3K3DES" ? "ChangeKeyUsingKeyNo" : "ChangeKeyUsingMK",
-                Files =
-                [
-                    new FileDefinition
-                    {
-                        Id = 3, Name = "Synthetic", Type = fileType, Size = 79, Communication = mode,
-                        Access = new AccessDefinition { Read = 3, Write = 2, ReadWrite = 1, Change = 0 }
-                    }
-                ]
-            };
-            var plan = OfficialBridgeCheckPlan.Create(new ComposedProfiles([], [app], []), new ProjectDefinition());
+            var plan = FilePlan(fileType, mode, algorithm);
             var loaded = await LoadTasksAsync(plan.Project);
             Assert.Equal(3, loaded.Length);
             for (int i = 0; i < loaded.Length; i++)

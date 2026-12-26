@@ -7,8 +7,9 @@
   The upstream test assembly supplies a scripted reader. A .NET 8 child
   checks the bridge and submits a fixed read-only lab project over private
   pipes using only generated test material, including a temporary test vault.
-  The official desktop application, Windows credential store and physical reader
-  are not used. No tests are added to the upstream checkout or product packages.
+  The card-approval cases also use the original window model with a test bootstrapper.
+  No desktop executable, personal credential store or physical reader is used.
+  No tests are added to the upstream checkout or product packages.
 #>
 [CmdletBinding()]
 param(
@@ -65,14 +66,15 @@ try {
     [xml]$result = Get-Content -LiteralPath (Join-Path $lab 'interop.trx') -Raw
     $cases = @($result.TestRun.Results.UnitTestResult)
     $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
-    if ($cases.Count -ne 33 -or $scenarios.Count -ne 9 -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 33 -or @($cases | Where-Object {
+    $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
+    if ($cases.Count -ne 35 -or $scenarios.Count -ne 9 -or $approved.Count -ne 2 -or
+        @($cases.testName | Sort-Object -Unique).Count -ne 35 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     $changed = git -C $original status --porcelain --untracked-files=normal
     if ($LASTEXITCODE -or $changed) { throw 'Unexpected changes in upstream checkout.' }
     $loaded = Join-Path $build 'bin/RFiDGear.Tests/release/RFiDGear.dll'
-    "PASS 33/33, endToEnd=9, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+    "PASS 35/35, endToEnd=9, cardApproval=2, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
 }
 finally {
     Pop-Location
