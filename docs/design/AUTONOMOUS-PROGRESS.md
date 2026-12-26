@@ -1,5 +1,15 @@
 # SieEncode · Entwicklungsstand
 
+## 26.12.2026 · Technische Konsolidierung vor dem nächsten Testrelease
+
+[Lokaler Test und Nachweise](ABNAHME-LOKAL-2026-12-26.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/9051fbfff82ab4f0b6a366619cd53850f452bf10)
+
+- **Synchronisation.** Ein unpassender Server-Fingerabdruck und ein gesperrtes Gerät konnten beim Neuverbinden versehentlich als Ausfall gelten. Die Fehler wurden vor der Korrektur reproduziert. TLS-Fehler, Ablehnung und unterbrochene Übertragungen erlauben jetzt keinen automatischen Offline-Wechsel. Ein ausgewiesener Netzausfall vor dem ersten Revisionsstand bleibt separat behandelt. Abgleich und Projektsitzung verwenden dieselbe autorisierte Geräteidentität.
+- **Lokaler Dienst.** `./Test-CI.ps1 -LocalSyncOnly` startet den echten Dienst ausschließlich auf Loopback. Zehn Prüfblöcke einschließlich Konkurrenz, Rechtewechsel, Ersatzarbeitsplatz, Neustart und Wiederherstellung bestanden. Kein SieTask-Zugang erforderlich.
+- **Gesamtlauf.** 88/88 Softwaretests, 13 Profilphasen mit einem Windows-Konto, 126 UI-Prüfungen, fünf Kompatibilitätsszenarien, Start- und Stationslayouttest bestanden. Sieben Schichten des Linux-Testarchivs geprüft. Prüfsummen im verlinkten Nachweis.
+- **Paket.** Veraltete Versionsvorgaben entfernt, Upgradefolge und Runtime-Dateien geprüft. [25 negative Eingabefälle](https://github.com/schaffrath94/SieEncode/commit/56a8087887e293073bc4ed37d9723ac2ce7d19f4) bestanden. Relative PowerShell-Pfade, unerwartete Begleitdateien und Schutz bestehender Ausgaben geprüft. `1.3.0` → `1.3.1` ist ein rechnerisch geprüfter MSI-Pfad. Keine neue Versionsvergabe oder Installation.
+- **Vor Weitergabe offen.** [Herkunft der Runtime-Bestandteile](RFIDGEAR-RECHTE-2026-12-26.md#rückmeldung-zum-erweiterungssystem), sauber belegter Paketstand, Installation und getrennte Windows-Profile im lizenzierten Labor, Bedienprobe mit Kollegen, reale SieTask- und Hardwareabnahme. Keine Änderung der Runtime und keine Veröffentlichung.
+
 ## 26.12.2026 · Bedienprüfung vom Erststart bis zur Station
 
 [Erstes Projekt ohne Karte prüfen](../ERSTES-PROJEKT.md) · [Getesteter Studio-Quellstand](https://github.com/schaffrath94/SieEncode/commit/a1b4ddf2b1490841b17af75fae961afc1be294e0)

@@ -348,8 +348,13 @@ ursprünglichen Speicherort klären. Neue Schlüssel stellen ihn nicht wieder he
 - Zwei Schlüsselquellen am Projektpfad → Projektordner und Stand mit der
   Verwaltung abgleichen. Beide Dateien erhalten und das richtige Projekt
   erneut öffnen.
-- Zentrale nicht erreichbar → der bestätigte lokale Bestand kann offline
-  verfügbar bleiben. Der angezeigte Stand kann älter als der Zentralstand sein.
+- Zentrale nicht erreichbar → bei einem erkannten Netzausfall vor dem
+  ersten Abruf kann der bestätigte lokale Bestand verfügbar bleiben. Der
+  angezeigte Stand kann älter als der Zentralstand sein.
+- Bei einer abgelehnten Verbindung, falschem Server-Fingerabdruck oder
+  abgebrochenem Abruf wechselt SieEncode nicht automatisch in den
+  Offlinebetrieb. Lassen Sie Server-Fingerabdruck und Gerätefreigabe von
+  der Verwaltung prüfen. Behalten Sie die registrierte Verbindung bei.
 - Zentraler Konflikt → „Abgleich und Verbindung“ → „Verschlüsselte Bestände
   vergleichen“. Unterschiede prüfen. Bei offenem Vorgang „Zusammenführung
   fortsetzen“ nutzen. Niemals eine Datei auf Verdacht überschreiben.

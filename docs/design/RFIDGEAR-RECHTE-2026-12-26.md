@@ -34,11 +34,42 @@ Die Fragen zur Free Edition, zur Herkunft der LibLogicalAccess-Komponenten und z
 4. **GemBox.Pdf.** Die Free-Version erlaubt nach Ziffer 2.5 auch gewerbliche Nutzung. Die Weitergabe hat zusätzliche Bedingungen in Ziffer 3, insbesondere zugelassene Objektdateien als Teil einer eigenständigen Anwendung mit wesentlicher Hauptfunktion, Copyright-Hinweis, Markenverwendung, Haftungsfreistellung und Ausschluss einer Weitergabe als Entwicklungsbibliothek. Die Eignung unseres konkreten Verteilwegs ist noch zu bestätigen. Maßgeblich für den Vergleich ist `licenses/EULA.txt` im [Paket 2025.12.101](https://www.nuget.org/packages/GemBox.Pdf/2025.12.101), SHA-256 `451BB776BD5428615F5C7680F70EAFAB23889C76E67816DAC7F3E00FEC51C906`. Der [Herstellertext](https://www.gemboxsoftware.com/EULA.pdf) kann sich ändern. Die bisherige PDF-Funktion bleibt unverändert.
 5. **Konkreter Verteilweg.** Vor einem neuen Paket einen sauberen Quellstand, die tatsächlichen MSI-Dateien, die sichtbare Lizenzseite, die Beilagen und alle benötigten Rechte abnehmen. Bei einem separaten Original-Host später exakt dokumentieren, wer die Software installiert und welche eigenen Bestandteile und Erweiterungen weitergegeben werden. Eine getrennte Installation ändert keine Pflichten für weiterhin selbst ausgelieferten Code.
 
+### Rückmeldung zum Erweiterungssystem
+
+Der Entwickler hat [in #480 zur Herkunft Stellung genommen](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8103055503).
+Er ordnet sieben Bestandteile einem älteren MefMvvm-Beispiel zu. Eine
+ausdrückliche Lizenz dafür konnte er bislang nicht nachweisen. Beim Locator
+kommt ein weiterer Ausschnitt ungeklärter Herkunft hinzu. Laut seiner
+Rückmeldung enthalten die veröffentlichten Fassungen bis v2.1.1 den bisherigen
+Code. Nach der [Klarstellung zur Store-Ausgabe 2.2.0](https://github.com/c3rebro/RFiDGear/commit/99e21a8f46f3a263389a3f1b6fc75d8ff159b720)
+ist auch diese Ausgabe betroffen. [PR #481](https://github.com/c3rebro/RFiDGear/pull/481)
+enthält einen [neuen Entwurf](https://github.com/c3rebro/RFiDGear/tree/99e21a8f46f3a263389a3f1b6fc75d8ff159b720)
+mit beibehaltenen Schnittstellennamen. Die erste damit ausgelieferte Version
+steht zum Zeitpunkt der Prüfung noch aus.
+
+Der schreibgeschützte Vergleich des Runtime-Quellstands `a514a14` mit
+[dem Original auf f70eaa9](https://github.com/c3rebro/RFiDGear/tree/f70eaa9439a17c8e334dd8fee47a07a032161605)
+ergab nach Entfernen von BOM und Vereinheitlichen der Zeilenenden folgende Befunde.
+
+| Vergleich | Dateien der Runtime |
+| --- | --- |
+| Übereinstimmender Text | `ExportViewModel.cs`, `IViewModelMetadata.cs`, `IUIExtension.cs` |
+| Textabweichungen | `MefHelper.cs`, `ViewModelLocator.cs`, `UiExtensionAttribute.cs`, `IUIExtensionDetails.cs` |
+
+Die Metadaten der untersuchten Runtime-DLL mit dem [dokumentierten Hash von
+Kandidat 7](offline-groups-candidate7-verification.json) enthalten alle sieben
+Typnamen. Ein Typname erlaubt keine Aussage über den genauen Quelltext eines
+Binaries. Die Änderungen im Original klären die Herkunft früherer Übernahmen
+in SieEncode nicht rückwirkend. Vor Weitergabe sind eine belegte Erlaubnis
+oder der geprüfte Ersatz der betroffenen Teile und eine erneute Prüfung des
+konkreten Pakets erforderlich. Der Stand dieser Untersuchung enthält keinen
+Port aus #481. Die übrigen Punkte in #480 werden separat verfolgt.
+
 ### Zu klärende Herkunft
 
 | Quelle | Konkreter Prüfbedarf |
 | --- | --- |
-| [MefHelper.cs](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/Infrastructure/MefHelper.cs#L17-L18) | Rechtevorbehalt Computer DJ 2009, historischer [CompDJ-Vermerk 2011](https://github.com/c3rebro/RFiDGear/blob/195d71e22fab7d853d03ad62ec71dde0998996c9/PluginSystem/Properties/AssemblyInfo.cs). Welche Ursprungslizenz deckt den übernommenen Anteil? |
+| [MefHelper.cs](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/Infrastructure/MefHelper.cs#L17-L18) | Rechtevorbehalt Computer DJ 2009, historischer [CompDJ-Vermerk 2011](https://github.com/c3rebro/RFiDGear/blob/195d71e22fab7d853d03ad62ec71dde0998996c9/PluginSystem/Properties/AssemblyInfo.cs). Die [Rückmeldung](#rückmeldung-zum-erweiterungssystem) nennt weitere betroffene Teile. Der Nutzungsnachweis bleibt offen. |
 | [MVVMDialogs](https://github.com/c3rebro/RFiDGear/blob/195d71e22fab7d853d03ad62ec71dde0998996c9/MVVMDialogs/Properties/AssemblyInfo.cs) | Historischer Vermerk © 2014 Mark Feldman. Nach der [Entfernung 2022](https://github.com/c3rebro/RFiDGear/commit/0e6a800c257d6c86ee3d293aa1d4b6f648c15618) und der [Integration 2025](https://github.com/c3rebro/RFiDGear/commit/a7e203cc749133b6c8c10762fa686394a0f860ed) verbleibende Teile und deren ursprüngliche Lizenz bestimmen. |
 | [DialogBehavior.cs](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/UI/MVVMDialogs/Behaviors/DialogBehavior.cs#L359) | Der Kommentar verweist auf die [Antwort von James Fraumeni von 2009](https://stackoverflow.com/questions/74616/how-to-detect-if-type-is-another-generic-type#1075059) mit Bearbeitung 2012. Relevante Revision, Schutzumfang, Namensnennung und mögliche Share-Alike-Bedingungen des konkreten Ausschnitts prüfen. [Versionsabhängige Lizenz](https://stackoverflow.com/help/licensing) |
 | [ByteArray.cs](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/Helpers/ByteArray.cs#L488-L500) | Der CRC-Kommentar verweist auf Erasmus MC, Marcel de Wijs und eine Bearbeitung durch Jim Blackler. Die Angabe kostenloser Nutzung lässt die Bedingungen für Bearbeitung und Weitergabe offen. |

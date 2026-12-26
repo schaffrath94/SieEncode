@@ -2,6 +2,11 @@
 
 Stand 26.12.2026 · [geprüfte Ausgangsversion](https://github.com/schaffrath94/SieEncode/tree/e88019ab9350cdcdd26861a6a009163236f8086f) · **Abstimmung, keine Bereitstellungsfreigabe**
 
+Der [lokale HTTPS-Test](ABNAHME-LOKAL-2026-12-26.md) ist ohne SieTask mit
+`./Test-CI.ps1 -LocalSyncOnly` ausführbar. Er prüft Berechtigung, Abgleich,
+Konkurrenz, Dienstneustart und Wiederherstellung auf einem Rechner.
+Die unten genannten Fragen zur Plattform bleiben offen.
+
 ## Was wir vom SieTask-Team brauchen
 
 Bitte zuerst **nur lesend** prüfen, wie der vorhandene Windows-Client den vorgeschriebenen Entra-Zugang nutzen und sich mit seinem persönlichen Gerätezertifikat beim SyncServer ausweisen kann. Wo genau endet die TLS-Verbindung? Das ist die erste gemeinsame Entscheidung, vor Arbeiten am Deployment.

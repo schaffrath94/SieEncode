@@ -26,14 +26,20 @@ Windows with the .NET 8 SDK selected by `global.json`:
 ./Test-CI.ps1
 ```
 
-This builds the CLI, WPF app and headless HTTPS sync host, and executes the synthetic regression harness.
+This builds the CLI, WPF app and headless HTTPS sync host, and runs the synthetic
+regression suite including the local HTTPS lab. To repeat only the client and
+service exchange without SieTask, run `./Test-CI.ps1 -LocalSyncOnly`.
+See [local tests and installer rehearsal](docs/design/ABNAHME-LOKAL-2026-12-26.md)
+for the scope, failure cases and limitations.
 See the [consolidation report](docs/design/KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md) for the isolated HTTPS, WPF and container checks and the [RFiDGear review](docs/design/RFIDGEAR-ORIGINAL-2026-12-26.md) for the separately tested upstream version.
 No card reader is accessed. The optional legacy `Test-All.ps1` additionally
 requires the external historical builder and customer fixtures; it is not the CI entry point.
 
 Clone both repositories as siblings. `Build-Runtime.ps1` defaults to the sibling
 `SieEncode.Runtime` source and writes to `artifacts/runtime`. Run it before
-`Build-Release.ps1 -RuntimeSource ./artifacts/runtime -WixBin '<WiX-3-bin>'`.
+running the [read-only input check](docs/design/ABNAHME-LOKAL-2026-12-26.md#installer-vorbereiten).
+`Build-Release.ps1` requires explicit `-RuntimeSource`, `-PackageVersion` and
+`-MsiProductVersion` values. Building an actual package also requires WiX 3.
 Release packaging is deliberately manual until exact-build hardware evidence is attached.
 A rebuilt binary is not automatically covered by the old RC15 hardware approval.
 

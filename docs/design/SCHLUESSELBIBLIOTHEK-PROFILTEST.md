@@ -14,6 +14,12 @@ weder eine installierte Anwendung bedient noch ein Reader angesprochen.
 
 ## Lokal
 
+Zusätzlich lässt sich der echte HTTPS-Dienst mit
+[`./Test-CI.ps1 -LocalSyncOnly`](ABNAHME-LOKAL-2026-12-26.md) prüfen.
+Der folgende Profiltest verwendet getrennte Prozesse und den Windows-Benutzerschutz.
+Die HTTPS-Probe verwendet getrennte Arbeitsverzeichnisse und Testzertifikate.
+Beide ergänzen einander.
+
 Im Studio-Checkout unter Windows mit PowerShell 7 und dem in `global.json` angegebenen
 SDK ausführen. Für `Prepare` müssen die passenden .NET- und Windows-Desktop-Pakete
 für `win-x64` im lokalen Cache liegen. Der Build nutzt die vorhandene `NuGet.Config`.
