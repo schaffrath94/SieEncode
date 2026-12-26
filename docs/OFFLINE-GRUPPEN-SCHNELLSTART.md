@@ -99,9 +99,12 @@ benötigen keine neue persönliche Identität.
 
 ## Wie bekommt das Projekt seine Schlüssel?
 
-**Neues Projekt** öffnen, **Projektname** und **Kartenvorgang** prüfen.
-Unter **2 · Profile** die Profile wählen und die geforderten Projektdaten
-ergänzen. **Zu den Schlüsseln** führt zur Wahl der Quelle.
+**Neues Projekt** öffnen. Bei mehreren Grundprofilen die Eingaben je Karte
+vergleichen, die gewünschte Zeile markieren und **Mit dieser Variante starten**
+wählen. **Projektname** und **Kartenvorgang** prüfen. Unter **2 · Profile** die
+[Variante](GRUNDPROFILE.md) prüfen und bei Bedarf Zusatzprofile auswählen.
+Die geforderten Projektdaten ergänzen. **Zu den Schlüsseln** führt zur Wahl
+der Quelle.
 
 - Vorhandene Bibliothek nutzen → **Schlüssel aus Bibliothek wählen**,
   Transportschlüssel und Zielschlüssel je Platz festlegen. **Auswahl prüfen**

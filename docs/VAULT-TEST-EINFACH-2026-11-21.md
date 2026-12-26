@@ -20,9 +20,30 @@ Beim bloßen Öffnen und Schließen weder eine Identität erzeugen noch Einstell
 
 Die Anzeige belegt eine lokale Gruppenzuordnung. Den tatsächlichen Zugriff am Projekt prüfen. Öffentliche Dateien dürfen keine privaten Schlüssel enthalten.
 
+## B2 · Grundprofil für den Testauftrag wählen
+
+1. Im isolierten Testordner zwei freigegebene synthetische Grundprofile mit
+   unterschiedlichen Eingabelängen verwenden. Unter **Neues Projekt** darf
+   keine Variante vorausgewählt sein. Die gewünschte ID suchen, markieren,
+   Eingaben je Karte prüfen und `Mit dieser Variante starten` wählen.
+2. Unter `2 · Profile` ID und Längen vergleichen. Ein zusätzliches Profil mit
+   derselben Anwendungs-ID wählen. Die bisherige Auswahl und die eingegebenen
+   Projektdaten müssen erhalten bleiben. Eine Erweiterung ohne passende neue
+   Anwendung muss auf das fehlende Zusatzprofil hinweisen.
+3. In der erweiterten Ansicht `Profile und Historie` öffnen. Das Grundprofil
+   markieren und `Neue Variante erstellen` wählen. Unter `Variablen` eine
+   Eingabe ändern. Vor `Variable übernehmen` muss `Speichern` gesperrt sein.
+   `Eingaben zurücksetzen` wählen und das Fenster mit `Schließen` verlassen.
+   Mit `Profile neu laden` prüfen, dass keine Kopie gespeichert wurde.
+4. Bei gemeinsamer Testbibliothek nur an einer separaten Testkopie auf zwei
+   Arbeitsplätzen die Bearbeitung öffnen. Den ersten Stand mit einer neuen
+   Version speichern. Der zweite darf ihn mit seinem älteren Entwurf nicht
+   überschreiben. Die [Anleitung zu Profilen](GRUNDPROFILE.md) erklärt den
+   Vergleich zum archivierten Stand.
+
 ## C · Neues Gruppenprojekt und Zugang prüfen
 
-1. Mit einem für `Test-Lokal` berechtigten Benutzer **Neues Projekt** öffnen. Unter `1 · Projekt` einen eindeutigen Namen eingeben, unter `2 · Profile` das Testprofil wählen. Pflichtfelder unter `3 · Projektdaten` ergänzen. `Zu den Schlüsseln` wählen. Beide Quellen müssen erreichbar sein. Für den Gruppen-Vault hier `Neue Schlüssel erzeugen` wählen.
+1. Mit einem für `Test-Lokal` berechtigten Benutzer **Neues Projekt** öffnen. Bei mehreren Grundprofilen die Zeile mit der vorgesehenen ID und Eingabelänge wählen und `Mit dieser Variante starten` bestätigen. Unter `1 · Projekt` einen eindeutigen Namen eingeben, unter `2 · Profile` das Testprofil prüfen. Pflichtfelder unter `3 · Projektdaten` ergänzen. `Zu den Schlüsseln` wählen. Beide Quellen müssen erreichbar sein. Für den Gruppen-Vault hier `Neue Schlüssel erzeugen` wählen.
 2. `Gruppen-Vault für dieses Projekt einrichten` wählen. Der Dialog muss ohne Registrierung, ohne Gruppenmitglieder oder ohne aktiven Recovery-Zugang den **konkreten fehlenden Schritt** erklären und Erstellung verweigern.
 3. Richtige Bibliothek und `Test-Lokal` auswählen, neuen eindeutigen Projektnamen eingeben, ausdrücklich bestätigen. Erwartung: neue Projekt-ID, verschlüsselter Projekt-Vault, authentisiertes Wiederöffnen; **kein** unverschlüsseltes Schlüsselmaterial in der Projektdefinition.
 4. **Kollege:** Freigegebenes neues Gruppenprojekt mit lokal importiertem Gruppenstand und eigenem Windows-Schlüssel öffnen. `Test-Andere` sowie unberechtigte Windows-Benutzer müssen zuverlässig abgewiesen werden. Bei einer Ablehnung soll die Oberfläche Hauptverwaltung/Freigabe/Import/Vault-Abgleich erklären, **nicht** zum Erzeugen neuer Kartenschlüssel auffordern.

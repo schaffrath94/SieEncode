@@ -11,6 +11,7 @@ Keep customer data, real projects, vaults, private keys, installation settings a
 - [Baseline records](docs/baseline/README.md) distinguish original package hashes, source provenance and software/hardware evidence.
 - `main` contains repository integration changes after that snapshot.
 - The existing [RFiDGear fork](https://github.com/schaffrath94/RFiDGear) remains the source for upstream contributions.
+- The [profile guide](docs/GRUNDPROFILE.md) explains how to select a variant, edit card and project inputs, and restore an earlier revision under a new version.
 - The [key library guide](docs/SCHLUESSELBIBLIOTHEK-1.0.md) covers setup, access, version selection and key-free project assignments.
 - The [1.0 roadmap](docs/ROADMAP.md) separates local software checks from open release decisions. The [team administration test](docs/design/TEAMVERWALTUNG-ABNAHME-1.0.md) covers overlapping groups, device changes and delegation.
 

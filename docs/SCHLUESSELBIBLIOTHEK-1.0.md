@@ -14,7 +14,8 @@ Testschlüssel. Für die folgenden Schritte brauchen Sie weder Reader noch Karte
   „Ich verwalte Personen und Gruppen · Hauptverwaltung“ →
   „Schlüssel, Kunden und Gruppen verwalten“.
 - Schlüssel einem neuen Projekt zuordnen
-  → „Neues Projekt“ → „Schlüssel aus Bibliothek wählen“.
+  → „Neues Projekt“ → bei mehreren Grundprofilen „Mit dieser Variante starten“
+  → „Schlüssel aus Bibliothek wählen“.
 
 Bei einer leeren Bibliotheksauswahl hilft „Zugang einrichten“ dem Teammitglied.
 Nur wer das Team verwaltet, wählt „Hauptverwaltung öffnen“.
@@ -273,11 +274,17 @@ Wird die Anzeige abgewählt, entfällt auch die Kopierfreigabe.
 
 ## Ich verwende die Bibliothek in einem Projekt
 
-1. Auf der Startseite „Neues Projekt“ wählen. Unter „1 · Projekt“ einen
-   eindeutigen Namen im Feld „Projektname“ eintragen und den „Kartenvorgang“ prüfen.
-   „Neue Karte vollständig aufbauen“ und „Bestehende Karte um Zusatzprofil
-   erweitern“ benötigen unterschiedliche Schlüsselplätze.
-2. Unter „2 · Profile“ das „Grundprofil“ und bei Bedarf Zusatzprofile wählen.
+1. Auf der Startseite „Neues Projekt“ wählen. Gibt es mehrere Grundprofile,
+   die Eingaben je Karte mit dem Auftrag vergleichen und die passende Zeile
+   auswählen. Mit „Mit dieser Variante starten“ bestätigen. Bei nur einem
+   Grundprofil öffnet sich der Entwurf direkt. [Grundprofile und Varianten](GRUNDPROFILE.md)
+   erklärt auch den Einstieg bei einer leeren Bibliothek.
+2. Unter „1 · Projekt“ einen eindeutigen Namen im Feld „Projektname“ eintragen
+   und den „Kartenvorgang“ prüfen. „Neue Karte vollständig aufbauen“ und
+   „Bestehende Karte um Zusatzprofil erweitern“ benötigen unterschiedliche
+   Schlüsselplätze. Unter „2 · Profile“ die Kennung bei „Grundprofil · Variante“
+   kontrollieren. Für eine Erweiterung ein Zusatzprofil mit neuer Anwendung
+   auswählen. Ein Konflikt lässt die bisherige Auswahl bestehen.
    Bei einer Änderung die angezeigten Stände vergleichen und erst dann
    „Aktuelle Profilstände verbindlich übernehmen“ wählen. Unter
    „3 · Projektdaten“ die Pflichtfelder ausfüllen. Die separat aufgeführten
