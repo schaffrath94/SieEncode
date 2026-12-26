@@ -885,12 +885,13 @@ public partial class MainWindow
 
     private void HighlightEditorNextAction(Button? nextAction)
     {
+        EditorHandoff.Visibility = nextAction == EditorCloseButton ? Visibility.Visible : Visibility.Collapsed;
         var normal = (Style)FindResource(typeof(Button));
         var primary = (Style)FindResource("PrimaryButton");
         var buttons = new[]
         {
             EditorBindProfilesButton, EditorChooseLibraryButton, EditorGenerateKeysButton, EditorUnlockVaultButton,
-            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorSaveButton, EditorBuildButton
+            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorSaveButton, EditorBuildButton, EditorCloseButton
         };
         foreach (var button in buttons)
             button.Style = ReferenceEquals(button, nextAction) && button.IsEnabled &&
@@ -1036,12 +1037,12 @@ public partial class MainWindow
         EditorValidation.Text = editorProject.Project.KeyLibrary is not null
             ? "Projektdefinition mit exakten Bibliotheksreferenzen gespeichert. Keine Schlüsselwerte und kein zweiter Projekt-Vault."
             : "Projektdefinition gespeichert und validiert. Sie enthält keine Schlüsselwerte. Änderungen an Schlüsseln müssen separat im Vault gespeichert werden.";
-        RefreshProjects();
-        var entry = projects.FirstOrDefault(item => string.Equals(item.SourcePath, editorSourcePath, StringComparison.OrdinalIgnoreCase));
-        if (entry is not null) { SelectProject(entry); ProjectsGrid.SelectedItem = entry; }
+        RefreshProjects(editorSourcePath);
         if (editorProject.Project.KeyLibrary is null && !editorVaultRevision.Exists && HasUnsavedEditorKeys)
             EditorVaultStatus.Text = "Projekt gespeichert. Die neuen Schlüssel sind noch ungesichert. Wählen Sie den Vault-Zugang.";
-        SetStatus("Projekt gespeichert: " + editorSourcePath);
+        SetStatus(HasUnsavedEditorKeys
+            ? "Projektdatei gespeichert. Die Schlüsseländerungen müssen noch im Vault gesichert werden."
+            : "Projektdatei gespeichert · " + editorSourcePath);
         RefreshEditorWorkflow();
     }
 
@@ -1281,6 +1282,7 @@ public partial class MainWindow
                 EditorVaultStatus.Text = "Keys im gehärteten Vault v2 gespeichert und für diese Sitzung geladen: " + path;
             }
             var backup = CreateVerifiedVaultBackupIfConfigured();
+            RefreshProjects(editorSourcePath);
             RefreshEditorWorkflow();
             SetStatus(backup is null
                 ? "Produktivkeys gespeichert und wieder geöffnet. Für Mastering noch unabhängigen Sicherungsort konfigurieren."
@@ -1321,6 +1323,7 @@ public partial class MainWindow
             editorKeysModified = false;
             editorKeysPersisted = true; editorVaultVerified = true; editorVaultVersion = KeyVaultService.CertificateVersion;
             var backup = CreateVerifiedVaultBackupIfConfigured();
+            RefreshProjects(editorSourcePath);
             EditorVaultStatus.Text = $"Mehrbenutzer-Vault sicher gespeichert · {existing?.Recipients.Count ?? 0} bisherige / {recipients.Count} aktuelle Empfänger · tägliches Entsperren über Windows-Identität.";
             RefreshEditorWorkflow(); SetStatus(backup is null
                 ? "Mehrbenutzerzugriff gespeichert und geprüft; unabhängiger Sicherungsort fehlt noch."
@@ -1388,7 +1391,22 @@ public partial class MainWindow
             throw new InvalidOperationException("Projekt oder Bibliothek während der Prüfung geändert.");
         EditorValidation.Text = $"SICHERER BIBLIOTHEKSBUILD OK · {validationSession.Build.Preflight.Projects.Count} temporäre RFiDGear-Projekte · " + resolved.SyncStatus;
         SetStatus("Bibliotheksprojekt sicher geprüft. Kein permanenter Build und kein separater Projekt-Vault. Keine Kartenaktion ausgeführt.");
-        RefreshProjects();
+        FinishEditorCheck();
+    }
+
+    private void FinishEditorCheck()
+    {
+        RefreshProjects(editorSourcePath);
+        EditorNextStep.Text = !EditingSelectedProject
+            ? "Projekt geprüft. Vor dem Einsatz den eingestellten Projektordner und die Auswahl prüfen."
+            : selectedProject!.CanOpenStation
+                ? "Projekt geprüft. „Projekt schließen“ wählen, dann in der Projektbibliothek „Zur Kodierstation“. Dort den Projektnamen prüfen."
+                : "Projekt geprüft. „Projekt schließen“ führt zur Bibliothek. Für die Kodierstation wird der Umfang „Kodierung“ benötigt.";
+        GuideEditorTo(EditorSaveSection);
+        EditorGoToStep.Content = "Zum Prüfergebnis";
+        HighlightEditorNextAction(EditorCloseButton);
+        PageEditor.UpdateLayout();
+        EditorSaveSection.BringIntoView();
     }
 
     private void BuildProject_Click(object sender, RoutedEventArgs e)
@@ -1429,21 +1447,22 @@ public partial class MainWindow
                     $"Der sichere Sitzungsbuild wurde vollständig geprüft. Im gemeinsamen Projektordner liegen aber noch {legacyProjects.Length} ältere rfPrj-Datei(en), die produktive Schlüssel im Klartext enthalten können.\n\nDiese Altdateien jetzt dauerhaft löschen?",
                     "Unsicheren Altbuild entfernen", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
                     foreach (var legacyProject in legacyProjects) File.Delete(legacyProject);
-                RefreshProjects();
-                SetStatus("Sicherer Projektbuild geprüft. Produktive Laufdateien werden erst beim Öffnen der Kodierstation lokal erzeugt und beim Schließen entfernt.");
-                MessageBox.Show(this,
-                    "Projekt erfolgreich und sicher geprüft.\n\nIm gemeinsamen Projektordner werden keine neuen produktiven rfPrj-Dateien abgelegt. SieEncode erzeugt sie nach der persönlichen Windows-Freigabe nur für die lokale Sitzung und entfernt sie beim Schließen.",
-                    "Sicherer Projektbuild", MessageBoxButton.OK, MessageBoxImage.Information);
+                FinishEditorCheck();
+                SetStatus("Projekt geprüft. Laufdateien entstehen beim Öffnen der Kodierstation nur für die lokale Sitzung.");
                 return;
             }
             var result = new ProjectBuildService().Build(editorProject, editorLibrary, shells, editorSourcePath, projectsDirectory, Version);
             EditorValidation.Text = $"BUILD OK · {result.Preflight.Projects.Count} RFiDGear-Projekte · Abschlussprüfung ohne Befund · {result.ProjectDirectory}";
-            RefreshProjects();
             SetEditorDirty(false);
+            FinishEditorCheck();
             SetStatus("Projekt erfolgreich gebaut und geprüft: " + result.ProjectDirectory);
-            MessageBox.Show(this, "Projekt erfolgreich gebaut.\n\n" + result.ProjectDirectory + $"\n\nProjektprüfung: OK · {result.Preflight.Projects.Count} rfPrj-Projekte", "Projekt bauen", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception exception) { ShowError(exception); }
+        catch (Exception exception)
+        {
+            RefreshEditorWorkflow();
+            EditorValidation.Text = "Projektprüfung fehlgeschlagen. Den gemeldeten Fehler beheben und erneut prüfen.";
+            ShowError(exception);
+        }
     }
 
     private void CloseProject_Click(object sender, RoutedEventArgs e)
@@ -1451,7 +1470,7 @@ public partial class MainWindow
         if (!CanReplaceEditor()) return;
         ClearEditor();
         Navigate("Projects");
-        SetStatus("Projekt geschlossen; produktive Schlüssel wurden aus der Editorsitzung entfernt.");
+        SetStatus("Editor geschlossen. Die Sitzungsschlüssel des Editors wurden entfernt.");
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)

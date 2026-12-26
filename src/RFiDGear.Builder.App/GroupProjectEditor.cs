@@ -57,9 +57,7 @@ public partial class MainWindow
     private void LoadCreatedGroupProject(GroupProjectCreationResult result)
     {
         LoadStoredEditor(result.ProjectPath);
-        RefreshProjects();
-        var entry = projects.FirstOrDefault(item => string.Equals(item.SourcePath, editorSourcePath, StringComparison.OrdinalIgnoreCase));
-        if (entry is not null) { SelectProject(entry); ProjectsGrid.SelectedItem = entry; }
+        RefreshProjects(editorSourcePath);
     }
 
     private GroupProjectCreationResult CreateEditorGroupProject(Guid library, string group, GroupPolicyCheckpoint policy, string name, string? phrase)

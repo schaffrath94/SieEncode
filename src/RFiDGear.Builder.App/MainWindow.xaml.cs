@@ -106,6 +106,9 @@ public partial class MainWindow : Window
             ["Acceptance"] = PageAcceptance, ["Settings"] = PageSettings, ["Help"] = PageHelp
         };
         InitializeAutomationContract();
+        // Keep the header and at least two rows in view, even with expanded project checks.
+        PageProjects.SizeChanged += (_, e) => ProjectActionScroll.MaxHeight =
+            Math.Max(168, e.NewSize.Height - ProjectSearchPanel.ActualHeight - ProjectSearchPanel.Margin.Bottom - 130);
         ProjectsGrid.ItemsSource = projects;
         CollectionViewSource.GetDefaultView(projects).Filter = FilterProject;
         StationFieldsControl.ItemsSource = stationFields;
@@ -233,6 +236,11 @@ public partial class MainWindow : Window
         if (sender == TestChooseProjectButton)
         {
             ProjectCompareHint.Visibility = Visibility.Visible;
+            ProjectOpenStationButton.Style = (Style)FindResource(typeof(Button));
+            ProjectPreflightPanel.Visibility = Visibility.Collapsed;
+            ProjectActionScroll.ScrollToTop();
+            if (selectedProject is not null) UpdateProjectSelectionInfo(selectedProject);
+            PageProjects.UpdateLayout();
             ProjectsGrid.Focus();
         }
     }
@@ -326,7 +334,12 @@ public partial class MainWindow : Window
         }
         if (page == "Home") UpdatePilotOverview();
         RefreshWorkspaceNavigation();
-        if (page != "Projects") ProjectCompareHint.Visibility = Visibility.Collapsed;
+        if (ProjectCompareHint.Visibility == Visibility.Visible)
+        {
+            ProjectCompareHint.Visibility = Visibility.Collapsed;
+            ProjectOpenStationButton.Style = (Style)FindResource("PrimaryButton");
+            if (selectedProject is not null) UpdateProjectSelectionInfo(selectedProject);
+        }
         if (page is "Station" or "TestStation") RefreshOperationButtons();
     }
 
@@ -485,7 +498,26 @@ public partial class MainWindow : Window
     }
 
     private void ProjectSearch_Changed(object sender, TextChangedEventArgs e)
-        => CollectionViewSource.GetDefaultView(projects).Refresh();
+    {
+        CollectionViewSource.GetDefaultView(projects).Refresh();
+        if (selectedProject is not null && ProjectsGrid.SelectedItem is null)
+            ClearProjectSelection();
+        if (selectedProject is null)
+        {
+            ShowProjectListHint();
+            if (currentPage == "Projects") SetStatus(ProjectSelectionInfo.Text);
+        }
+    }
+
+    private void ShowProjectListHint()
+    {
+        ProjectSelectionInfo.Text = ProjectFolderProblem.Visibility == Visibility.Visible
+            ? "Projektordner nicht erreichbar. Unter „Einstellungen“ → „Ordner und Leser“ prüfen."
+            : ProjectsGrid.Items.Count == 0 && !string.IsNullOrWhiteSpace(ProjectSearchText.Text)
+                ? "Kein Treffer. Suchtext ändern oder löschen."
+            : projects.Count == 0 ? "Noch kein Projekt im Ordner. „Neues Projekt“ wählen oder den gemeinsamen Projektordner prüfen."
+            : "Eine Projektzeile auswählen.";
+    }
 
     private bool FilterProject(object item)
     {
@@ -495,8 +527,9 @@ public partial class MainWindow : Window
             .Any(value => value.Contains(query, StringComparison.CurrentCultureIgnoreCase));
     }
 
-    private void RefreshProjects()
+    private void RefreshProjects(string? revealSource = null)
     {
+        var previous = revealSource ?? selectedProject?.SourcePath;
         projects.Clear();
         var available = Directory.Exists(projectsDirectory);
         if (available)
@@ -515,19 +548,29 @@ public partial class MainWindow : Window
             projects.Count == 1 ? "1 Projekt" : $"{projects.Count} Projekte";
         if (DiffLeftProject.SelectedItem is null && projects.Count > 0) DiffLeftProject.SelectedIndex = 0;
         if (DiffRightProject.SelectedItem is null && projects.Count > 0) DiffRightProject.SelectedIndex = projects.Count > 1 ? 1 : 0;
-        if (selectedProject is not null)
+        var replacement = projects.FirstOrDefault(entry =>
+            string.Equals(entry.SourcePath, previous, StringComparison.OrdinalIgnoreCase));
+        // A saved project must be visible when the editor hands it back to the library.
+        // An ordinary refresh must respect the operator's search.
+        if (replacement is not null && revealSource is not null && !FilterProject(replacement))
+            ProjectSearchText.Clear();
+        if (replacement is not null && FilterProject(replacement))
         {
-            var replacement = projects.FirstOrDefault(entry => string.Equals(entry.SourcePath, selectedProject.SourcePath, StringComparison.OrdinalIgnoreCase));
-            if (replacement is not null) { ProjectsGrid.SelectedItem = replacement; SelectProject(replacement); }
-            else ClearProjectSelection();
+            ProjectsGrid.SelectedItem = replacement;
+            ProjectsGrid.ScrollIntoView(replacement);
         }
+        else ClearProjectSelection();
+        RefreshPageHeader();
         UpdatePilotOverview();
     }
 
     private void ProjectsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ProjectsGrid.SelectedItem is not ProjectCatalogEntry entry) return;
-        SelectProject(entry);
+        if (e.OriginalSource != ProjectsGrid) return;
+        if (ProjectsGrid.SelectedItem is ProjectCatalogEntry entry) SelectProject(entry);
+        else if (selectedProject is not null) ClearProjectSelection();
+        if (currentPage == "Projects")
+            SetStatus(selectedProject is null ? ProjectSelectionInfo.Text : "Ausgewählt · " + selectedProject.Name);
     }
 
     private void SelectProject(ProjectCatalogEntry entry)
@@ -543,11 +586,10 @@ public partial class MainWindow : Window
                 : "Dieses Projekt enthält nur Mastering. Zum Kodieren im Projekteditor den Buildumfang ‚Kodierung‘ aktivieren und neu bauen.";
         ProjectOpenFolderButton.IsEnabled = true;
         DeleteProjectButton.IsEnabled = !entry.ArtifactOnly;
-        ProjectValidationButton.IsEnabled = true;
         ProjectPreflightPanel.Visibility = Visibility.Collapsed;
+        ProjectActionScroll.ScrollToTop();
         QuickStartCodingButton.IsEnabled = !entry.ArtifactOnly;
         CurrentProject.Text = entry.Name + " · " + entry.Kind;
-        UpdateProjectSelectionInfo(entry);
         AcceptanceProject.Text = entry.Name;
         AcceptancePath.Text = entry.ProjectDirectory;
         ResetAcceptanceView();
@@ -564,16 +606,37 @@ public partial class MainWindow : Window
         HomeVaultButton.Content = homeAccessAction;
         HomeVaultButton.IsEnabled = true;
         ProjectEditButton.IsEnabled = false;
-        ProjectValidationButton.IsEnabled = false;
         ProjectOpenStationButton.IsEnabled = false;
         ProjectOpenFolderButton.IsEnabled = false;
         DeleteProjectButton.IsEnabled = false;
         HardwareAcceptancePlanButton.IsEnabled = false;
         QuickStartCodingButton.IsEnabled = false;
-        ProjectSelectionInfo.Text = "Projekt auswählen.";
+        AnalysisSelectedButton.IsEnabled = false;
+        ProjectPreflightPanel.Visibility = Visibility.Collapsed;
+        ProjectActionScroll.ScrollToTop();
+        AcceptanceProject.Text = "Kein Projekt ausgewählt";
+        AcceptancePath.Text = "–";
+        ResetAcceptanceView();
+        ShowProjectListHint();
         CurrentProject.Text = "Kein Projekt ausgewählt";
         RefreshOperationButtons();
         UpdatePilotOverview();
+    }
+
+    private void UpdateProjectCheck()
+    {
+        var entry = selectedProject;
+        // A temporary build only exists in its own authenticated station session.
+        // Standalone builds and artifacts retain their existing file check.
+        var needsSession = !StationIsCurrent && entry is not null &&
+            (entry.HasLibraryBinding || libraryStationBasis is not null ||
+             entry is { SecureOnDemand: true, CanOpenStation: true, HasOperationalBuild: false });
+        ProjectValidationButton.IsEnabled = entry is not null && !needsSession;
+        ProjectValidationButton.ToolTip = entry is null ? "Zuerst ein Projekt wählen."
+            : !needsSession ? "Projektdateien ohne Kartenzugriff prüfen."
+            : entry.CanOpenStation ? "Zuerst „Zur Kodierstation“ wählen. Dort das Projekt ohne Karte prüfen."
+            : "Das Projekt im Editor öffnen und dort prüfen.";
+        if (entry is not null) UpdateProjectSelectionInfo(entry);
     }
 
     private void UpdateProjectSelectionInfo(ProjectCatalogEntry entry)
@@ -587,15 +650,34 @@ public partial class MainWindow : Window
                 $"{entry.Name} · {entry.Kind} · {entry.Build} · {entry.BaseProfile}" +
                 (entry.Customers == "–" ? " · ohne Zusatzprofil" : " + " + entry.Customers) +
                 $" · {entry.KeyState} · Projektordner: {entry.ProjectDirectory}" +
-                (entry.CanOpenStation ? " · Kodierstation verfügbar" : " · Kodierstation gesperrt");
+                (StationIsCurrent ? " · In der Station geladen" : entry.CanOpenStation ? " · Kodierstation verfügbar" : " · Kodierstation gesperrt") +
+                (ProjectValidationButton.IsEnabled ? "" : " · " + ProjectValidationButton.ToolTip);
+            return;
+        }
+
+        if (ProjectCompareHint.Visibility == Visibility.Visible)
+        {
+            ProjectSelectionInfo.Text = $"Für den Vergleich ausgewählt · {entry.Name}";
+            return;
+        }
+
+        if (StationIsCurrent)
+        {
+            ProjectSelectionInfo.Text = $"{entry.Name} · Bereits geladen. Mit „Zur Kodierstation“ kehren Sie zu Ihren Eingaben zurück.";
             return;
         }
 
         if (entry.HasLibraryBinding)
         {
             ProjectSelectionInfo.Text = entry.CanOpenStation
-                ? $"{entry.Name} · Schlüssel aus der Bibliothek. „Zur Kodierstation“ prüft den persönlichen Zugang und die festgelegten Versionen."
+                ? $"{entry.Name} · Schlüssel aus der Bibliothek. „Zur Kodierstation“ prüft den Zugang und die Versionen. Dort „Projekt prüfen“ wählen."
                 : $"{entry.Name} · Schlüssel aus der Bibliothek. Über „Projekt bearbeiten“ die Zuordnung und den Projektstand prüfen.";
+            return;
+        }
+
+        if (!ProjectValidationButton.IsEnabled)
+        {
+            ProjectSelectionInfo.Text = $"{entry.Name} · {ProjectValidationButton.ToolTip}";
             return;
         }
 
@@ -640,6 +722,17 @@ public partial class MainWindow : Window
     private void LoadStation_Click(object sender, RoutedEventArgs e)
     {
         if (selectedProject is null) { SetStatus("Bitte zuerst ein Projekt auswählen.", true); return; }
+        if (sender == ProjectOpenStationButton && StationIsCurrent)
+        {
+            // Resume the current session, including unsubmitted values. Starting
+            // an operation still requires the original preflight and access checks.
+            Navigate("Station");
+            return;
+        }
+        if (sender == ProjectReloadStationButton && (!StationIsCurrent || !ProjectReloadStationButton.IsEnabled ||
+            MessageBox.Show(this, "Den Auftrag neu laden? Die aktuellen Eingaben in der Station gehen dabei verloren.",
+                "Auftrag neu laden", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes))
+            return;
         LoadStation(selectedProject);
     }
 
@@ -907,6 +1000,9 @@ public partial class MainWindow : Window
         TestOpenInventoryPdfButton.IsEnabled = LatestInventoryPdfPath() is not null;
         TestExportInventoryComparisonButton.IsEnabled = TestOpenInventoryPdfButton.IsEnabled;
         UpdateProjectComparison(operationAvailable, autorun, productiveExpectationAvailable);
+        ProjectReloadStationButton.Visibility = ShowWhen(StationIsCurrent);
+        ProjectReloadStationButton.IsEnabled = StationIsCurrent && operationAvailable && seriesService is not { Records.Count: > 0 };
+        UpdateProjectCheck();
         workplaceBusy = !operationAvailable;
         readerSetupBusy = running || trackedProcessRunning || hostRun is not null || codingLaunch is not null;
         RefreshWorkplaceActions();
@@ -1787,7 +1883,7 @@ public partial class MainWindow : Window
             else
                 SetStationGuidance("PROJEKT BEREIT", "Die Projektdateien sind geprüft. Der Kartenstatus ist noch offen.",
                     StationRecognitionButton.IsEnabled ? "Karte auflegen und „Transponder erkennen“ wählen."
-                        : "Für die Erkennung die Reader- und Runtime-Einstellungen sowie den Projektstand prüfen.",
+                        : "Unter „Einstellungen“ → „Ordner und Leser“ RFiDGear und Leser prüfen. Danach den Projektstand kontrollieren.",
                     $"{report.Projects.Count} RFiDGear-Projekt(e) · keine Befunde", System.Windows.Media.Brushes.Honeydew, StationRecognitionButton);
         }
         catch (Exception exception) { ShowError(exception); }
@@ -1808,7 +1904,9 @@ public partial class MainWindow : Window
                 : $"{report.Projects.Count} RFiDGear-Projekt(e) und {report.Files.Count} zugehörige Datei(en) wurden geprüft. Es wurde kein Fehler gefunden."
             : $"{rows.Length} konkrete Befund(e) verhindern derzeit die Freigabe. In der Tabelle steht zu jedem Befund die betroffene Datei und der nächste Reparaturschritt.";
         ProjectPreflightNextAction.Text = rows.Length == 0
-            ? report.Limitations.Count == 0 ? "Nächster Schritt: Projekt in die Kodierstation laden." : "Hinweis: " + string.Join(" ", report.Limitations)
+            ? report.Limitations.Count > 0 ? "Hinweis: " + string.Join(" ", report.Limitations)
+                : StationIsCurrent ? "Projekt in der Kodierstation geöffnet. Mit „Zur Kodierstation“ zur Eingabe zurückkehren."
+                : "Nächster Schritt: Projekt in die Kodierstation laden."
             : selectedProject?.ArtifactOnly == true
                 ? "Nächster Schritt: Das Bauartefakt als neuen bearbeitbaren Entwurf öffnen und vollständig neu bauen."
                 : "Nächster Schritt: Projekt bearbeiten, die markierten Punkte beheben und anschließend neu bauen.";
@@ -1817,6 +1915,11 @@ public partial class MainWindow : Window
             : "Projekt bearbeiten und neu bauen";
         ProjectPreflightRepairButton.Visibility = rows.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         ProjectPreflightPanel.Background = rows.Length == 0 ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.MistyRose;
+        if (PageProjects.IsVisible)
+        {
+            ProjectActionScroll.UpdateLayout();
+            ProjectPreflightTitle.BringIntoView();
+        }
     }
 
     private static ProjectPreflightUiIssue ToPreflightUiIssue(InspectionIssue issue)

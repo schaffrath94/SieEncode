@@ -187,7 +187,7 @@
                     <TextBlock x:Name="TestInspectionSummary" Text="Nur eine vollständige Inventur zeigt, ob die Karte Anwendungen enthält. Unlesbar bedeutet nie leer." Margin="0,5,0,0" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TestInventoryOverview" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                     <TextBlock Text="Als Nächstes" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Margin="0,10,0,1"/>
-                    <TextBlock x:Name="TestInspectionNextAction" Text="„Transponder analysieren“ wählen und die Karte bis zum Ergebnis liegen lassen." TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TestInspectionNextAction" Text="Für einen Projektvergleich zuerst die Prüfvorlage kontrollieren. Die unabhängige Analyse benötigt kein Projekt." TextWrapping="Wrap"/>
                     <WrapPanel Margin="-4,4,0,-4">
                       <Button x:Name="TestDeepAnalyzeButton" Content="Application genauer lesen" Click="DeepAnalyzeApplication_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Nur nach vollständiger AID-Erkennung verfügbar. Fordert bei geschützten Applications den passenden Leseschlüssel an. Schreibt nichts."/>
                       <Button x:Name="TestOpenRecognitionResultButton" Content="Letzten Lesebericht öffnen" Click="OpenLatestTestReport_Click" IsEnabled="False" Visibility="Collapsed"/>
@@ -233,7 +233,7 @@
             </Expander>
             <Expander x:Name="TestReaderDiagnostics" Margin="0,4" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Header="Reader-Einstellungen und Laufdiagnose">
               <WrapPanel>
-                <Button Content="RFiDGear für Lesereinstellungen öffnen" Click="OpenRFiDGearSettings_Click"/>
+                <Button Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/>
                 <Button x:Name="TestRefreshOperationButton" Content="Laufstatus aktualisieren" Click="RefreshOperation_Click" IsEnabled="False"/>
                 <Button x:Name="TestCloseRFiDGearButton" Content="RFiDGear-Prozess abschließen" Click="CloseRFiDGear_Click" IsEnabled="False"/>
               </WrapPanel>
@@ -249,29 +249,30 @@
 
         <Grid x:Name="PageProjects" Visibility="Collapsed">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14" Margin="0,0,0,12">
+          <Border x:Name="ProjectSearchPanel" Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14" Margin="0,0,0,12">
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="260"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center"><TextBlock Text="Projektbibliothek" FontWeight="SemiBold"/><TextBlock x:Name="ProjectLibraryLabel" Foreground="{StaticResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/></StackPanel><TextBlock Grid.Column="1" Text="Suchen" VerticalAlignment="Center" Margin="16,0,4,0"/><TextBox x:Name="ProjectSearchText" Grid.Column="2" TextChanged="ProjectSearch_Changed" ToolTip="Projektname, Profil oder Ordner durchsuchen"/><Button Grid.Column="3" Content="Aktualisieren" Click="RefreshProjects_Click"/></Grid>
           </Border>
           <DataGrid x:Name="ProjectsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionChanged="ProjectsGrid_SelectionChanged" MouseDoubleClick="ProjectsGrid_MouseDoubleClick">
             <DataGrid.Columns>
-              <DataGridTextColumn Header="Projekt" Binding="{Binding Name}" Width="2*"/>
-              <DataGridTextColumn Header="Nutzung" Binding="{Binding Kind}" Width="145"/>
-              <DataGridTextColumn Header="Neubau / Schlüssel" Binding="{Binding KeyState}" Width="180"/>
-              <DataGridTextColumn x:Name="ProjectBuildColumn" Header="Buildumfang" Binding="{Binding Build}" Width="1.3*"/>
-              <DataGridTextColumn x:Name="ProjectBaseProfileColumn" Header="Grundprofil" Binding="{Binding BaseProfile}" Width="1.4*"/>
-              <DataGridTextColumn Header="Zusatzprofile" Binding="{Binding Customers}" Width="1.4*"/>
-              <DataGridTextColumn x:Name="ProjectFolderColumn" Header="Unterordner" Binding="{Binding Folder}" Width="2*"/>
-              <DataGridTextColumn Header="Geändert" Binding="{Binding Modified, StringFormat=dd.MM.yyyy HH:mm}" Width="145"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" Header="Projekt" Binding="{Binding Name}" Width="2*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" Header="Nutzung" Binding="{Binding Kind}" Width="129"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" Header="Neubau / Schlüssel" Binding="{Binding KeyState}" Width="244"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" x:Name="ProjectBuildColumn" Header="Buildumfang" Binding="{Binding Build}" Width="1.3*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" x:Name="ProjectBaseProfileColumn" Header="Grundprofil" Binding="{Binding BaseProfile}" Width="1.4*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" Header="Zusatzprofile" Binding="{Binding Customers}" Width="1.4*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" x:Name="ProjectFolderColumn" Header="Unterordner" Binding="{Binding Folder}" Width="2*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource ProfileGridText}" Header="Geändert" Binding="{Binding Modified, StringFormat=dd.MM.yyyy HH:mm}" Width="145"/>
             </DataGrid.Columns>
           </DataGrid>
-          <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14" Margin="0,12,0,0">
+          <ScrollViewer x:Name="ProjectActionScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Border Style="{StaticResource CardBorder}" Padding="14" Margin="0,12,0,0">
             <StackPanel>
                 <TextBlock x:Name="ProjectCompareHint" Text="Projekt für den Vergleich auswählen und oben „← Zurück“ wählen. Es wird noch keine Karte gelesen." Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Visibility="Collapsed" TextWrapping="Wrap" Margin="4,0,4,8"/>
             <TextBlock x:Name="ProjectSelectionInfo" Text="Projekt auswählen." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="4,0,4,8"/>
             <WrapPanel>
               <Button Content="Neues Projekt" Click="NewProject_Click"/>
               <Button x:Name="ProjectEditButton" Content="Projekt bearbeiten" Click="EditSelectedProject_Click" IsEnabled="False"/>
-              <Button x:Name="ProjectValidationButton" Content="Projekt prüfen" Click="Preflight_Click" IsEnabled="False"/>
+              <Button x:Name="ProjectValidationButton" Content="Projekt prüfen" Click="Preflight_Click" IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
               <Button x:Name="ProjectOpenStationButton" Content="Zur Kodierstation" Click="LoadStation_Click" IsEnabled="False" Style="{StaticResource PrimaryButton}" AutomationProperties.AutomationId="Page.Projects.OpenStationButton"/>
             </WrapPanel>
             <Expander x:Name="ProjectMoreActions" Header="Weitere Projektaktionen · untersuchen, Ordner und Löschen" IsExpanded="False" Margin="4,8,4,0">
@@ -279,6 +280,8 @@
                 <TextBlock Text="Diese Aktionen sind nur bei Bedarf erforderlich. Das Löschen verändert keine bestehenden Vault-Sicherungen." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <WrapPanel>
                   <Button Content="Karte untersuchen" Tag="TestStation" Click="Navigate_Click"/>
+                  <Button x:Name="ProjectReloadStationButton" Content="Auftrag neu laden" Click="LoadStation_Click" Visibility="Collapsed"
+                          ToolTip="Prüft den Zugriff erneut und ersetzt die aktuelle Station. Laufende Sitzungen zuerst abschließen." ToolTipService.ShowOnDisabled="True"/>
                   <Button x:Name="ProjectOpenFolderButton" Content="Projektordner öffnen" Click="OpenProjectFolder_Click" IsEnabled="False"/>
                 </WrapPanel>
                 <Button x:Name="DeleteProjectButton" Content="Projekt löschen …" Click="DeleteProject_Click" IsEnabled="False" Style="{StaticResource DangerButton}" HorizontalAlignment="Left" Margin="0,6,0,0" ToolTip="Entfernt nach Bestätigung die bearbeitbare Projektdefinition. Vault und gebaute rfPrj-Artefakte bleiben als Sicherheitskopie erhalten."/>
@@ -299,7 +302,8 @@
               </StackPanel>
             </Border>
             </StackPanel>
-          </Border>
+            </Border>
+          </ScrollViewer>
         </Grid>
 
         <ScrollViewer x:Name="PageEditor" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
@@ -427,7 +431,15 @@
               </StackPanel>
             </GroupBox>
             
-            <Border x:Name="EditorSaveSection" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="10" Margin="4"><StackPanel><TextBlock Text="5 · Speichern und prüfen" FontSize="15" FontWeight="SemiBold" Margin="4,0,4,6"/><TextBlock x:Name="EditorValidation" Text="Noch kein Projekt geladen." TextWrapping="Wrap"/><WrapPanel><Button x:Name="EditorSaveButton" Content="Zwischenspeichern" Click="SaveProject_Click"/><Button x:Name="EditorBuildButton" Content="Projekt speichern, prüfen und bauen" Click="BuildProject_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Projekt schließen" Click="CloseProject_Click"/></WrapPanel><Expander x:Name="EditorAdvancedActions" Header="Weitere Editoraktionen · Experten" Margin="4,4,4,0"><WrapPanel Margin="0,6,0,0"><Button Content="Neues Projekt" Click="NewProject_Click"/><Button Content="Speichern unter" Click="SaveProjectAs_Click"/><Button x:Name="EditorAnalyzeButton" Content="Sicherer Dry-Run" Click="AnalyzeEditorProject_Click"/></WrapPanel></Expander></StackPanel></Border>
+            <Border x:Name="EditorSaveSection" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="10" Margin="4">
+              <StackPanel>
+                <TextBlock Text="5 · Speichern und prüfen" FontSize="15" FontWeight="SemiBold" Margin="4,0,4,6"/>
+                <TextBlock x:Name="EditorValidation" Text="Noch kein Projekt geladen." TextWrapping="Wrap"/>
+                <TextBlock x:Name="EditorHandoff" Text="{Binding Text, ElementName=EditorNextStep}" Visibility="Collapsed" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,6"/>
+                <WrapPanel><Button x:Name="EditorSaveButton" Content="Zwischenspeichern" Click="SaveProject_Click"/><Button x:Name="EditorBuildButton" Content="Projekt speichern, prüfen und bauen" Click="BuildProject_Click" Style="{StaticResource PrimaryButton}"/><Button x:Name="EditorCloseButton" Content="Projekt schließen" Click="CloseProject_Click"/></WrapPanel>
+                <Expander x:Name="EditorAdvancedActions" Header="Weitere Editoraktionen · Experten" Margin="4,4,4,0"><WrapPanel Margin="0,6,0,0"><Button Content="Neues Projekt" Click="NewProject_Click"/><Button Content="Speichern unter" Click="SaveProjectAs_Click"/><Button x:Name="EditorAnalyzeButton" Content="Sicherer Dry-Run" Click="AnalyzeEditorProject_Click"/></WrapPanel></Expander>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
 
@@ -746,7 +758,7 @@
         <Grid x:Name="PageAcceptance" Visibility="Collapsed">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Grid.Row="0"><TextBlock Text="Der keywertfreie Sollplan wird ausschließlich gegen vorhandene finale Readbacks ausgewertet. Bytegenaue Datenvergleiche, operative Authentisierungsnachweise und Punkte ohne Istwert werden getrennt ausgewiesen. Fehlende Metadaten bleiben sichtbar ‚Nicht prüfbar‘." Foreground="#526B70" Margin="0,5,0,12" TextWrapping="Wrap"/></StackPanel>
-          <GroupBox Grid.Row="1" Header="Projekt"><StackPanel><TextBlock x:Name="AcceptanceProject" Text="Kein Projekt ausgewählt" FontSize="18"/><TextBlock x:Name="AcceptancePath" Text="–" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,6"/><WrapPanel><Button Content="Projekt auswählen" Tag="Projects" Click="Navigate_Click"/><Button Content="Projekt prüfen" Click="Preflight_Click"/><Button x:Name="AcceptanceRunButton" Content="Prüfbericht erzeugen" Click="RunAcceptance_Click" IsEnabled="False" Style="{StaticResource PrimaryButton}"/></WrapPanel></StackPanel></GroupBox>
+          <GroupBox Grid.Row="1" Header="Projekt"><StackPanel><TextBlock x:Name="AcceptanceProject" Text="Kein Projekt ausgewählt" FontSize="18"/><TextBlock x:Name="AcceptancePath" Text="–" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,6"/><WrapPanel><Button Content="Projekt auswählen" Tag="Projects" Click="Navigate_Click"/><Button Content="Projekt prüfen" Click="Preflight_Click" IsEnabled="{Binding IsEnabled, ElementName=ProjectValidationButton}" ToolTip="{Binding ToolTip, ElementName=ProjectValidationButton}" ToolTipService.ShowOnDisabled="True"/><Button x:Name="AcceptanceRunButton" Content="Prüfbericht erzeugen" Click="RunAcceptance_Click" IsEnabled="False" Style="{StaticResource PrimaryButton}"/></WrapPanel></StackPanel></GroupBox>
           <DataGrid x:Name="AcceptanceGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" AlternatingRowBackground="#F7FAFA" Margin="4" MinHeight="230">
             <DataGrid.Columns><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="115"/><DataGridTextColumn Header="Nachweisart" Binding="{Binding EvidenceLevel}" Width="115"/><DataGridTextColumn Header="Bereich" Binding="{Binding Area}" Width="125"/><DataGridTextColumn Header="Prüfpunkt" Binding="{Binding Subject}" Width="2*"/><DataGridTextColumn Header="Soll" Binding="{Binding Expected}" Width="1.5*"/><DataGridTextColumn Header="Ist" Binding="{Binding Actual}" Width="1.5*"/><DataGridTextColumn Header="Hinweis" Binding="{Binding Detail}" Width="2.5*"/></DataGrid.Columns>
           </DataGrid>
@@ -885,6 +897,7 @@
                 </WrapPanel>
                 <Expander Header="Anleitungen für meinen Arbeitsplatz" Margin="4,8">
                   <WrapPanel>
+                    <Button Content="Erstes Projekt ohne Karte prüfen" Tag="docs/ERSTES-PROJEKT.md" Click="OpenHelpDocument_Click"/>
                     <Button Content="Übersicht und Einrichtung" Tag="docs/STARTSEITE-UND-EINSTELLUNGEN.md" Click="OpenHelpDocument_Click"/>
                     <Button Content="Kodierstation und Transponderanalyse" Tag="docs/KODIERSTATION-UND-ANALYSE.md" Click="OpenHelpDocument_Click"/>
                     <Button Content="Anleitung zur Schlüsselbibliothek" Tag="docs/SCHLUESSELBIBLIOTHEK-1.0.md" Click="OpenHelpDocument_Click"/>

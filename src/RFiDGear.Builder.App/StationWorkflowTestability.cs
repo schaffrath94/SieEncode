@@ -236,7 +236,8 @@ public partial class MainWindow
         TeamUi.Click(WorkplaceRevertButton);
         TeamUi.Click(NavStationButton);
         UpdateLayout();
-        Check(activeFolder == projectsDirectory && preparedSession == held && StationStartAutoModeButton.IsEnabled,
+        Check(activeFolder == projectsDirectory && preparedSession == held && StationStartAutoModeButton.IsEnabled &&
+            !ProjectReloadStationButton.IsEnabled,
             "Rückkehr zur bereitgestellten Sitzung verändert Ordner oder Datensatz.");
         Check(TryBeginOperationStart(coding: true) && !TryBeginOperationStart(coding: true) &&
             !StationStartAutoModeButton.IsEnabled && !StationMarkFailedButton.IsEnabled,

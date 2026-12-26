@@ -98,7 +98,11 @@ public partial class MainWindow
                 ProjectLibrarySources, listPersonalIdentities);
             if (dialog.ShowDialog() != true)
             {
-                if (dialog.SetupRequested) ShowPersonalAccess();
+                if (dialog.SetupRequested)
+                {
+                    ShowPersonalAccess();
+                    SetStatus("Zugang und Bestand über „Schlüsselbibliothek öffnen“ prüfen. Mit „← Zurück“ zum Entwurf.");
+                }
                 return;
             }
             ApplyLibraryChoice(dialog);

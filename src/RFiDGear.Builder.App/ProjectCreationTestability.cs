@@ -21,23 +21,23 @@ public partial class MainWindow
             if (!success) throw new InvalidOperationException("Projektanlage · " + reason);
         }
 
+        VerifyPersonalColleagueProject(Path.Combine(directory, "personal-project"), certificate, checks);
         var root = Path.Combine(directory, "new-project");
-        var screen = App.CreateIsolatedTestWindow("Home", root, () =>
-            [new("Testgerät", CertificateVaultService.Fingerprint(certificate), new X509Certificate2(certificate))]);
-        screen.projectLibrarySources = () => [source];
+        var hasIdentity = false;
+        IReadOnlyList<WindowsVaultIdentity> Identities() => hasIdentity
+            ? [new("Testgerät", CertificateVaultService.Fingerprint(certificate), new X509Certificate2(certificate))] : [];
+        var screen = App.CreateIsolatedTestWindow("Home", root, Identities);
+        screen.loadEditorVaultIdentities = Identities;
+        screen.projectLibrarySources = () => [];
         screen.Owner = this;
         screen.ShowActivated = screen.ShowInTaskbar = false;
         screen.Opacity = 0;
-        screen.Width = 1080; screen.Height = 720;
+        screen.Width = screen.MinWidth;
+        screen.Height = screen.MinHeight;
         var vaultBefore = ConcurrentFileWriter.Capture(source.Path);
-        screen.ProjectLibraryTrust(package.LibraryId).Enroll(package.AdministratorPublicKey,
-            OfflineGroupTrustStore.AdministratorFingerprint(package.AdministratorPublicKey), package.Policy);
         try
         {
-            screen.Show();
-            screen.UpdateLayout();
-            TeamUi.Click(ActionFor(screen.PageHome, "Neues Projekt"));
-            screen.UpdateLayout();
+            screen.BeginColleagueProject(root, package, () => hasIdentity = true, checks);
             Check(screen.currentPage == "Editor" && screen.EditorChooseLibraryButton.IsVisible &&
                 screen.EditorGenerateKeysButton.IsVisible && !screen.EditorUnlockVaultButton.IsVisible &&
                 !screen.EditorBuildButton.IsEnabled && screen.editorProject?.Project.KeyLibrary is null,
@@ -72,7 +72,6 @@ public partial class MainWindow
                 string.IsNullOrEmpty(screen.editorSourcePath), "Sprung zur Schlüsselquelle hat Aktion ausgelöst oder ist wirkungslos.");
 
             var draft = screen.editorProject!;
-            screen.projectLibrarySources = () => [];
             Assign(dialog =>
             {
                 var setup = ActionFor(dialog, "Zugang einrichten");
@@ -80,9 +79,13 @@ public partial class MainWindow
                 TeamUi.Click(setup);
             });
             Check(screen.currentPage == "Settings" && screen.PageSettings.SelectedItem == screen.PersonalAccessTab &&
-                ReferenceEquals(draft, screen.editorProject) && screen.editorDirty, "Einrichtung hat Entwurf verworfen.");
-            screen.Navigate("Editor");
-            screen.projectLibrarySources = () => [source];
+                ReferenceEquals(draft, screen.editorProject) && screen.editorDirty && screen.StatusText.Text.Contains("← Zurück"),
+                "Einrichtung hat Entwurf verworfen oder Rückweg fehlt.");
+            screen.ColleagueClick(screen.BackButton);
+            Check(screen.currentPage == "Editor" && screen.EditorProjectName.Text == name &&
+                ReferenceEquals(draft, screen.editorProject), "Rückweg aus der Zugangseinrichtung verliert das Projekt.");
+            screen.projectLibrarySources = () => KeyLibraryAssignmentWindow.IncludeRegistrations(
+                screen.localGroupTrustDirectory, [source], Identities, false);
             var required = ProjectKeyLibraryResolution.RequiredSlots(draft, screen.editorLibrary!);
             ComboBox[] Slots(DependencyObject dialog) => DescendantsAndSelf(dialog).OfType<ComboBox>()
                 .Where(box => box.Tag is string id && required.ContainsKey(id)).ToArray();
@@ -137,19 +140,22 @@ public partial class MainWindow
                 screen.EditorReferenceSummary.Text.Contains(binding.LibraryId.ToString("D")) &&
                 screen.EditorReferenceSummary.Text.Contains("Version 2") && screen.EditorProjectName.Text == name,
                 "Exakte Referenzen oder Trennung der Schlüsselquellen fehlen.");
-            TeamUi.Click(screen.EditorSaveButton);
+            screen.ColleagueClick(screen.EditorSaveButton);
             var projectFile = screen.editorSourcePath;
             var saved = ProjectJson.Load(projectFile);
             ProjectKeyLibraryResolution.EnsureSafeStoredProject(saved);
             var savedHash = ConcurrentFileWriter.Capture(projectFile);
             Check(!screen.editorDirty && saved.Project.KeyLibrary!.Bindings.SequenceEqual(binding.Bindings) &&
                 !File.Exists(ProjectKeyVault.GetPath(projectFile)), "Projekt speichert falsche Quelle.");
-            screen.CheckBoundEditorProject(binding);
+            screen.ColleagueClick(screen.EditorBuildButton);
             Check(screen.EditorValidation.Text.Contains("BIBLIOTHEKSBUILD OK") &&
                 !Directory.EnumerateFiles(screen.projectsDirectory, "*.rfPrj", SearchOption.AllDirectories).Any() &&
                 !File.Exists(ProjectKeyVault.GetPath(projectFile)) && ConcurrentFileWriter.Capture(projectFile) == savedHash &&
                 ConcurrentFileWriter.Capture(source.Path) == vaultBefore, "Temporärer Prüfbuild hat dauerhafte Dateien verändert.");
             checks.Add("Projektanlage · Neue Bibliothekszuordnung über den Editor, exaktes Wiederöffnen und temporäre Prüfung ohne Projekt-Vault oder bleibenden Kartenauftrag.");
+            screen.VerifyColleagueHandoff(projectFile, checks);
+            Check(ConcurrentFileWriter.Capture(projectFile) == savedHash && ConcurrentFileWriter.Capture(source.Path) == vaultBefore,
+                "Der Stationswechsel hat das Bibliotheksprojekt oder den Katalog verändert.");
 
             // Even a valid address must not be silently adopted for another customer.
             var altered = ProjectJson.Load(projectFile);

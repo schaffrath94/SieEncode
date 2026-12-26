@@ -510,7 +510,7 @@ public partial class MainWindow
         var editorMainActions = new[]
         {
             EditorBindProfilesButton, EditorGenerateKeysButton, EditorChooseLibraryButton, EditorUnlockVaultButton,
-            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorSaveButton, EditorBuildButton
+            EditorSaveVaultButton, EditorManageVaultAccessButton, EditorSaveButton, EditorBuildButton, EditorCloseButton
         };
         if (editorMainActions.Count(button => Equals(button.Style, primaryStyle)) > 1)
             throw new InvalidOperationException("Projekteditor zeigt mehrere konkurrierende Hauptaktionen.");

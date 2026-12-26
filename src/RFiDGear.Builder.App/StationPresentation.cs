@@ -138,7 +138,7 @@ public partial class MainWindow
         if (current && preparedSession is not null && !coding && !running && !tracked)
             PresentPreparedData(preparedSession, safety);
 
-        var reader = !autorun ? "RFiDGear für automatische Prüfungen fehlt. Unter „Einstellungen“ die Runtime prüfen."
+        var reader = !autorun ? "Automatische Prüfung nicht verfügbar. Unter „Einstellungen“ → „Ordner und Leser“ die RFiDGear-Integration prüfen."
             : stationReader?.IsConfigured == true ? $"Reader eingerichtet · {stationReader.Provider} · Verbindung ungeprüft"
             : "Unter „Einstellungen“ → „Ordner und Leser“ den Reader in RFiDGear auswählen und die Konfiguration neu prüfen.";
         StationReaderHint.Text = reader;
@@ -154,7 +154,7 @@ public partial class MainWindow
     {
         var ready = StationStartAutoModeButton.IsEnabled;
         var next = ready ? "Karte liegen lassen und „2 · Kodierung ausdrücklich starten“ wählen."
-            : safety is { Allowed: false } ? safety.Message : "Reader und RFiDGear unter „Einstellungen“ prüfen.";
+            : safety is { Allowed: false } ? safety.Message : "Leser und RFiDGear unter „Einstellungen“ → „Ordner und Leser“ prüfen.";
         StationPayloadInfo.Text = $"Datensatz von {data.PreparedAt:HH:mm:ss} · Eingaben bis zum Abschluss gesperrt.";
         StationState.Text = ready ? "SITZUNG BEREIT" : "START GESPERRT";
         StationStateDetail.Text = next;
@@ -185,7 +185,7 @@ public partial class MainWindow
             : $"Prüfvorlage · {entry.Name} · {entry.BaseProfile}\n" +
               (!entry.CanOpenStation ? "Für diese Prüfung wird ein einsatzbereites Kodierprojekt benötigt."
               : !available ? "Zuerst den laufenden Vorgang in SieEncode abschließen."
-              : !autorun ? "Zuerst RFiDGear unter „Einstellungen“ prüfen."
+              : !autorun ? "RFiDGear unter „Einstellungen“ → „Ordner und Leser“ prüfen."
               : !TestProjectRecognitionButton.IsEnabled ? "Dieser Projektstand hat keine vollständige Erkennung. Die verfügbaren Einzelprüfungen stehen unten."
               : "Der Vergleich startet nach Bestätigung einen neuen Lesevorgang. Eine frühere Analyse wird dabei ersetzt.");
     }
@@ -206,7 +206,7 @@ public partial class MainWindow
         TestAnalysisInfo.Text = detail;
         TestAnalysisTree.Items.Clear();
         TestAnalysisTree.Items.Add(new TreeViewItem { Header = title });
-        SetTestInspectionPresentation(title, detail, "„Transponder analysieren“ wählen oder mit einem Projekt vergleichen.", Brushes.AliceBlue);
+        SetTestInspectionPresentation(title, detail, "Für einen Projektvergleich zuerst die Prüfvorlage kontrollieren. Die unabhängige Analyse benötigt kein Projekt.", Brushes.AliceBlue);
     }
 
     private void ShowInspectionContext(string? createdAt = null)
