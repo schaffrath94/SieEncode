@@ -4,8 +4,9 @@
   Test Studio against a separate, reviewed upstream source checkout, never an installation.
 .DESCRIPTION
   Windows only. Use a disposable clean RFiDGear checkout and installed SDKs 8 and 10.
-  The original test assembly supplies a scripted reader, an in-memory
-  provider and a private test client that refuses every bridge key request. A .NET 8 child observes only hello/getStatus on a random test pipe.
+  The upstream test assembly supplies a scripted reader. A .NET 8 child
+  checks the bridge and submits a fixed read-only lab project over private
+  pipes using only generated test material, including a temporary test vault.
   The official desktop application, Windows credential store and physical reader
   are not used. No tests are added to the upstream checkout or product packages.
 #>
@@ -63,13 +64,15 @@ try {
     if ($LASTEXITCODE) { throw 'Original interoperability test failed.' }
     [xml]$result = Get-Content -LiteralPath (Join-Path $lab 'interop.trx') -Raw
     $cases = @($result.TestRun.Results.UnitTestResult)
-    if ($cases.Count -ne 24 -or @($cases.testName | Sort-Object -Unique).Count -ne 24 -or @($cases | Where-Object {
+    $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
+    if ($cases.Count -ne 33 -or $scenarios.Count -ne 9 -or
+        @($cases.testName | Sort-Object -Unique).Count -ne 33 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     $changed = git -C $original status --porcelain --untracked-files=normal
     if ($LASTEXITCODE -or $changed) { throw 'Unexpected changes in upstream checkout.' }
     $loaded = Join-Path $build 'bin/RFiDGear.Tests/release/RFiDGear.dll'
-    "PASS 24/24, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+    "PASS 33/33, endToEnd=9, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
 }
 finally {
     Pop-Location

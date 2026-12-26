@@ -18,7 +18,7 @@ using Xunit;
 
 namespace RFiDGear.Tests;
 
-public sealed class SieEncodeOriginalTests
+public sealed partial class SieEncodeOriginalTests
 {
     [Fact]
     public async Task StudioTalksToOriginalPipeWithoutRunningTasks()
@@ -43,26 +43,36 @@ public sealed class SieEncodeOriginalTests
         // Deliberately isolated pipe. Only the original handshake and status callbacks are connected.
         using var server = new BridgeServer("SieEncode.OriginalLab." + name, options);
         Assert.True(server.Start());
+        await RunStudioClientAsync(name);
+        Assert.Equal(1, System.Threading.Volatile.Read(ref statusCount));
+    }
+
+    private static async Task RunStudioClientAsync(string name, string? scenario = null)
+    {
         var start = new System.Diagnostics.ProcessStartInfo
         {
             FileName = Environment.GetEnvironmentVariable("SIEENCODE_INTEROP_DOTNET") ?? throw new InvalidOperationException(),
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         start.ArgumentList.Add(Environment.GetEnvironmentVariable("SIEENCODE_INTEROP_TESTS") ?? throw new InvalidOperationException());
-        start.ArgumentList.Add("official-bridge-lab");
+        start.ArgumentList.Add(scenario is null ? "official-bridge-lab" : "official-check-lab");
         start.ArgumentList.Add(name);
         start.ArgumentList.Add(Environment.ProcessPath ?? throw new InvalidOperationException());
+        if (scenario is not null) start.ArgumentList.Add(scenario);
         using var child = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException();
-        using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(45));
         try
         {
             var output = child.StandardOutput.ReadToEndAsync(cancel.Token);
             var errors = child.StandardError.ReadToEndAsync(cancel.Token);
             await child.WaitForExitAsync(cancel.Token);
+            var error = (await errors).Trim();
+            if (error.StartsWith("Lab check failed at ", StringComparison.Ordinal))
+                throw new InvalidOperationException(error);
             Assert.Equal(0, child.ExitCode);
-            Assert.True(string.IsNullOrWhiteSpace(await errors));
-            Assert.True((await output).Trim() == "PASS official bridge observation");
-            Assert.Equal(1, System.Threading.Volatile.Read(ref statusCount));
+            Assert.Empty(error);
+            Assert.Equal(scenario is null ? "PASS official bridge observation" : "PASS isolated read-only check",
+                (await output).Trim());
         }
         finally { if (!child.HasExited) child.Kill(); }
     }

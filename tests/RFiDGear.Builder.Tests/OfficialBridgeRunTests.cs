@@ -1,0 +1,283 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using RFiDGear.Builder.RfPrj;
+using RFiDGear.Builder.Runtime;
+
+internal static class OfficialBridgeRunTests
+{
+    private static readonly OfficialBridgeCheckPlan Plan = OfficialBridgeLab.Project();
+    private const string Instance = "lab-host";
+    private const string Revision = "lab-revision";
+    private const string RunId = "lab-run";
+    private static readonly string Digest = new('D', 64);
+    private static readonly string Project = Path.GetFullPath("synthetic.rfPrj");
+    private static readonly OfficialBridgeProtocol.Session Session = new(Instance, "lab-session", 65536,
+        new(true, true, false, false, false, [], []));
+
+    private static JsonObject Object(object value) => JsonSerializer.SerializeToNode(value)!.AsObject();
+    private static JsonElement Json(JsonNode node) => JsonSerializer.SerializeToElement(node);
+    private static void Require(bool condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    {
+        if (!condition) throw new Exception($"Read-only bridge check failed near line {line}.");
+    }
+
+    private static OfficialBridgeCheckRun Prepare(Action<JsonObject>? change = null)
+    {
+        var setup = Object(new
+        {
+            load = new { path = Project, taskCount = 3, revision = Revision },
+            scan = new { reader = new { state = "ready", hasCard = true, credentials = new[]
+                { new { isPrimary = true, uid = OfficialBridgeLab.Card, typeCode = OfficialBridgeLab.CardType } } } },
+            provider = new { providerId = OfficialBridgeCheckPlan.Provider, ownRunsOnly = true }
+        });
+        change?.Invoke(setup);
+        return new(Session, Plan, Digest, Project, OfficialBridgeLab.Card, OfficialBridgeLab.CardType,
+            Json(setup["load"]!), Json(setup["scan"]!), Json(setup["provider"]!));
+    }
+
+    private static JsonObject Start(OfficialBridgeCheckRun run) => Object(new
+        { requestId = run.RequestId, runId = RunId, state = "running", duplicate = false });
+
+    private static OfficialBridgeCheckRun Admit()
+    {
+        var run = Prepare();
+        run.ConfirmStart(Json(Start(run)));
+        return run;
+    }
+
+    private static JsonObject Callback(OfficialBridgeCheckRun run, int index = 0) => Object(new
+    {
+        source = "bridge", requestId = run.RequestId, runId = RunId, projectRevision = Revision,
+        cardUid = OfficialBridgeLab.Card, taskIndex = Plan.Checks[index].TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        slotId = OfficialBridgeCheckPlan.Slot, reference = Plan.Checks[index].Reference, applicationId = 0x010203,
+        keyNumber = 0, algorithm = "aes128", usage = "authenticate", interactive = false
+    });
+
+    private static OfficialBridgeCheckRun WithKeys()
+    {
+        var run = Admit();
+        for (int i = 0; i < Plan.Checks.Count; i++)
+            Require(run.TryConfirmRequest(Session, Digest, Json(Callback(run, i)), _ => true));
+        return run;
+    }
+
+    private static JsonObject Lookup(OfficialBridgeCheckRun run)
+    {
+        var tasks = new JsonArray();
+        for (int i = 0; i < run.Checks.Count; i++)
+        {
+            var spec = run.Checks[i];
+            var item = Object(new
+            {
+                position = i, projectTaskIndex = spec.TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                taskTypeName = "MifareDesfireSetupViewModel", normalizedErrorCode = "NoError", isSuccess = true
+            });
+            if (spec.TaskType == "CheckFileSettings")
+            {
+                var values = new Dictionary<string, int>
+                {
+                    ["fileType"] = 0, ["fileSize"] = 79, ["communicationMode"] = 0, ["accessRead"] = 3,
+                    ["accessWrite"] = 2, ["accessReadWrite"] = 1, ["accessChange"] = 0
+                };
+                item["verificationDetails"] = Object(new
+                {
+                    schemaVersion = 1, kind = "desfire.fileSettings", compareMode = "all", overallMatch = true,
+                    applicationId = 0x010203, fileNumber = 3,
+                    checks = values.Select(x => new
+                    {
+                        name = x.Key, compared = true, result = "match", rule = x.Key == "fileSize" ? "exact" : null,
+                        expected = x.Value, actual = x.Value
+                    })
+                });
+            }
+            tasks.Add(item);
+        }
+        return Object(new
+        {
+            state = "completed",
+            result = new
+            {
+                status = "success", failureReason = "none", source = "bridge", requestId = run.RequestId,
+                runId = RunId, projectRevision = Revision, cardUid = OfficialBridgeLab.Card,
+                resultSeq = 1, totalTasks = 3, failedTasks = 0, taskOutcomes = tasks
+            }
+        });
+    }
+
+    private static void Reject(Action action)
+    {
+        try { action(); }
+        catch (InvalidDataException) { return; }
+        throw new Exception("Invalid lab input accepted.");
+    }
+
+    internal static void Vault()
+    {
+        var folder = Directory.CreateTempSubdirectory("SieEncode-Read-Vault-");
+        var key = new byte[16];
+        try
+        {
+            using var vault = new OfficialBridgeVaultLab(folder.FullName);
+            var first = vault.Plan.Checks[0];
+            var second = vault.Plan.Checks[1];
+            Require(!vault.Supply(first with { ApplicationId = "040506" }, key, false));
+            Require(!vault.Supply(first with { Algorithm = "DF_KEY_DES" }, key, false));
+            Require(vault.Supply(first, key, false));
+            Array.Clear(key);
+            Require(!vault.Supply(second, key, true) && vault.RefusedAfterUpdate);
+            Require(!vault.Supply(first, key, false) && key.All(b => b == 0));
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    internal static void Binding()
+    {
+        var folder = Directory.CreateTempSubdirectory("SieEncode-Plan-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "check.rfPrj");
+            var generated = OfficialBridgeLab.Project();
+            RfPrjArchive.Save(path, generated.Project);
+            var reloaded = RfPrjArchive.Load(path);
+            Require(generated.MatchesGeneratedProject(reloaded));
+            TaskXml.Set(reloaded.Tasks[0], "SelectedTaskType", "ReadAppSettings ");
+            Require(!generated.MatchesGeneratedProject(reloaded));
+            TaskXml.Set(reloaded.Tasks[0], "SelectedTaskType", "ChangeFileSettings");
+            Require(!generated.MatchesGeneratedProject(reloaded));
+            var changed = generated with { Checks = generated.Checks.Reverse().ToArray() };
+            Require(!changed.MatchesGeneratedProject(generated.Project));
+            var replacement = new OfficialBridgeCheckPlan(generated.Project, generated.Checks);
+            Require(!replacement.MatchesGeneratedProject(generated.Project));
+            TaskXml.Set(generated.Project.Tasks[2], "FileNumberCurrent", 4);
+            Require(!generated.MatchesGeneratedProject(generated.Project));
+        }
+        finally { folder.Delete(recursive: true); }
+
+        foreach (var change in new Action<JsonObject>[]
+        {
+            x => x["load"]!["path"] = "elsewhere.rfPrj",
+            x => x["load"]!["taskCount"] = 2,
+            x => x["load"]!["revision"] = " ",
+            x => x["scan"]!["reader"]!["state"] = "readFailed",
+            x => x["scan"]!["reader"]!["hasCard"] = false,
+            x => x["scan"]!["reader"]!["credentials"]![0]!["isPrimary"] = false,
+            x => x["scan"]!["reader"]!["credentials"]![0]!["uid"] = "01020304050608",
+            x => x["scan"]!["reader"]!["credentials"]![0]!["typeCode"] = 0,
+            x => x["scan"]!["reader"]!["credentials"]!.AsArray().Add(new JsonObject()),
+            x => x["provider"]!["ownRunsOnly"] = false,
+            x => x["provider"]!["providerId"] = "foreign"
+        }) Reject(() => Prepare(change));
+
+        foreach (var change in new Action<JsonObject>[]
+        {
+            x => x["requestId"] = "older", x => x["runId"] = "", x => x["state"] = "unknown", x => x["duplicate"] = true
+        })
+        {
+            var run = Prepare();
+            var admission = Start(run);
+            change(admission);
+            Reject(() => run.ConfirmStart(Json(admission)));
+            Reject(() => run.ConfirmStart(Json(Start(run))));
+            Require(!run.TryConfirmRequest(Session, Digest, Json(Callback(run)), _ => true));
+        }
+
+        foreach (var field in Callback(Admit()).Select(x => x.Key))
+        {
+            var job = Admit();
+            var wrong = Callback(job);
+            wrong[field] = field switch
+            {
+                "applicationId" => 0, "keyNumber" => 1, "interactive" => true, _ => "different"
+            };
+            Require(!job.TryConfirmRequest(Session, Digest, Json(wrong), _ => true));
+            Require(!job.TryConfirmRequest(Session, Digest, Json(Callback(job)), _ => true));
+            var missing = Admit();
+            var incomplete = Callback(missing);
+            incomplete.Remove(field);
+            Require(!missing.TryConfirmRequest(Session, Digest, Json(incomplete), _ => true));
+        }
+
+        var early = Prepare();
+        Require(!early.TryConfirmRequest(Session, Digest, Json(Callback(early)), _ => true));
+        var order = Admit();
+        Require(!order.TryConfirmRequest(Session, Digest, Json(Callback(order, 2)), _ => true));
+        var replay = Admit();
+        var request = Json(Callback(replay));
+        Require(replay.TryConfirmRequest(Session, Digest, request, _ => true));
+        Require(!replay.TryConfirmRequest(Session, Digest, request, _ => true));
+        var stale = Admit();
+        Require(!stale.TryConfirmRequest(Session with { Instance = "other" }, Digest, Json(Callback(stale)), _ => true));
+        var reconnected = Admit();
+        Require(!reconnected.TryConfirmRequest(Session with { ConnectionId = "second" }, Digest,
+            Json(Callback(reconnected)), _ => true));
+        var edited = Admit();
+        Require(!edited.TryConfirmRequest(Session, new string('E', 64), Json(Callback(edited)), _ => true));
+
+        var denied = Admit();
+        Require(!denied.TryConfirmRequest(Session, Digest, Json(Callback(denied)), _ => false));
+        Require(denied.ConfirmedRequests == 0);
+        Require(OfficialBridgeReadback.Evaluate(denied, Instance, Digest, Json(Lookup(denied))) == BridgeCheckVerdict.Unconfirmed);
+        Require(!denied.TryConfirmRequest(Session, Digest, Json(Callback(denied)), _ => true));
+    }
+
+    internal static void Evidence()
+    {
+        static JsonNode TaskList(JsonObject x) => x["result"]!["taskOutcomes"]!;
+        static JsonNode Detail(JsonObject x) => TaskList(x)[2]!["verificationDetails"]!;
+        static JsonNode Size(JsonObject x) => Detail(x)["checks"]![1]!;
+        static BridgeCheckVerdict Evaluate(OfficialBridgeCheckRun run, JsonObject result) =>
+            OfficialBridgeReadback.Evaluate(run, Instance, Digest, Json(result));
+        var valid = WithKeys();
+        var lookup = Lookup(valid);
+        Require(Evaluate(valid, lookup) == BridgeCheckVerdict.Matched);
+        Require(Evaluate(valid, lookup) == BridgeCheckVerdict.Unconfirmed);
+        var other = WithKeys();
+        Require(OfficialBridgeReadback.Evaluate(other, "new-host", Digest, Json(Lookup(other))) == BridgeCheckVerdict.Unconfirmed);
+        var edited = WithKeys();
+        Require(OfficialBridgeReadback.Evaluate(edited, Instance, new string('E', 64), Json(Lookup(edited))) == BridgeCheckVerdict.Unconfirmed);
+        foreach (var change in new Action<JsonObject>[]
+        {
+            x => x["state"] = "running", x => x["state"] = "unknown", x => x["state"] = "interruptedByRestart",
+            x => x["result"]!["status"] = "completedWithIntentionalFailures",
+            x => x["result"]!["failureReason"] = "bridgeFault", x => x["result"]!["source"] = "gui",
+            x => x["result"]!["requestId"] = "other", x => x["result"]!["runId"] = "other",
+            x => x["result"]!["projectRevision"] = "later", x => x["result"]!["cardUid"] = "01020304050608",
+            x => x["result"]!["presenceId"] = "automatic", x => x["result"]!["failedTasks"] = 1,
+            x => x["result"]!["resultSeq"] = 0, x => x["result"]!["totalTasks"] = 4,
+            x => TaskList(x).AsArray().RemoveAt(1), x => TaskList(x)[1] = TaskList(x)[0]!.DeepClone(),
+            x => TaskList(x)[0]!["skipReason"] = "notReached", x => TaskList(x)[0]!["projectTaskIndex"] = "30",
+            x => TaskList(x)[0]!["isSuccess"] = null, x => TaskList(x)[0]!["taskTypeName"] = "other",
+            x => TaskList(x)[0]!["normalizedErrorCode"] = "TransportError",
+            x => TaskList(x)[0]!["verificationDetails"] = Detail(x).DeepClone(),
+            x => TaskList(x)[2]!.AsObject().Remove("verificationDetails"), x => Detail(x)["schemaVersion"] = 2,
+            x => Detail(x)["kind"] = "future", x => Detail(x)["compareMode"] = "any",
+            x => Detail(x)["applicationId"] = 0, x => Detail(x)["fileNumber"] = 0, x => Detail(x)["overallMatch"] = false,
+            x => Detail(x)["errorCode"] = "notRead", x => Detail(x)["checks"]!.AsArray().RemoveAt(4),
+            x => Detail(x)["checks"]![4] = Size(x).DeepClone(), x => Size(x)["rule"] = "atLeast",
+            x => Size(x)["actual"] = 0, x => Size(x)["compared"] = false, x => Size(x)["result"] = "notRead",
+            x => { Size(x)["expected"] = 80; Size(x)["actual"] = 80; },
+            x => Detail(x)["checks"]![3]!["actual"] = 1, x => Detail(x)["checks"]![6]!["expected"] = 15
+        })
+        {
+            var run = WithKeys();
+            var changed = Lookup(run);
+            change(changed);
+            Require(Evaluate(run, changed) == BridgeCheckVerdict.Unconfirmed);
+        }
+
+        var difference = WithKeys();
+        var compared = Lookup(difference);
+        compared["result"]!["status"] = "completedWithIntentionalFailures";
+        compared["result"]!["failedTasks"] = 1;
+        TaskList(compared)[2]!["isSuccess"] = false;
+        TaskList(compared)[2]!["normalizedErrorCode"] = "IsNotTrue";
+        Detail(compared)["overallMatch"] = false;
+        Size(compared)["actual"] = 80;
+        Size(compared)["result"] = "mismatch";
+        Require(Evaluate(difference, compared) == BridgeCheckVerdict.Different);
+    }
+}

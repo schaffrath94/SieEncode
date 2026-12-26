@@ -9,6 +9,11 @@ using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
 const string ContractPassphrase = "Cross-Runtime-Portable-Test";
+if (args is ["official-check-lab", var endpointId, var expectedProcess, var scenario])
+{
+    if (!OperatingSystem.IsWindows()) return 2;
+    return OfficialBridgeLab.RunAsync(endpointId, expectedProcess, scenario).GetAwaiter().GetResult();
+}
 if (args is ["official-bridge-lab", var pipeSuffix, var peerImage])
 {
     if (!OperatingSystem.IsWindows() || !Guid.TryParseExact(pipeSuffix, "N", out _)) return 2;
@@ -76,6 +81,9 @@ var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
+    ("Official bridge read-only admission and per-request correlation", OfficialBridgeRunTests.Binding),
+    ("Official bridge readback requires all correlated outcomes and exact file evidence", OfficialBridgeRunTests.Evidence),
+    ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
     ("Administrator activation survives terminated child processes and restart", GroupActivationInterruptionTests.Verify),
     ("Explicit dual-signed administrator transition and unchanged-rights verification", GroupAdministratorTransitionTests.Verify),
     ("Portable private group backups, purpose isolation and current-policy restoration", GroupPrivateKeyBackupTests.Verify),
