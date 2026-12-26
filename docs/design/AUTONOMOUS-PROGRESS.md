@@ -2,11 +2,13 @@
 
 ## 26.12.2026 · Getrennter Leselauf und installierter Originalhost
 
-[Prüfbericht und Reproduktion](RFIDGEAR-LESELAUF-2026-12-26.md) · [Studio-Quellstand](https://github.com/schaffrath94/SieEncode/commit/1284c02a0129eb4ef11e62b2cce28ea6a794b862)
+[Prüfbericht und Reproduktion](RFIDGEAR-LESELAUF-2026-12-26.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/5e9a1fefacbb6b152b80277a49c4478dcf99b5cc)
 
-- Original v2.1.1 und `f70eaa9` bestanden je 33 gemeinsame Fälle, davon
-  neun durchgängige Leseläufe mit simuliertem Reader. Zusätzlich je 18
-  Originaltests zur Kartenfreigabe. Die 24 früheren Fälle sind enthalten.
+- Original v2.1.1 und `f70eaa9` bestanden je 35 gemeinsame Fälle. Zu den
+  24 früheren Fällen kommen neun Einzelaufträge und zwei Kontrollen der
+  Freigabe je Karte mit simuliertem Reader. Bei einem Kartenwechsel nach
+  Freigabe stoppte die Originalausführung vor der Verzeichnisabfrage.
+  Zusätzlich bestanden je 18 Originaltests zur Kartenfreigabe.
 - Signierter Gruppenentzug, Kartenwechsel, falsche Revision, verlorene
   Antwort und Abbruch bei offener Schlüsselanfrage wurden geprüft.
   Neue Testclients und der neu aufgebaute Bridge-Dienst starteten die
@@ -17,9 +19,9 @@
   Die Vertrauenskette der Setup-Signatur ist am Prüfplatz offen.
 - Studio 93/93, 13 Bibliotheksphasen und lokaler HTTPS-Test bestanden.
   Die [Inventurfragen](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8104752619)
-  sind gestellt. Nächster Schritt ist die Zuordnung der Freigabe je
-  Kartenpräsenz, da der Einzelauftrag vor den geschützten Aufgaben das
-  Verzeichnis liest. Hardwareabnahme und produktive Umschaltung bleiben offen.
+  sind gestellt. Als Nächstes muss der Studio-Client eine Freigabe der
+  jeweiligen Kartenpräsenz zuordnen. Der Einzelauftrag liest das Verzeichnis
+  vor den geschützten Aufgaben. Hardwareabnahme und Umschaltung bleiben offen.
 
 ## 26.12.2026 · Getrennte Prüfung der offiziellen RFiDGear-Bridge
 

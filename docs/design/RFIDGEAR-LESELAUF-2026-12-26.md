@@ -1,4 +1,4 @@
-# RFiDGear separat betreiben · Leselauf vom 26.12.2026
+# RFiDGear separat betreiben · Leselauf vom 26.12.2026 (UTC)
 
 **Ein bekannter Kartenaufbau lässt sich im Softwarelabor durchgängig prüfen.**
 Der Studio-Testclient übergibt ein selbst erzeugtes Projekt an das Original,
@@ -13,12 +13,13 @@ Die vorhandene Anwendung wechselt die Engine nicht automatisch.
 
 | Prüfstand | Gemeinsame Tests | Zusätzliche Originaltests zur Kartenfreigabe |
 | --- | ---: | ---: |
-| [v2.1.1](https://github.com/c3rebro/RFiDGear/tree/02ef5a22007a999e0512e774fa93c9def48bdc2c) | 33/33 | 18/18 |
-| [master · f70eaa9](https://github.com/c3rebro/RFiDGear/tree/f70eaa9439a17c8e334dd8fee47a07a032161605) | 33/33 | 18/18 |
+| [v2.1.1](https://github.com/c3rebro/RFiDGear/tree/02ef5a22007a999e0512e774fa93c9def48bdc2c) | 35/35 | 18/18 |
+| [master · f70eaa9](https://github.com/c3rebro/RFiDGear/tree/f70eaa9439a17c8e334dd8fee47a07a032161605) | 35/35 | 18/18 |
 
 Die beiden Ergebnisdateien der gemeinsamen Tests enthalten genau dieselben
-33 eindeutigen Fälle, jeweils ohne übersprungene oder fehlgeschlagene Fälle.
-Die [24 bisherigen Fälle](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) sind enthalten.
+35 eindeutigen Fälle. Es gab keine Fehler oder übersprungenen Tests.
+Zu den [24 bisherigen Fällen](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md) kommen
+neun durchgängige Einzelaufträge und zwei Kontrollen der Kartenfreigabe.
 Die 18 zusätzlichen Fälle je Stand stammen aus `BridgeAutoModeRealHostTests`
 und den drei `ExpectedCardUid_`-Tests in `TaskExecutionServiceTests`.
 Sie prüfen die Freigabe und den Ausführungsdienst des Originals mit
@@ -105,7 +106,27 @@ Bei **Freigabe je Karte** übergibt das
 [Originalfenster](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/ViewModels/MainWindowViewModel.cs#L1935-L1949)
 die erwartete UID an die Ausführung. Die Originaltests bestätigen bei
 abweichender UID einen Abbruch nach dem öffentlichen Lesen und vor dem
-DESFire-Verzeichnis. Das ist der bevorzugte Weg für den nächsten Test.
+DESFire-Verzeichnis.
+
+### Zwei zusätzliche Kontrollen mit einem Studio-Prüfprojekt
+
+Für diese beiden Fälle nutzt der Test den Bridge-Client des Originals,
+dessen Fenstermodell mit Testdiensten und eine simulierte DESFire-Karte.
+Der Client startet die Automatik mit `requireApproval` und `stopOnDisconnect`.
+Er prüft die gemeldete UID, Kartenpräsenz, Revision und Frist. Die Freigabe
+bezieht sich auf genau diese Präsenz und Revision. Der Test übernimmt
+den zugelassenen Auftrag am Übergang vom Fenstermodell an den
+Ausführungsdienst und reicht ihn unverändert an die echte Ausführung
+mit simuliertem Reader weiter. Es ist kein Schlüsselanbieter angemeldet.
+
+| Karte beim öffentlichen Lesen innerhalb der Ausführung | Beobachtung |
+| --- | --- |
+| Gewechselt, obwohl zuvor freigegeben | Genau ein öffentliches Lesen. Abbruch mit `ApprovedCardChangedException`, keine Verzeichnisabfrage, keine geschützte Aufgabenabfrage. |
+| Dieselbe Karte | Genau ein öffentliches Lesen und eine Verzeichnisabfrage. Der fehlende Schlüssel führt zu `KeyUnavailable`. |
+
+In beiden Fällen gehörte das Ergebnis zur freigegebenen Präsenz, Revision
+und Lauf-ID. Eine erteilte Kartenfreigabe allein ist kein Prüfungserfolg.
+Die Anbindung der Automatik an den Studio-Client unter .NET 8 bleibt offen.
 
 Eine Freigabe über dieselbe Verbindung kann für `ownRunsOnly` als eigener
 Automatiklauf gelten. Die [Auftragsherkunft](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/Services/ExternalControl/RunOrigin.cs#L96-L115)
@@ -119,20 +140,21 @@ zusammenführen. Bis dahin bleibt diese Freigabe gesperrt.
 
 Windows, PowerShell ab 7.4, SDK 8 für Studio, SDK 10 für das Original
 und eine saubere separate Arbeitskopie auf genau einem der beiden
-Quellstände verwenden. Die 33 Fälle sind unabhängig von der Installation.
+Quellstände verwenden. Die 35 Fälle sind unabhängig von der Installation.
 
 ```powershell
 ./tools/Test-OfficialBridgeInterop.ps1 -OriginalDirectory '..\RFiDGear-Lab' -Verbose
 ```
 
 Das [Skript](../../tools/Test-OfficialBridgeInterop.ps1) kontrolliert den
-Quellstand, die Zahl der Ergebnisse und die neun durchgängigen Fälle.
+Quellstand, die Zahl der Ergebnisse, die neun durchgängigen Fälle und die
+zwei Kontrollen der Kartenfreigabe.
 Es meldet die beiden Assembly-Prüfsummen und den temporären Ergebnisordner.
 Die lokale `interop.trx` kann Pfade enthalten und bleibt privat.
 
 | Prüfdatei im Labor | SHA-256 |
 | --- | --- |
-| [Studio-Testclient](https://github.com/schaffrath94/SieEncode/commit/d67dd0db6a290b1265208efd55602215b3c3489d) in beiden Läufen | `5D613CFFB8D6B9CC2034639C3C948CCB3B188B9E476CD5BB4305E5BEF6DA6EAC` |
+| [Studio-Testclient](https://github.com/schaffrath94/SieEncode/commit/5e9a1fefacbb6b152b80277a49c4478dcf99b5cc) in beiden Läufen | `7714087FCBDA9B2FC0E37EBFC5B4AD361F29320DF6A62B2397C31045712FE460` |
 | Original `RFiDGear.dll` aus dem v2.1.1-Testbuild | `8A36B341879EB2FEDCD361DE6689A1B95A510B5A411663073CAC6E8F455DC8F0` |
 | Original `RFiDGear.dll` aus dem master-Testbuild | `0CC01BC18B3FA4D3559F80D657ECDBF2AAE942CB812279A9710C855EACC14B34` |
 
@@ -205,10 +227,10 @@ jeweils Exitcode 1 ohne lokalen Pfad in der Fehlermeldung.
   zu sichtbaren Anwendungen und unbekannten Dateien wurden direkt im
   Originalprojekt gestellt. Eine unvollständige oder gesperrte Liste darf
   nie als leere Karte erscheinen.
-- Die nächste Integrationsprüfung muss die Freigabe je Karte im separaten
-  Host einschließlich Kartenwechsel und Abbruch vor dem ersten
-  Verzeichniszugriff belegen. Die 15-Sekunden-Frist muss mit dem vorgesehenen
-  Reader und freigegebenem Testmedium bewertet werden.
+- Aus dem Studio-Client muss als Nächstes eine Kartenpräsenz bis zur
+  Ergebnisprüfung eindeutig zugeordnet werden, einschließlich verspäteter
+  Freigabe und Trennung der Verbindung. Die 15-Sekunden-Frist bleibt mit
+  dem vorgesehenen Reader und freigegebenem Testmedium zu bewerten.
 - Ein Test mit zwei Windows-Profilen, Freigaben zur Weitergabe,
   Hardwareabnahme und produktive Umschaltung bleiben eigene Schritte.
   Die Softwaretests ersetzen keine dieser Freigaben.

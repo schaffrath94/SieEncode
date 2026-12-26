@@ -15,9 +15,9 @@ Es gibt keinen automatischen Wechsel der Engine. Die hier beschriebenen
 Tests haben keine echte Karte und keinen Hardware-Reader angesprochen.
 
 **Fortsetzung.** Der [vollständige Leselauf im Labor](RFIDGEAR-LESELAUF-2026-12-26.md)
-ergänzt neun Fälle je Quellstand und den Statustest einer installierten
-Originalversion. Die folgenden 24 Fälle und ihre Prüfsummen dokumentieren
-den ersten Zwischenstand.
+ergänzt neun Einzelaufträge, zwei Kontrollen der Freigabe je Karte und
+den Statustest einer installierten Originalversion. Die folgenden 24 Fälle
+und ihre Prüfsummen dokumentieren den ersten Zwischenstand.
 
 ## Vergleichsstände
 
@@ -206,7 +206,7 @@ beiden dokumentierten Commits ausführen.
 `-OriginalDotnet` einen eigenen SDK-Pfad zur `dotnet.exe` und über
 `-OriginalNuGetConfig` die Paketkonfiguration für den Originalbuild. Es
 kontrolliert den Git-Stand, nutzt ein temporäres Buildverzeichnis und
-verlangt inzwischen 33 verschiedene erfolgreich abgeschlossene Fälle. Die lokale
+verlangt inzwischen 35 verschiedene erfolgreich abgeschlossene Fälle. Die lokale
 `interop.trx` enthält Diagnosepfade und bleibt außerhalb des Repositorys.
 Für andere Versionen zuerst den Testhost, die Reader-Simulation und den
 Vertrag prüfen. Die lokale Prüfung benötigt weder eine installierte Anwendung
@@ -270,13 +270,16 @@ Kein MSI, keine Änderung an der vorhandenen Installation.
 
 ## Vor einer Umstellung
 
-1. Installationsquelle, Dateistand und tatsächlich angebotene Fähigkeiten am
-   vorgesehenen Originalhost bestätigen. Den Host-Start und die Arbeit mit
-   einer bereits geöffneten Instanz im Labor getrennt prüfen.
-2. Einen rein lesenden Auftrag vollständig von Studio aus an den Testhost
-   übergeben und das Ergebnis anhand der erwarteten Aufgaben, Revision,
-   Kartenbindung und Vergleichswerte prüfen. Bei unklarer Zuordnung abbrechen.
-   Den Wiederanlauf einschließlich einer noch offenen Schlüsselanfrage belegen.
+1. Der [Leselauf und die Gegenprobe an der Installation](RFIDGEAR-LESELAUF-2026-12-26.md)
+   belegen den Status einer vom Bediener gestarteten Instanz, die drei
+   Dateiprüfsummen und den Vergleich mit dem GitHub-Paket. Die Prüfung
+   eines von Studio gestarteten Hosts und die Vertrauensentscheidung
+   für die Weitergabe von Schlüsseln stehen aus.
+2. Der Testclient belegt den lesenden Einzelauftrag und den Wiederanlauf
+   nach einer unterbrochenen Schlüsselanfrage. Für die Freigabe je Karte
+   muss Studio die automatisch übermittelte Präsenz mit der genehmigten
+   Revision, dem Lauf und der Sitzung zusammenführen. Ein unklarer
+   Nachweis sperrt den Auftrag.
 3. Die beiden Inventurergebnisse ergänzen oder die bisherige Runtime für die
    Analyse erhalten. Die Bedienoberfläche darf eine verweigerte oder teilweise
    Inventur niemals als leere Karte anzeigen.
