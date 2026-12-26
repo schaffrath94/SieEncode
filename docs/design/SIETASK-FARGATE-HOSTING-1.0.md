@@ -1,5 +1,9 @@
 # SieEncode-Zentrale auf bestehendem SieTask AWS Fargate – 1.0
 
+> **Prüfstand 26.12.2026** · [Softwaretests und offene Plattformnachweise](KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md). Der Dienst erwartet am vorgesehenen Pfad genau einen schreibbaren NFS- oder NFS4-Mount ohne untergeordnete oder gestapelte Mounts. Er prüft die Mount- und Dateisystemoptionen nach dem [Linux-mountinfo-Format](https://docs.kernel.org/filesystems/proc.html#proc-pid-mountinfo-information-about-mounts). Der Prozess kann die tatsächliche Identität des EFS Access Points oder eine Sperre zwischen zwei Tasks damit nicht bestätigen.
+
+Für den isolierten Testbetrieb unter Windows bindet das ausdrücklich gesetzte Profil `local` nur an 127.0.0.1. Ein leeres Profil ist ungültig. Aus Kompatibilitätsgründen bleibt das Weglassen der Variablen beim bisherigen allgemeinen Listener. Für die Plattform das explizite Dienst- oder Wartungsprofil verwenden. Das [Prüfskript](../../tools/Test-SyncServerContainerArchive.ps1) erstellt mit dem .NET-SDK ein lokales Archiv und vergleicht den Anwendungslayer mit den kompilierten Dateien. Die Abnahme des Dockerfiles und der laufenden Plattform bleiben erforderlich.
+
 ## Verbindliche Zielplattform (Nutzerentscheidung, 26.11.2026)
 
 Die Zentrale muss auf der **vorhandenen SieTask-AWS-Fargate-Plattform** mitbetrieben werden. Kein eigener Windows-Server und keine externe Hosting-Plattform voraussetzen. SieEncode Studio bleibt das einzige fachliche Verwaltungsprogramm; SieTask kann Plattform, Authentifizierung und später Konnektor bereitstellen. Keine Kopplung der DESFire-Klarwerte an SieTask, keine Runtime-/RFiDGear-Migration. Der vorhandene nicht frei konfigurierbare Entra-Login-Sidecar ist eine zu respektierende Zugangsgrenze. Konkrete ECS/VPC/Ingress-/Speicherrechte sind noch nicht bestätigt; kein neuer Zugang am Sidecar vorbei ohne ausdrückliche Infrastrukturfreigabe. Kein AWS-Deployment.

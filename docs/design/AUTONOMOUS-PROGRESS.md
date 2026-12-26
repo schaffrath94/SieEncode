@@ -1,5 +1,9 @@
 # Autonome Weiterarbeit - Stand 2026-09-15
 
+## 26.12.2026 · Schlüsselbibliothek und Abgleich mit dem Original
+
+[Konsolidierung](KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md) · Windows 85/85, WPF 71 Prüfungen und fünf Modellprojekte, HTTPS mit getrennten synthetischen Clients, lokales Linux-Imagearchiv. Echte EFS-/Fargate-Abnahme und Hardware sind offen. [RFiDGear im Original](RFIDGEAR-ORIGINAL-2026-12-26.md) · 2.113 ausgewählte Softwaretests auf `f70eaa9`. Der bestehende Runtime-Stand bleibt unverändert. Kein Release und keine Integration in main.
+
 ## Auftrag und Grenzen
 17.11.2026 AppDialogs PASSED (20261117-221739-4c0b711c). Externer Dialogtest auf einem Windows-Benutzer mit synthetischer Bibliothek: Kopieren und Wiederöffnung nach Prozessneustart mit Payload-/Quellhashprüfung, Mitgliedsentzug und Deaktivierung nur des zweiten Geräts, auf eine Gruppe begrenzte Delegation, signierter Export, Entzug und leerer Bearbeitungsumfang nach Neustart. Vollmacht vorab als Fixture eingerichtet. Testbuild und Bedienanleitung in docs/AUTOMATISCHE-PRUEFUNGEN.md.
 

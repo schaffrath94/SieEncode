@@ -1,8 +1,9 @@
 # SieEncode Studio
 
-Private development repository for **SieEncode 1.1.0-rc15** and subsequent work.
+Public development repository for SieEncode Studio. **1.1.0-rc15** is the historical source baseline.
 SieEncode manages RFID projects, card encoding workflows, vault access and reports.
-The execution engine is maintained separately in [SieEncode.Runtime](https://github.com/schaffrath94/SieEncode.Runtime).
+The execution engine is maintained separately in the private [SieEncode.Runtime](https://github.com/schaffrath94/SieEncode.Runtime) repository.
+Keep customer data, real projects, vaults, private keys, installation settings and hardware evidence outside this public repository.
 
 ## Source and releases
 
@@ -20,6 +21,7 @@ Windows with the .NET 8 SDK selected by `global.json`:
 ```
 
 This builds the CLI, WPF app and headless HTTPS sync host, and executes the synthetic regression harness.
+See the [consolidation report](docs/design/KONSOLIDIERUNG-SCHLUESSELBIBLIOTHEK-2026-12-26.md) for the isolated HTTPS, WPF and container checks and the [RFiDGear review](docs/design/RFIDGEAR-ORIGINAL-2026-12-26.md) for the separately tested upstream version.
 No card reader is accessed. The optional legacy `Test-All.ps1` additionally
 requires the external historical builder and customer fixtures; it is not the CI entry point.
 
