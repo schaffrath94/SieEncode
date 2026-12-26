@@ -2,6 +2,8 @@
 
 ## Entscheidung für SieEncode
 
+Die [Prüfung der Rechte und der vollständigen erreichbaren Historie](RFIDGEAR-RECHTE-2026-12-26.md) ergänzt diesen Funktionsvergleich. Vor Weitergabe sind insbesondere die übernommenen Quellteile und die genaue Herkunft des LibLogicalAccess-Wrappers zu klären.
+
 Für das erste SieEncode-Release bleibt der bisherige Ausführungspfad erhalten. Das Original hat jetzt genügend Funktionen für eine spätere Vergleichsprüfung mit einem separat installierten Host. Die Berechtigungen der Schlüsselbibliothek, die Freigabe eines einzelnen Auftrags und die Bewertung der Kartenergebnisse verbleiben bei SieEncode. Der Teststand hat weder die Runtime-Bindung geändert noch den Reader geöffnet.
 
 [GitHub Releases](https://github.com/c3rebro/RFiDGear/releases) und die Remote-Tags weisen als jüngste Veröffentlichung [v2.1.1](https://github.com/c3rebro/RFiDGear/releases/tag/v2.1.1) aus. Ihr Commit `02ef5a22007a999e0512e774fa93c9def48bdc2c` enthält Änderungen bis [#428](https://github.com/c3rebro/RFiDGear/pull/428). [master](https://github.com/c3rebro/RFiDGear/tree/f70eaa9439a17c8e334dd8fee47a07a032161605) trägt seit [#471](https://github.com/c3rebro/RFiDGear/pull/471) die Versionsnummer 2.2.0.0. Zum Prüfzeitpunkt existierte kein Tag v2.2. Die größeren Nummern [#472](https://github.com/c3rebro/RFiDGear/pull/472) bis [#476](https://github.com/c3rebro/RFiDGear/pull/476) wurden vor dem Versions-PR zusammengeführt und sind ebenfalls enthalten.
@@ -39,7 +41,8 @@ Geprüfter Quellstand `f70eaa9439a17c8e334dd8fee47a07a032161605`, Windows, .NET 
 | Bridge, Freigaben, Schlüsselvertrag, DESFire, PC/SC, TWN4, Tasks und Ergebnisse | 54 | 1795 | 0 | 0 |
 | Editionen, Pakete, native Abhängigkeiten, Manifest und Einstellungen | 14 | 159 | 0 | 0 |
 | Dateiaustausch, Schlüsselmanager mit Testablage, Versionsprüfung und Kartensitzungen | 6 | 159 | 0 | 0 |
-| Gesamt, Test-IDs aus den drei TRX-Dateien auf Überschneidung geprüft | 74 | 2113 | 0 | 0 |
+| Lizenzprüfung und Lizenzdialog mit Testdoubles, Store-Logik und Drittanbieterhinweise | 4 | 68 | 0 | 0 |
+| Gesamt, Test-IDs aus den vier TRX-Dateien auf Überschneidung geprüft | 78 | 2181 | 0 | 0 |
 
 Release-Build des Testprojekts einschließlich Host und SampleClient mit 0 Fehlern und 134 Warnungen, u. a. Nullable-, xUnit- und NETSDK1206-Hinweise. Die Version des im Original mitgeführten Pakets ist `3.7.0.3-rfidgear.2`. Im Build liegt `mifareultralightcards.dll` unter `runtimes/win10-x64/native`. Paket und DLL stimmen mit der [Prüfsummenliste des Originals](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/ThirdParty/LibLogicalAccess/packages/SHA256SUMS.txt) überein. Das prüft die gelieferten Dateien. Die tatsächliche Auflösung der nativen Abhängigkeiten in einer installierten Version und der Betrieb am jeweiligen Reader sind offen.
 
@@ -57,6 +60,7 @@ $groups = [ordered]@{
     'original-tests' = 'ApprovalPolicyTests ApprovedRunTests AutoModeApprovalControllerTests AutoModeApprovalGateTests AutoModeControllerTests AutoModeHostTests AutoModeRunResultTests BridgeAutoModeApprovalTests BridgeAutoModeRealHostTests BridgeAutoModeTests BridgeBuildingBlocksTests BridgeContractsApiSurfaceTests BridgeContractsTests BridgeJsonRpcTests BridgeKeyContextTests BridgeKeyProviderTests BridgeMapperTests BridgeProjectAndReaderTests BridgeRunPlanTests BridgeRunRecoveryTests BridgeRunSupervisorTests BridgeRunWireTests BridgeSampleClientTests BridgeServerTests DesfireIsoNamesTests DesfireKeyChangeInputsTests DesfireKeyResolutionTests DesfireKeySettingsComposerTests DesfireKeySettingsResolverTests DesfireKeySlotCharacterizationTests DesfireNativeFramesTests ElatecCardLinkTests ElatecDesfireIsoNamesTests ExecResultCardUidTests ExpectedUidTests ExtensionTaskRegistryTests ExtensionTaskRunContextTests KeyBindingValidatorTests LogicCompareTests PcscCardLinkTests PcscCardTypeSelectorTests ProjectRevisionTests ReaderPortReleaseTests ReportCheckpointTargetTests ReportPathPerRunTests ReportStartsFromTemplateTests SecureKeyContractTypesTests SecureKeyLeaseTests SecureKeyRegistryTests SecureKeySyntaxTests TaskExecutionServiceTests Type4TagPresetTests Type4TagSessionTests VerificationDetailsTests'
     'original-packaging' = 'EditionTests ExtensionPackageArchiveLimitsTests ExtensionPackageTests ExtensionTaskMenuTests ExtensionVersionTests LibLogicalAccessPackageTests ManifestTests PackagedExtensionsTests ReleaseManifestTests ReleaseTagTests SettingsReaderWriterTests StoreExtensionNoticesTests StoreExtensionPackagesTests StorePackageTests'
     'original-gates' = 'CardAccessHostTests KeyManagerButtonTests ManifestVersionComparisonTests ManifestVersionLoadTests SettingsAtomicSaveTests Type2TagSessionTests'
+    'original-rights' = 'ThirdPartyNoticesTests LicenseGateTests LicenseUiTests StoreLicenseTests'
 }
 foreach ($name in $groups.Keys) {
     $filter = ($groups[$name].Split(' ') | ForEach-Object { "FullyQualifiedName~.$_." }) -join '|'

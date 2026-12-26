@@ -6,6 +6,7 @@ try {
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:APPDATA = Join-Path $PSScriptRoot 'tmp/ci/appdata'
     $env:LOCALAPPDATA = Join-Path $PSScriptRoot 'tmp/ci/localappdata'
+    & ./tools/Test-DistributionNoticesRegression.ps1
     $tests = 'tests/RFiDGear.Builder.Tests/RFiDGear.Builder.Tests.csproj'
     & dotnet build $tests -c Release --configfile NuGet.Config
     if ($LASTEXITCODE -ne 0) { throw 'Test build failed.' }

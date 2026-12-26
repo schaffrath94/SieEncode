@@ -112,15 +112,18 @@ if ($LASTEXITCODE -ne 0) { throw "SieEncode Studio Publish fehlgeschlagen: $LAST
 Copy-Item -LiteralPath $RuntimeSource -Destination $runtime -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'legal') -Destination (Join-Path $studio 'Legal') -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination (Join-Path $studio 'Docs') -Recurse
-foreach ($releaseDocument in @('VERSION','README.md','PARITY.md','MIGRATION.md','RUNTIME.md')) {
+foreach ($releaseDocument in @('VERSION','LICENSE.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md')) {
     Copy-Item -LiteralPath (Join-Path $root $releaseDocument) -Destination (Join-Path $studio $releaseDocument)
 }
 $PackageVersion | Set-Content -LiteralPath (Join-Path $studio 'VERSION') -Encoding UTF8
-foreach ($requiredReleaseDocument in @('VERSION','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
+foreach ($requiredReleaseDocument in @('VERSION','LICENSE.md','Legal\THIRD-PARTY-NOTICES.md','Legal\components.json','Docs\design\RFIDGEAR-RECHTE-2026-12-26.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $studio $requiredReleaseDocument) -PathType Leaf)) {
         throw "Release-Dokument fehlt im publizierten Studio: $requiredReleaseDocument"
     }
 }
+
+# Validate the actual staged payload before signing, WiX harvesting or portable packaging.
+& (Join-Path $root 'tools\Test-DistributionNotices.ps1') -LegalRoot (Join-Path $studio 'Legal') -Studio $studio -Runtime $runtime
 
 if ($signingEnabled) {
     $script:signTool = Find-SignTool

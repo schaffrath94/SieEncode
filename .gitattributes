@@ -5,3 +5,5 @@
 *.yml text eol=lf
 *.png binary
 *.ico binary
+# Preserve third-party text exactly as received, including its line endings.
+legal/components/*.txt -text whitespace=-trailing-space,-space-before-tab

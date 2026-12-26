@@ -1,0 +1,279 @@
+{
+  "base": ["RFiDGear-MIT-LICENSE.txt", "components/RFiDGear-2016-Steven-MIT.txt", "components/RFiDGear-2016-c3rebro-MIT.txt"],
+  "packages": [
+    {
+      "id": "BouncyCastle.Cryptography/2.4.0",
+      "sha512": "sha512-SwXsAV3sMvAU/Nn31pbjhWurYSjJ+/giI/0n6tCrYoupEK34iIHCuk3STAd9fx8yudM85KkLSVdn951vTng/vQ==",
+      "texts": ["components/BouncyCastle.txt"],
+      "files": {
+        "BouncyCastle.Cryptography.dll": "A96969C7964648C24ABA2795587EE448D07B50CA5212E9D8EADE021EB0F0CEF6"
+      }
+    },
+    {
+      "id": "CommunityToolkit.Mvvm/8.4.0",
+      "sha512": "sha512-tqVU8yc/ADO9oiTRyTnwhFN68hCwvkliMierptWOudIAvWY1mWCh5VFh+guwHJmpMwfg0J0rY+yyd5Oy7ty9Uw==",
+      "texts": ["components/CommunityToolkit-Notices.txt", "components/CommunityToolkit.txt"],
+      "files": {
+        "CommunityToolkit.Mvvm.dll": "7D7EB5C066CFE883B439B1200BF5DCB387B1E5319DD2EDBDAA9E23ADFE416452"
+      }
+    },
+    {
+      "id": "Elatec.NET/0.6.3",
+      "sha512": "sha512-qOohbY2Q5kmbocj2TLP4+EOm35niaCFgIijR7Ncj+yKYlT82txL0HpSxEtlXhP5gdB4UXKEEqN2T/dTTsN+tLA==",
+      "texts": ["components/Elatec.NET.txt"],
+      "files": {
+        "Elatec.NET.dll": "22E7FBB212597E06192C617986AD4760561F3635A2E2DFE5D665FDA677EF102E"
+      }
+    },
+    {
+      "id": "GemBox.Pdf/2025.12.101",
+      "sha512": "sha512-lGOxEf7iG5iMSL9j75weG7s965Rs4VxhuCamVOA8Izj8RrcJA4jtNP8XdFKcXabXXpbO1ugM8UJl2h6m2HRoGA==",
+      "texts": ["components/GemBox-Clipper2.txt", "components/GemBox-CSJ2K.txt", "components/GemBox-Curves.txt", "components/GemBox-JBig2Decoder.NET.txt", "components/GemBox-SixLabors.txt"],
+      "files": {
+        "GemBox.Pdf.dll": "BDB071141180BFD66C209B7C51ADD1234D86401B993D02089AA85F02C548B140"
+      }
+    },
+    {
+      "id": "HarfBuzzSharp.NativeAssets.Win32/7.3.0.3",
+      "sha512": "sha512-RPxRXD16KtSs8Yxr2RK9Qs7AwyN9MlpqZIYs0AvfaJwl7RAtVhC0+u2f2SKwX0uMYYd3O98Z+OBA1sj6aWVKQA==",
+      "texts": ["components/SkiaSharp-HarfBuzzSharp-Notices.txt", "components/SkiaSharp-HarfBuzzSharp.txt"],
+      "files": {
+        "libHarfBuzzSharp.dll": "A54CFDA99FFB965D4DAA307C381763051EE638B629BFC0F424FEB7A8046A7E36"
+      }
+    },
+    {
+      "id": "HarfBuzzSharp/7.3.0.3",
+      "sha512": "sha512-Hq+5+gx10coOvuRgB13KBwiWxJq1QeYuhtVLbA01ZCWaugOnolUahF44KvrQTUUHDNk/C7HB6SMaebsZeOdhgg==",
+      "texts": ["components/SkiaSharp-HarfBuzzSharp-Notices.txt", "components/SkiaSharp-HarfBuzzSharp.txt"],
+      "files": {
+        "HarfBuzzSharp.dll": "47E1A76A0714B18C861E6650782CD7C007DEDD033738E34795102F02BB91576A"
+      }
+    },
+    {
+      "id": "LibLogicalAccessNetCE/3.7.0",
+      "sha512": "sha512-Hsjc9qH/mbTcfCN9UDOn88HyELAjrhTxW4Wd1x/cJNVPkhXvaxj+x+vN04L3//DmyP8K7J61yEEmkfoJHi8SaA==",
+      "texts": ["components/LibLogicalAccessNet-LGPL-2.1.txt", "LGPL-3.0.txt", "GPL-3.0.txt"],
+      "files": {
+        "LibLogicalAccessNetCE.dll": "336345C93B3DA61F95FB6984E10A369BBF5832959F4EB7E8227BFD969E50C397"
+      }
+    },
+    {
+      "id": "Microsoft.Bcl.AsyncInterfaces/10.0.1",
+      "sha512": "sha512-E1HSLkPHXEO30JEij2pWbOuzz1Z5ND4a5l7IP1T2RgQuE0a0NzEIvtO64RNy3Otn6PFezbT80cfm3M/Cgt70PA==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Bcl.AsyncInterfaces.dll": "C827F50C808EAA694788A17B3D0DB2742CF9EEAA15CE98A1A9393F9899FEC1E4"
+      }
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection.Abstractions/10.0.1",
+      "sha512": "sha512-oIy8fQxxbUsSrrOvgBqlVgOeCtDmrcynnTG+FQufcUWBrwyPfwlUkCDB2vaiBeYPyT+20u9/HeuHeBf+H4F/8g==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Extensions.DependencyInjection.Abstractions.dll": "AAE0638359A3E108C2C96BF07056CDBA3A5410E689D40EA28563DE33B700B248"
+      }
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection/10.0.1",
+      "sha512": "sha512-zerXV0GAR9LCSXoSIApbWn+Dq1/T+6vbXMHGduq1LoVQRHT0BXsGQEau0jeLUBUcsoF/NaUT8ADPu8b+eNcIyg==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Extensions.DependencyInjection.dll": "B9111997D98D6AFBE42F4FDD7F882FF840F5E6B834B0A966A1FBFFAA4701D05A"
+      }
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.Abstractions/10.0.1",
+      "sha512": "sha512-YkmyiPIWAXVb+lPIrM0LE5bbtLOJkCiRTFiHpkVOvhI7uTvCfoOHLEN0LcsY56GpSD7NqX3gJNpsaDe87/B3zg==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Extensions.Logging.Abstractions.dll": "11C9DD6390B3F8CC4276AED776A72AA5B4FB890179E4CB09E77E59B6DEE324F7"
+      }
+    },
+    {
+      "id": "Microsoft.Extensions.Logging/10.0.1",
+      "sha512": "sha512-9ItMpMLFZFJFqCuHLLbR3LiA4ahA8dMtYuXpXl2YamSDWZhYS9BruPprkftY0tYi2bQ0slNrixdFm+4kpz1g5w==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Extensions.Logging.dll": "A2788FE3A555F6875D8F164C1771103FA12F752DEAC1842F351095E4C971D7D5"
+      }
+    },
+    {
+      "id": "Microsoft.Extensions.Options/10.0.1",
+      "sha512": "sha512-G6VVwywpJI4XIobetGHwg7wDOYC2L2XBYdtskxLaKF/Ynb5QBwLl7Q//wxAR2aVCLkMpoQrjSP9VoORkyddsNQ==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Extensions.Options.dll": "BD20CB9BF4255584E5050A0A6EDB35A5225AAF3996A5BD7140D31025024105F2"
+      }
+    },
+    {
+      "id": "Microsoft.Extensions.Primitives/10.0.1",
+      "sha512": "sha512-DO8XrJkp5x4PddDuc/CH37yDBCs9BYN6ijlKyR3vMb55BP1Vwh90vOX8bNfnKxr5B2qEI3D8bvbY1fFbDveDHQ==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Extensions.Primitives.dll": "C61C39A77728E004ECB75161715AD9DB8E2DD7F7D141965AFD5B187308D14822"
+      }
+    },
+    {
+      "id": "Microsoft.NETCore.App.Runtime.win-x64/8.0.33",
+      "texts": ["components/DotNet-8-Notices.txt", "components/DotNet.txt"]
+    },
+    {
+      "id": "Microsoft.NETCore.App.Runtime.win-x64/8.0.34",
+      "texts": ["components/DotNet-8-Notices.txt", "components/DotNet.txt"]
+    },
+    {
+      "id": "Microsoft.Win32.SystemEvents/10.0.1",
+      "sha512": "sha512-trU4LN2C04nj5qnl8HqoX0NJGPCFg9h2f5o+jjp3Xm8c8fQtu6Ga1/fNFMf3AapoHyLP1WlP21XnL2ij/TLKlg==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "Microsoft.Win32.SystemEvents.dll": "72B7D7A9EE741E1F360732E3FC425AB18BA07418D6514E695F14C3178E67CE6B"
+      }
+    },
+    {
+      "id": "Microsoft.WindowsDesktop.App.Runtime.win-x64/8.0.33",
+      "texts": ["components/DotNet-Desktop.txt", "components/DotNet-WPF-Notices.txt", "components/DotNet-WinForms-Notices.txt"]
+    },
+    {
+      "id": "Microsoft.WindowsDesktop.App.Runtime.win-x64/8.0.34",
+      "texts": ["components/DotNet-Desktop.txt", "components/DotNet-WPF-Notices.txt", "components/DotNet-WinForms-Notices.txt"]
+    },
+    {
+      "id": "Newtonsoft.Json/13.0.4",
+      "sha512": "sha512-pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A==",
+      "texts": ["components/Newtonsoft.Json.txt"],
+      "files": {
+        "Newtonsoft.Json.dll": "A28C251DFE36D881E9E2462E171441B8B0EC156FE3F452602C9149B1B9EFE05B"
+      }
+    },
+    {
+      "id": "Pkcs11Interop/5.1.1",
+      "sha512": "sha512-YDj3v4LN318ToSLeg+5NSJUhH2rpmUGsQN/XL87rMVkq5iZnaV759c3unFJR+W83hGV72I8aa6v+eI8jnstFlg==",
+      "texts": ["components/Apache-2.0.txt", "components/Pkcs11Interop-Notice.txt"],
+      "files": {
+        "Pkcs11Interop.dll": "077D628E710A916D814BE52B9DBAF9E1BDDF1ED95638ACBB8CB0FAD2E22B965E"
+      }
+    },
+    {
+      "id": "Portable.BouncyCastle/1.9.0",
+      "sha512": "sha512-eZZBCABzVOek+id9Xy04HhmgykF0wZg9wpByzrWN7q8qEI0Qen9b7tfd7w8VA3dOeesumMG7C5ZPy0jk7PSRHw==",
+      "texts": ["components/Portable.BouncyCastle.txt", "components/Apache-2.0.txt"],
+      "files": {
+        "BouncyCastle.Crypto.dll": "F42B8609854D80D7F81F276340504AA5E82BBE4D73D05080FEF1FCCA2444B4D5"
+      }
+    },
+    {
+      "id": "Serilog.Sinks.File/7.0.0",
+      "sha512": "sha512-fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
+      "texts": ["components/Apache-2.0.txt"],
+      "files": {
+        "Serilog.Sinks.File.dll": "642A271B254CA70D35A02A4AE9C6D86B38C4BB2D0656012C1DC93839BF82B8B0"
+      }
+    },
+    {
+      "id": "Serilog/4.3.0",
+      "sha512": "sha512-+cDryFR0GRhsGOnZSKwaDzRRl4MupvJ42FhCE4zhQRVanX0Jpg6WuCBk59OVhVDPmab1bB+nRykAnykYELA9qQ==",
+      "texts": ["components/Apache-2.0.txt"],
+      "files": {
+        "Serilog.dll": "089FC2C35AC0D5B9887042701D7635B8DF34238154DF899DA84EFC8A47DE3EFA"
+      }
+    },
+    {
+      "id": "SkiaSharp.NativeAssets.Win32/2.88.9",
+      "sha512": "sha512-wb2kYgU7iy84nQLYZwMeJXixvK++GoIuECjU4ECaUKNuflyRlJKyiRhN1MAHswvlvzuvkrjRWlK0Za6+kYQK7w==",
+      "texts": ["components/SkiaSharp-HarfBuzzSharp-Notices.txt", "components/SkiaSharp-HarfBuzzSharp.txt"],
+      "files": {
+        "libSkiaSharp.dll": "9A0D95E8CAAA852C70D085AF6A40A744242172AD9EA3FD6BC7599875A8A1DBCD"
+      }
+    },
+    {
+      "id": "SkiaSharp/2.88.9",
+      "sha512": "sha512-3MD5VHjXXieSHCleRLuaTXmL2pD0mB7CcOB1x2kA1I4bhptf4e3R27iM93264ZYuAq6mkUyX5XbcxnZvMJYc1Q==",
+      "texts": ["components/SkiaSharp-HarfBuzzSharp-Notices.txt", "components/SkiaSharp-HarfBuzzSharp.txt"],
+      "files": {
+        "SkiaSharp.dll": "17EE1284313749F73A5CF5F309318D831741A8D6D397C998C5FC6485843C28BB"
+      }
+    },
+    {
+      "id": "System.ComponentModel.Composition/10.0.1",
+      "sha512": "sha512-zXR6zibcP5aXq2wpfdUfFQX7VsfV+LkVladMi9VKRoitpm1PyGbkWP1JMRjgJTO/5W+eQhk9dO2dXbXNpAGBOg==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "System.ComponentModel.Composition.dll": "4807428EB0F41D2047C89E5331E20A2E41B434F33C8B2D929F29A4558C242AF8"
+      }
+    },
+    {
+      "id": "System.Diagnostics.DiagnosticSource/10.0.1",
+      "sha512": "sha512-wVYO4/71Pk177uQ3TG8ZQFS3Pnmr98cF9pYxnpuIb/bMnbEWsdZZoLU/euv29mfSi2/Iuypj0TRUchPk7aqBGg==",
+      "texts": ["components/DotNet-10-Notices.txt", "components/DotNet-Desktop.txt"],
+      "files": {
+        "System.Diagnostics.DiagnosticSource.dll": "70956042099DB0DBB91EFAD3FED9F26A0E1DD76C17A4A7748C761FEA57C0BD34"
+      }
+    },
+    {
+      "id": "System.Drawing.Common/10.0.1",
+      "sha512": "sha512-cmkIduwyVPfuO8kNehu3xNcjo26nMgUoJyfso9S/zTO85YovvPPG0/AFLjanx1iVgQ80OpJVnLb1jU3aIKNLdg==",
+      "texts": ["components/DotNet-Desktop.txt", "components/System.Drawing-Notices.txt"],
+      "files": {
+        "System.Drawing.Common.dll": "850C4F98885F99EE3E19D8AC852C71A1A11F0B0D2343368D0BEC48D9F56D0133",
+        "System.Private.Windows.Core.dll": "A02E1311000AEAFD042DDE315D94B922610647D6C840ADC7F5C561DAA3876FB4",
+        "System.Private.Windows.GdiPlus.dll": "A74EB11E1A9A2DC1F624FBE5F11281E9584137F9F6D7EEF5B44BDF6085EAA279"
+      }
+    },
+    {
+      "id": "System.IO.Ports/8.0.0",
+      "sha512": "sha512-MaiPbx2/QXZc62gm/DrajRrGPG1lU4m08GWMoWiymPYM+ba4kfACp2PbiYpqJ4QiFGhHD00zX3RoVDTucjWe9g==",
+      "texts": ["components/DotNet.txt", "components/System.IO.Ports-Notices.txt"],
+      "files": {
+        "System.IO.Ports.dll": "8D6C9B2BFFE01741D1B4915FE26C93BA8C2382B00EE4CF88A312A789619EF503"
+      }
+    },
+    {
+      "id": "System.Runtime.WindowsRuntime.UI.Xaml/4.7.0",
+      "sha512": "sha512-6KDuUX4XfIJJyhvhYb40wZLHAXcKsObonUsvPzbmFh6VOQ9b/4zoUR33+VrzQo85+DGDI1RF9K4icQBD2sNRnw==",
+      "texts": ["components/DotNet.txt", "components/System.Runtime.WindowsRuntime-Notices.txt"],
+      "files": {
+        "System.Runtime.WindowsRuntime.UI.Xaml.dll": "884442E44BCEF27D917E5DE5B69CBD4A297830E0B98B84495C7AB7486FA47332"
+      }
+    },
+    {
+      "id": "System.Runtime.WindowsRuntime/4.7.0",
+      "sha512": "sha512-RQxUkf37fp7MSWbOfKRjUjyudyfZb2u79YY5i1s+d7vuD80A7kmr2YfefO0JprQUhanxSm8bhXigCVfX2kEh+w==",
+      "texts": ["components/DotNet.txt", "components/System.Runtime.WindowsRuntime-Notices.txt"],
+      "files": {
+        "System.Runtime.WindowsRuntime.dll": "BE26699765F700A29C3928E10F6D1E02A297DFF3BA6EB7AFB6EC41003CB3D665"
+      }
+    }
+  ],
+  "sha256": {
+    "components/Apache-2.0.txt": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
+    "components/BouncyCastle.txt": "79199A2DAF23DE60604DFFF8DC7D9F53D16AC0CAD44954A43905FEC20CEFDFF0",
+    "components/CommunityToolkit-Notices.txt": "7774F8B0AB66BFB47EC154CE24A2D6D574FEBC44A74D940B8A037D1C56756163",
+    "components/CommunityToolkit.txt": "651997EF19DBB9ECB8DD660DBC86444A65AF21F18CFE08DAA69BF201CD5CFDFC",
+    "components/DotNet-10-Notices.txt": "6D15E10A101C6BFFF2AB4429ED061BF76C456FC4B23AD6B03E0D0F8377148A21",
+    "components/DotNet-8-Notices.txt": "B60B2912DA28EAA6518593C9E2EFB5334EE062D3C42E80D8FDFA806B3DC52977",
+    "components/DotNet-Desktop.txt": "A89886665765362EB77E0F8E26602C924520041D1711B2EEDC136434FE4D01AB",
+    "components/DotNet-WinForms-Notices.txt": "D68D386849444FAB1012E84BEB398AECA4AAA3D50E753E9F218242B3753AA28F",
+    "components/DotNet-WPF-Notices.txt": "D23DBA2FEE20C6B59D8F7088EE9ED372459C952A319B7CA90F3EEC370CC76EB9",
+    "components/DotNet.txt": "D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B",
+    "components/Elatec.NET.txt": "7EF8F5CCDBFEC820DE214B745E54BC06AA6537941433B19F062F577080693634",
+    "components/GemBox-Clipper2.txt": "36266A8FD073568394CB81CDB2B124F7FDAE2C64C1A7ED09DB34B4D22EFA2951",
+    "components/GemBox-CSJ2K.txt": "8CE786F668F64BDA88EA6EA82DF04012EBED6E335E26AACCFA96D7CE11505C87",
+    "components/GemBox-Curves.txt": "752FF0165598B18A2641D81B63DE5CB121CED559160B2909D8839815FF702E06",
+    "components/GemBox-JBig2Decoder.NET.txt": "424C8CA2E29944CA26B99126997257E43D899B65236E2ED3839D6CF2F3DB0952",
+    "components/GemBox-SixLabors.txt": "CF576C2F0E6AC1AFC0F6DC130F977BE83CC4DB983D04B51E8F65F323F47D1B89",
+    "GPL-3.0.txt": "3972DC9744F6499F0F9B2DBF76696F2AE7AD8AF9B23DDE66D6AF86C9DFB36986",
+    "LGPL-3.0.txt": "DA7EABB7BAFDF7D3AE5E9F223AA5BDC1EECE45AC569DC21B3B037520B4464768",
+    "components/LibLogicalAccessNet-LGPL-2.1.txt": "7FFE1954587C77DFBA1CF8EB9B2EA743671FA6E63F9E7A2F258119D42E14EEFE",
+    "components/Newtonsoft.Json.txt": "B98A397897FF55F76CDDC380041507A95A896B2946E0188703BF0496793D6516",
+    "components/Pkcs11Interop-Notice.txt": "3F54D6CC1E9F852BBE566ADA5F9D1E7777FCBBB995DC1F5B3EAC7FECB11FBDA1",
+    "components/Portable.BouncyCastle.txt": "4E1389F52D88AE809686F5504968C790F190ADECABE226BC21705D24E7EDDA47",
+    "components/RFiDGear-2016-c3rebro-MIT.txt": "F525D085692DA8D966658D041E0A6CDA9FD59760C52B5BDF95BE2AADF28FFE0C",
+    "components/RFiDGear-2016-Steven-MIT.txt": "33C746B80794B2F7FA9C0CC8AAB13967A91FA802037F3EAE2F6DCCE2EB216DAB",
+    "RFiDGear-MIT-LICENSE.txt": "4F88C2B7DAC862F9881483D65E597169FE3104F7093E94997E25EA4B47819B71",
+    "components/SkiaSharp-HarfBuzzSharp-Notices.txt": "21504C46C4C58AA64C1055BD2DCBC5F9A136B4B8C412ED3CC6740E22C5B127F5",
+    "components/SkiaSharp-HarfBuzzSharp.txt": "89101E35A8C66FD4D6DFFC1763259161D35CB564C169714EC227A768C89F2938",
+    "components/System.Drawing-Notices.txt": "2FFE89F325685881E9FB3A64451632ABE784DB07A193A2633B241EA8D85E7A85",
+    "components/System.IO.Ports-Notices.txt": "19C19DCAC9F3EE6302CFBC6745BB8E79F08EFC4C933EB8DC5509BF14B88347EC",
+    "components/System.Runtime.WindowsRuntime-Notices.txt": "388C07F579998286E5DF706A2E68BF6E01100187CCB0FF0310E26C3383F7B2B2"
+  }
+}

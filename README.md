@@ -35,8 +35,11 @@ A rebuilt binary is not automatically covered by the old RC15 hardware approval.
 
 Customer/base profile files, vaults, live card evidence, certificates, installers
 and build caches are not source-controlled. Only synthetic test fixtures are shipped.
-See [licensing status](LICENSE.md), [third-party notices](legal/THIRD-PARTY-NOTICES.md)
-and [development roadmap](docs/ROADMAP.md).
+See [licensing status](LICENSE.md), [third-party notices](legal/THIRD-PARTY-NOTICES.md),
+[open questions on redistribution](docs/design/RFIDGEAR-RECHTE-2026-12-26.md)
+and the [development roadmap](docs/ROADMAP.md). CI checks the notice catalog.
+Packaging also checks the staged Studio and Runtime files against that catalog.
+These checks do not establish permission to distribute the application.
 
 Older operational documents retain historical version statements. The baseline
 records, current VERSION and current build scripts take precedence for repository setup.
