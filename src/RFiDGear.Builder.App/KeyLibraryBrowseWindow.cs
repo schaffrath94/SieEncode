@@ -188,21 +188,9 @@ internal sealed class KeyLibraryBrowseWindow : Window
             {
                 var identity = identities.SingleOrDefault(i => i.Fingerprint == actor.DeviceFingerprint)?.Certificate
                     ?? throw new CryptographicException("Freigegebenes persönliches Gerät fehlt.");
-                string ReadAndRecord(bool copying)
-                {
-                    CentralGroupPolicyWorkflow.RequireNoPending(choice.LibraryId);
-                    var now = DateTimeOffset.UtcNow;
-                    var current = KeyLibraryDisclosure.RequireMember(trust.LoadOffline(), choice.GroupId, identity, now);
-                    if (current.PersonId != actor.PersonId || current.DeviceFingerprint != actor.DeviceFingerprint)
-                        throw new CryptographicException("Persönlicher Zugang wurde geändert.");
-                    var secret = KeyLibraryDisclosure.ReadSelected(choice.Path, trust, choice.GroupId,
-                        identity, expectedPolicy, revision, expectedFile, selected, copying, now);
-                    KeyLibraryAuditWorkflow.Record(choice.LibraryId,
-                        new(Guid.NewGuid(), now, choice.LibraryId, choice.GroupId, current.PersonId,
-                            current.DeviceFingerprint, selected.CustomerId, selected.KeyId, selected.Version,
-                            revision, expectedPolicy, copying ? "copy-requested" : "view-requested"), identity);
-                    return secret;
-                }
+                string ReadAndRecord(bool copying) => KeyLibraryAuditWorkflow.ReadAndRecord(
+                    choice.LibraryId, choice.GroupId, choice.Path, trust, identity, actor, expectedPolicy,
+                    revision, expectedFile, selected, copying);
                 var value = ReadAndRecord(false);
                 new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy,
                     () => ReadAndRecord(true)).ShowDialog();

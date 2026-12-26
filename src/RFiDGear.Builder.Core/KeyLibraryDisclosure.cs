@@ -38,20 +38,25 @@ public static class KeyLibraryDisclosure
     public static string ReadSelected(string path, OfflineGroupTrustStore trust,
         string groupId, X509Certificate2 identity, GroupPolicyCheckpoint expectedPolicy,
         long expectedCatalogRevision, FileRevision expectedFile, KeyLibraryEntry selected,
-        bool forCopy, DateTimeOffset now)
+        bool forCopy, DateTimeOffset now, OfflineGroupAdministrationStore? administration = null)
     {
         var policy = trust.LoadOffline();
         var access = RequireMember(policy, groupId, identity, now);
         if (!access.CanView || forCopy && !access.CanCopy)
             throw new CryptographicException("Ausdrückliche Klartextfreigabe fehlt.");
+        // A management session adds a second authority and requires full scope.
+        // Neither the signing key nor full scope grants personal view/copy rights.
         if (policy.Checkpoint != expectedPolicy ||
+            administration is not null && administration.RequireLocalAuthority(trust) != expectedPolicy ||
             ConcurrentFileWriter.Capture(path) != expectedFile)
             throw new ConcurrentFileChangeException(path);
-        var payload = KeyLibraryVaultStore.Load(path, trust, groupId, [identity]);
+        var payload = KeyLibraryVaultStore.Load(path, trust, groupId, [identity],
+            requireFull: administration is not null);
         var entry = payload.Catalog.Keys.SingleOrDefault(k => k.KeyId == selected.KeyId &&
             k.Version == selected.Version);
         if (payload.Catalog.Revision != expectedCatalogRevision || entry != selected ||
             trust.LoadOffline().Checkpoint != expectedPolicy ||
+            administration is not null && administration.RequireLocalAuthority(trust) != expectedPolicy ||
             ConcurrentFileWriter.Capture(path) != expectedFile)
             throw new ConcurrentFileChangeException(path);
         return payload.Secrets.Single(s => s.Key.KeyId == selected.KeyId &&

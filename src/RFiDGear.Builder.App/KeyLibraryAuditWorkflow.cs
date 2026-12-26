@@ -9,11 +9,28 @@ internal static class KeyLibraryAuditWorkflow
     private static string DirectoryFor(Guid id) =>
         Path.Combine(Path.GetDirectoryName(KeyLibraryVaultStore.DefaultPath(id, "keys"))!, "DisclosureAudit");
 
-    internal static void Record(Guid id, KeyLibraryDisclosureEvent entry, X509Certificate2 identity)
+    // Both dialogs reopen the selected generation for each individual operation.
+    // Persist the audit request before releasing a value to the window or clipboard.
+    internal static string ReadAndRecord(Guid id, string group, string path,
+        OfflineGroupTrustStore trust, X509Certificate2 identity, KeyLibraryDisclosureAccess actor,
+        GroupPolicyCheckpoint policy, long revision, FileRevision file, KeyLibraryEntry selected,
+        bool copying, OfflineGroupAdministrationStore? administration = null)
     {
-        if (entry.LibraryId != id) throw new InvalidDataException("Audit-Bibliothek stimmt nicht überein.");
+        CentralGroupPolicyWorkflow.RequireNoPending(id);
+        var now = DateTimeOffset.UtcNow;
+        var verified = trust.LoadOffline();
+        if (verified.Policy.LibraryId != id ||
+            KeyLibraryDisclosure.RequireMember(verified, group, identity, now) != actor)
+            throw new System.Security.Cryptography.CryptographicException("Persönlicher Zugang wurde geändert.");
+        var value = KeyLibraryDisclosure.ReadSelected(path, trust, group, identity, policy,
+            revision, file, selected, copying, now, administration);
+        CentralGroupPolicyWorkflow.RequireNoPending(id);
+        var entry = new KeyLibraryDisclosureEvent(Guid.NewGuid(), now, id, group, actor.PersonId,
+            actor.DeviceFingerprint, selected.CustomerId, selected.KeyId, selected.Version,
+            revision, policy, copying ? "copy-requested" : "view-requested");
         KeyLibraryDisclosureAudit.RecordSigned(DirectoryFor(id),
             new WindowsGroupTrustProtection(id, disclosureAudit: true), entry, identity);
+        return value;
     }
 
     // Caller holds the existing library lease or otherwise serializes local

@@ -70,6 +70,21 @@ internal static class KeyLibraryDisclosureTests
                 throw new Exception("Authorized exact-version human disclosure failed.");
             Reject<CryptographicException>(() => Read(view, true));
             Reject<CryptographicException>(() => Read(ordinary, false));
+            // The management dialog holds a real signing authority in addition to
+            // the personal device. It must still obey both personal flags.
+            var administration = new OfflineGroupAdministrationStore(Path.Combine(directory, "admin.bin"),
+                id, new OfflineGroupTrustTests.TestProtection());
+            var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            administration.RestorePrivateBackup(GroupPrivateKeyBackups.Protect(authority,
+                new GroupPrivateKeyContext(id, GroupPrivateKeyBackups.Administrator), password), password, trust);
+            string Manage(X509Certificate2 device, bool copying) =>
+                KeyLibraryDisclosure.ReadSelected(path, trust, "keys", device, verified.Checkpoint,
+                    1, file, entry, copying, now, administration);
+            if (Manage(view, false) != secret || Manage(copy, true) != secret)
+                throw new Exception("Management lost authorized personal disclosure.");
+            Reject<CryptographicException>(() => Manage(ordinary, false));
+            Reject<CryptographicException>(() => Manage(view, true));
+            Reject<CryptographicException>(() => Manage(recovery, false));
             Reject<ConcurrentFileChangeException>(() => Read(copy, false, entry with { CustomerId = Guid.NewGuid() }));
             Reject<ConcurrentFileChangeException>(() => Read(copy, false, entry with { Status = KeyLibraryContracts.Retired }));
             Reject<ConcurrentFileChangeException>(() => Read(copy, false, revision: 2));
@@ -365,6 +380,8 @@ internal static class KeyLibraryDisclosureTests
             trust.AcceptPackageUpdate(updated, verified.Checkpoint);
             Reject<CryptographicException>(() => Read(copy, true));
             Reject<ConcurrentFileChangeException>(() => Read(copy, false));
+            Reject<CryptographicException>(() => Manage(copy, true));
+            Reject<ConcurrentFileChangeException>(() => Manage(copy, false));
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

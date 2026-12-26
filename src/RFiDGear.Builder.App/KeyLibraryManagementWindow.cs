@@ -393,13 +393,14 @@ internal sealed class KeyLibraryManagementWindow : Window
                 try
                 {
                     var access = KeyLibraryDisclosure.RequireMember(policy, group, candidate.Certificate, DateTimeOffset.UtcNow);
+                    if (!access.CanView) continue;
                     current = KeyLibraryVaultStore.Load(path, trust, group, [candidate.Certificate], requireFull: true);
                     identity = candidate.Certificate; actor = access; break;
                 }
                 catch (CryptographicException) { }
             }
             if (identity is null || actor is null || current is null)
-                throw new CryptographicException("Aktiver persönlicher Zugang zur Hauptverwaltung fehlt.");
+                throw new CryptographicException("Die persönliche Freigabe für die Klartextanzeige fehlt.");
             if (ConcurrentFileWriter.Capture(path) != file || trust.LoadOffline().Checkpoint != policy.Checkpoint ||
                 current.Catalog.Keys.SingleOrDefault(k => k.KeyId == selected.KeyId && k.Version == selected.Version) != selected)
                 throw new ConcurrentFileChangeException(path);
@@ -410,31 +411,11 @@ internal sealed class KeyLibraryManagementWindow : Window
             if (MessageBox.Show(this,
                 $"Schlüsselwert für {selected.Name} v{selected.Version} bewusst im Klartext anzeigen? Die Anforderung wird lokal protokolliert. Kopien bleiben außerhalb des Vaults verfügbar." + warning,
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            string ReadAndRecord(bool copying)
-            {
-                // Main authority must remain locally available in addition to
-                // the exact enrolled personal decryption identity.
-                RequireAuthority();
-                var now = DateTimeOffset.UtcNow;
-                var verified = trust.LoadOffline();
-                var active = KeyLibraryDisclosure.RequireMember(verified, group, identity, now);
-                if (active.PersonId != actor.PersonId || active.DeviceFingerprint != actor.DeviceFingerprint ||
-                    verified.Checkpoint != policy.Checkpoint || ConcurrentFileWriter.Capture(path) != file)
-                    throw new ConcurrentFileChangeException(path);
-                var opened = KeyLibraryVaultStore.Load(path, trust, group, [identity], requireFull: true);
-                if (opened.Catalog.Revision != revision ||
-                    opened.Catalog.Keys.SingleOrDefault(k => k.KeyId == selected.KeyId && k.Version == selected.Version) != selected ||
-                    trust.LoadOffline().Checkpoint != policy.Checkpoint || ConcurrentFileWriter.Capture(path) != file)
-                    throw new ConcurrentFileChangeException(path);
-                RequireAuthority();
-                KeyLibraryAuditWorkflow.Record(libraryId,
-                    new(Guid.NewGuid(), now, libraryId, group, active.PersonId,
-                        active.DeviceFingerprint, selected.CustomerId, selected.KeyId, selected.Version,
-                        revision, policy.Checkpoint, copying ? "copy-requested" : "view-requested"), identity);
-                return opened.Secrets.Single(k => k.Key.KeyId == selected.KeyId && k.Key.Version == selected.Version).HexValue;
-            }
+            string ReadAndRecord(bool copying) => KeyLibraryAuditWorkflow.ReadAndRecord(
+                libraryId, group, path, trust, identity, actor, policy.Checkpoint,
+                revision, file, selected, copying, administration);
             var value = ReadAndRecord(false);
-            new KeyLibrarySecretViewWindow(this, selected, value, true, () => ReadAndRecord(true)).ShowDialog();
+            new KeyLibrarySecretViewWindow(this, selected, value, actor.CanCopy, () => ReadAndRecord(true)).ShowDialog();
             status.Text = await KeyLibraryAuditWorkflow.TryFlushAsync(libraryId, identity);
         }
         catch (Exception exception) { error.Text = "Klartextanforderung nicht abgeschlossen: " + exception.Message; }
@@ -822,7 +803,7 @@ internal sealed class KeyLibraryEntryPrompt : Window
 internal sealed class KeyLibrarySecretViewWindow : Window
 {
     internal KeyLibrarySecretViewWindow(Window owner, KeyLibraryEntry key, string value,
-        bool allowCopy = true, Func<string>? verifyCopy = null)
+        bool allowCopy, Func<string> verifyCopy)
     {
         Owner = owner;
         Title = $"Schlüsselwert · {key.Name} · v{key.Version}";
@@ -835,9 +816,12 @@ internal sealed class KeyLibrarySecretViewWindow : Window
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         var copy = new Button { Content = "Für Hostkonfiguration kopieren" };
         copy.IsEnabled = allowCopy;
+        if (!allowCopy)
+            panel.Children.Add(new TextBlock { Text = "Ihre Freigabe erlaubt das Anzeigen, aber kein Kopieren.", TextWrapping = TextWrapping.Wrap });
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(verifyCopy is null ? value : verifyCopy()); }
+            if (!allowCopy) return;
+            try { Clipboard.SetText(verifyCopy()); }
             catch (Exception exception)
             {
                 MessageBox.Show(this, "Kopieren nicht abgeschlossen: " + exception.Message,

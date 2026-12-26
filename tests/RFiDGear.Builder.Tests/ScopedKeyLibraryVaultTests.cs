@@ -25,7 +25,8 @@ internal static class ScopedKeyLibraryVaultTests
         OfflineVaultDevice Device(X509Certificate2 cert) => new(cert.Subject,
             CertificateVaultService.Fingerprint(cert), Convert.ToBase64String(cert.RawData), true);
         var fullPerson = new OfflineVaultPerson("full", "All", true, [Device(fullCert)]) { AllKeyLibraryCustomers = true };
-        var limited = new OfflineVaultPerson("limited", "Limited", true, [Device(limitedCert)]) { KeyLibraryCustomers = [customerA] };
+        var limited = new OfflineVaultPerson("limited", "Limited", true, [Device(limitedCert)])
+            { KeyLibraryCustomers = [customerA], AllowKeyLibraryView = true };
         var none = new OfflineVaultPerson("none", "None", true, [Device(noneCert)]);
         var policy = new OfflineGroupPolicy(OfflineGroupPolicyService.Format, 2, id, 1,
             [new("keys", "Keys", ["full", "limited", "none"])])
@@ -337,6 +338,15 @@ internal static class ScopedKeyLibraryVaultTests
             var syntheticBackup = GroupPrivateKeyBackups.Protect(authority,
                 new GroupPrivateKeyContext(id, GroupPrivateKeyBackups.Administrator), syntheticPassphrase);
             mergeAdministration.RestorePrivateBackup(syntheticBackup, syntheticPassphrase, trust);
+            // Neither half of the two-device combination may inherit the other
+            // person's permission. The limited viewer may read A outside management.
+            string Reveal(X509Certificate2 device, OfflineGroupAdministrationStore? admin) =>
+                KeyLibraryDisclosure.ReadSelected(localPath, trust, "keys", device, verified.Checkpoint,
+                    nextPayload.Catalog.Revision, file2, keyA, false, now, admin);
+            if (Reveal(limitedCert, null) != payload.Secrets[0].HexValue)
+                throw new Exception("Scoped viewer could not read the selected customer key.");
+            Reject<CryptographicException>(() => Reveal(limitedCert, mergeAdministration));
+            Reject<CryptographicException>(() => Reveal(fullCert, mergeAdministration));
             VerifyOrdinarySync(directory, trust, mergeAdministration, fullCert, enrolled, rootPin,
                 localPath, nextPayload);
             // No surviving server is used for disaster candidate preparation.
