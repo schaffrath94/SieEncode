@@ -38,16 +38,7 @@ public sealed partial class SieEncodeOriginalTests
         var root = Directory.CreateTempSubdirectory("SieEncode-Original-Read-");
         try
         {
-            var reader = new KeySlots.KeyRecordingReader
-            {
-                Card = new MifareDesfireChipModel("01020304050607", CARD_TYPE.DESFireEV1),
-                KeySettings = 5, MaxNumberOfKeys = 4,
-                FileSettings = new DESFireFileSettings
-                {
-                    FileType = 0, comSett = 0, accessRights = [0x23, 0x01],
-                    dataFile = new DataFileSetting { fileSize = scenario == "different" ? 80u : 79u }
-                }
-            };
+            var reader = TestCard(scenario == "different");
             using var scope = ReaderDeviceScope.Use(reader);
             Assert.Same(reader, ReaderDevice.Instance);
             var provider = new BridgeKeyProvider();
@@ -190,6 +181,17 @@ public sealed partial class SieEncodeOriginalTests
                 await client.Service.StopAutoMode(new StopAutoModeRequest());
             }
         });
+
+    private static KeySlots.KeyRecordingReader TestCard(bool different) => new()
+    {
+        Card = new MifareDesfireChipModel("01020304050607", CARD_TYPE.DESFireEV1),
+        KeySettings = 5, MaxNumberOfKeys = 4,
+        FileSettings = new DESFireFileSettings
+        {
+            FileType = 0, comSett = 0, accessRights = [0x23, 0x01],
+            dataFile = new DataFileSetting { fileSize = different ? 80u : 79u }
+        }
+    };
 
     // Guard the real upstream execution loop. It can only see a scripted reader and
     // this specific three-task project. A second execution is always a test failure.

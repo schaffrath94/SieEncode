@@ -67,14 +67,22 @@ try {
     $cases = @($result.TestRun.Results.UnitTestResult)
     $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
     $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
-    if ($cases.Count -ne 35 -or $scenarios.Count -ne 9 -or $approved.Count -ne 2 -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 35 -or @($cases | Where-Object {
+    $cardRuns = @($cases | Where-Object { $_.testName -like '*.EndToEndCardApproval(*' })
+    $expectedCards = @('auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
+        'auto-revoked-before-approval', 'auto-expired', 'auto-disconnect')
+    foreach ($scenario in $expectedCards) {
+        $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
+        if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
+    }
+    if ($cases.Count -ne 42 -or $scenarios.Count -ne 9 -or $approved.Count -ne 2 -or
+        $cardRuns.Count -ne $expectedCards.Count -or
+        @($cases.testName | Sort-Object -Unique).Count -ne 42 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     $changed = git -C $original status --porcelain --untracked-files=normal
     if ($LASTEXITCODE -or $changed) { throw 'Unexpected changes in upstream checkout.' }
     $loaded = Join-Path $build 'bin/RFiDGear.Tests/release/RFiDGear.dll'
-    "PASS 35/35, endToEnd=9, cardApproval=2, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+    "PASS 42/42, endToEnd=9, cardApproval=2, studioApproval=7, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
 }
 finally {
     Pop-Location
