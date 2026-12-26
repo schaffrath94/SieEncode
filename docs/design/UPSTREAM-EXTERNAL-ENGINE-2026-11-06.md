@@ -1,5 +1,7 @@
 # Offizielle externe RFiDGear-Engine: Stand 06.11.2026
 
+> Historischer Stand. Für die spätere Auswahl der Engine gilt der [Abgleich vom 26.12.2026](RFIDGEAR-ORIGINAL-2026-12-26.md). Der dort untersuchte Host hat die damaligen Lücken im Automatikmodus inzwischen bearbeitet.
+
 Benutzerprioritaet: naechstes funktionsfaehiges Release fertigstellen; keine
 automatische Desktopbedienung. Synthetische Tests und schriftliche Anleitung
 fortsetzen, native Bedienung manuell durch Benutzer, Bilder spaeter ergaenzen.

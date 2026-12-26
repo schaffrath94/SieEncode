@@ -2,6 +2,8 @@
 
 ## Abgleich mit dem Original am 26.12.2026
 
+Der [vollständige Änderungsüberblick mit 2.113 ausgeführten Originaltests](RFIDGEAR-ORIGINAL-2026-12-26.md) behandelt zusätzlich Reader, DESFire, Taskformate, Erweiterungen, Installation, bekannte Probleme und die offenen Nachweise.
+
 GitHub führt [v2.1.1](https://github.com/c3rebro/RFiDGear/releases/tag/v2.1.1) mit Tag-Commit `02ef5a2` als jüngstes veröffentlichtes Release. Es enthält #396 bis #404 einschließlich der Einzelfreigabe im Automatikmodus. Am 24.12. wurde [#471](https://github.com/c3rebro/RFiDGear/pull/471) als `f70eaa9` in master übernommen. Das ist der Quellstand für 2.2.0.0. Bei der späteren Paritätsprüfung sind die ausschließliche x64-Unterstützung, separat gelieferte Erweiterungen, die PC/SC-Änderungen für DESFire und die Freigabe des TWN4-Ports beim Providerwechsel relevant. [#470](https://github.com/c3rebro/RFiDGear/pull/470)
 
 Der Vergleich der 19 Dateien in `RFiDGear.Bridge.Contracts` bei beiden Commits zeigt ausschließlich eine geänderte Projektdatei. Die C#-Verträge, der Client-Guide und auch `Program.cs` des SampleClient stimmen überein. Das belegt den Quellvertrag. Den später installierten Host prüfen wir zusätzlich anhand der tatsächlich angebotenen Fähigkeiten. [Versionsvergleich](https://github.com/c3rebro/RFiDGear/compare/v2.1.1...f70eaa9439a17c8e334dd8fee47a07a032161605)
