@@ -36,7 +36,7 @@ internal sealed class GroupRecoverySetupWindow : Window
         libraries.SelectedIndex = libraries.Items.Count == 1 ? 0 : -1;
         root.Children.Add(Note("Registrierte Bibliothek (Bibliotheks-ID)"));
         var setupHint = Note(libraries.Items.Count == 0
-            ? "Noch keine Gruppenverwaltung auf diesem Windows-Benutzer registriert. Diesen Dialog schließen und in Einstellungen → Gruppenverwaltung registrieren die öffentliche Datei des Hauptverwalters übernehmen. Als Hauptverwalter eines neuen Teams zuerst unter Offline-Gruppen verwalten eine Verwaltung erstellen. Danach diesen Dialog erneut öffnen."
+            ? "Noch keine Gruppenverwaltung auf diesem Windows-Benutzer registriert. Diesen Dialog schließen und in Einstellungen unter „Ersten Gruppenstand registrieren“ die öffentliche Datei der Hauptverwaltung übernehmen. Nur bei einem neuen Team unter „Schlüssel, Kunden und Gruppen verwalten“ → „Recovery und Verwaltung“ eine eigene Hauptverwaltung erstellen. Danach diesen Dialog erneut öffnen."
             : "Bitte die Bibliothek auswählen, für die Sie einen separaten Recovery-Zugang einrichten oder wiederherstellen möchten.");
         setupHint.Foreground = Brushes.DarkGoldenrod;
         root.Children.Add(setupHint);

@@ -10,18 +10,15 @@ internal sealed partial class GroupAdministrationWindow
 {
     private void RefreshCustomerScopeStatus()
     {
-        customerScopeColumn.Visibility = customerScopeDraft ? Visibility.Visible : Visibility.Collapsed;
-        if (prepareCustomerScopesButton is not null)
-        {
-            prepareCustomerScopesButton.Visibility = customerScopeDraft ? Visibility.Collapsed : Visibility.Visible;
-            prepareCustomerScopesButton.IsEnabled = !peopleGrid.IsReadOnly;
-        }
-        if (editCustomerScopeButton is not null)
-            editCustomerScopeButton.IsEnabled = customerScopeDraft && !peopleGrid.IsReadOnly;
+        var person = peopleGrid.SelectedItem as PersonAdministrationDraft;
+        prepareCustomerScopesButton.Visibility = currentLibrary is not null && personMode && !customerScopeDraft
+            ? Visibility.Visible : Visibility.Collapsed;
+        prepareCustomerScopesButton.IsEnabled = !pendingPolicy && !pendingMerge && !endpointInvalid && !dirty;
+        editCustomerScopeButton.Visibility = customerScopeDraft ? Visibility.Visible : Visibility.Collapsed;
+        editCustomerScopeButton.IsEnabled = person is not null && !pendingPolicy && !pendingMerge;
         customerScopeStatus.Text = customerScopeDraft
-            ? "Kundenfreigaben im Entwurf · Alle (auch neue), ausgewählte Kunden oder keine. Gruppenmitgliedschaft und Gerätefreigabe bleiben zusätzlich erforderlich."
-            : "Bisher gemeinsame Bibliothek ohne kryptografische Kundentrennung. Die Umstellung benötigt einen vollständig abgeglichenen Zentralbestand.";
-        peopleGrid.Items.Refresh();
+            ? $"Kundenfreigabe · {person?.CustomerScopeLabel ?? "Bitte eine Person auswählen."}"
+            : "Gemeinsamer Bestand ohne Kundentrennung. Die Umstellung ist unter „Recovery und Verwaltung“ möglich.";
     }
 
     private (CentralKeyLibraryHead Head, KeyLibrarySnapshot Catalog, OfflineGroupPolicy Policy) ReadScopeBasis()
@@ -82,8 +79,11 @@ internal sealed partial class GroupAdministrationWindow
             person.KeyLibraryCustomers = [];
         }
         customerScopeDraft = true;
-        dirty = true;
-        RefreshCustomerScopeStatus();
+        MarkChanged();
+        RefreshDirectory();
+        sections.SelectedItem = personsTab;
+        rights.IsExpanded = true;
+        status.Text = "Entwurf zur Kundentrennung. Prüfen Sie unter „Kunden und Schlüsselrechte“ für jede Person die Freigabe, auch für künftige Kunden.";
     }
 
     private void EditSelectedCustomerScope()
@@ -99,8 +99,8 @@ internal sealed partial class GroupAdministrationWindow
         if (dialog.ShowDialog() != true) return;
         person.AllKeyLibraryCustomers = dialog.AllCustomers;
         person.KeyLibraryCustomers = dialog.SelectedCustomers;
-        dirty = true;
-        RefreshCustomerScopeStatus();
+        MarkChanged();
+        RefreshDirectory();
     }
 }
 

@@ -14,12 +14,14 @@ internal sealed partial class GroupAdministrationWindow
     private void AddDelegationControls(Panel root)
     {
         var panel = new StackPanel();
-        panel.Children.Add(Note("Wählen Sie oben die Gruppen aus, die diese Person verwalten darf. Für mehrere Gruppen halten Sie Strg gedrückt. Beim Freigeben wird die Vollmacht signiert und gespeichert."));
+        delegationList.Name = "DelegationsList";
+        panel.Children.Add(new TextBlock { Text = "Gruppenverwalter und Vollmachten", FontSize = 17, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(Note("Eine Vollmacht erlaubt die Verwaltung bestimmter Gruppen. Sie gibt keinen Schlüssel frei. Erst die Verwaltungseinladung öffnen, dann die Gruppen auswählen und den Fingerabdruck unabhängig vergleichen."));
         panel.Children.Add(delegationList);
-        panel.Children.Add(AsyncPolicyAction("Verwaltungseinladung für ausgewählte Gruppen freigeben", ImportDelegationAsync));
+        panel.Children.Add(AsyncPolicyAction("Verwaltungseinladung freigeben", ImportDelegationAsync));
         panel.Children.Add(AsyncPolicyAction("Ausgewählte Vollmacht entziehen", RevokeSelectedDelegationAsync));
         panel.Children.Add(AsyncPolicyAction("Signierte Gruppenänderung prüfen und übernehmen", ImportDelegatedChangeAsync));
-        root.Children.Add(new Expander { Header = "Gruppenverwalter und Vollmachten", Content = panel });
+        root.Children.Add(panel);
     }
 
     private void RequireSavedAdministration()
@@ -30,7 +32,7 @@ internal sealed partial class GroupAdministrationWindow
 
     private void RefreshDelegations(OfflineGroupPolicy policy)
         => delegationList.ItemsSource = policy.Delegations.Select(d => new DelegationLabel(d.Id,
-            $"{policy.People.Single(p => p.Id == d.PersonId).Name} · {(d.Enabled ? "aktiv" : "entzogen")} · " +
+            $"{policy.People.Single(p => p.Id == d.PersonId).Name} ({d.PersonId}) · {(d.Enabled ? "aktiv" : "entzogen")} · " +
             string.Join(", ", d.GroupIds.Select(id => DelegationGroupLabel(groups.Single(g => g.Id == id)))))).ToArray();
 
     internal string DelegationGroupLabel(GroupAdministrationDraft group)
@@ -49,19 +51,27 @@ internal sealed partial class GroupAdministrationWindow
         LoadAdministration(currentLibrary!.Value);
     }
 
+    internal GroupAssignmentWindow DelegationScopePicker(PersonAdministrationDraft person) =>
+        new(this, "Gruppen für Vollmacht auswählen", $"{person.Name} · {person.Id}",
+            "Nur die Gruppen markieren, die diese Person verwalten darf. Es entsteht keine Mitgliedschaft. Die Vollmacht wird erst nach Bestätigung des Fingerabdrucks erteilt.",
+            groups.Select(g => new GroupAssignmentWindow.Choice(g.Id, g.Name, g.Id)), forDelegation: true);
+
     private async Task ImportDelegationAsync()
     {
         RequireSavedAdministration();
-        var selected = grid.SelectedItems.Cast<GroupAdministrationDraft>().ToArray();
-        if (selected.Length == 0) throw new InvalidOperationException("Bitte die freizugebenden Gruppen auswählen.");
+        if (groups.Count == 0) throw new InvalidOperationException("Bitte zuerst eine Gruppe anlegen und signiert speichern.");
         var dialog = new OpenFileDialog { Filter = "Verwaltungseinladung (*.group-delegate.json)|*.group-delegate.json" };
         if (dialog.ShowDialog(this) != true) return;
         var invitation = GroupDelegationTransport.ReadInvitation(GroupDelegationTransport.ReadFile(dialog.FileName));
         var person = people.SingleOrDefault(p => p.Id == invitation.PersonId);
         if (invitation.LibraryId != currentLibrary || person is null) throw new InvalidDataException("Einladung gehört nicht zu einer Person dieser Bibliothek.");
+        var picker = DelegationScopePicker(person);
+        if (picker.ShowDialog() != true) return;
+        RequireSavedAdministration();
+        var selected = picker.SelectedIds.Select(id => groups.Single(g => g.Id == id)).ToArray();
         var scope = string.Join(", ", selected.Select(DelegationGroupLabel));
         var fingerprint = TextEntryPrompt.Show(this, "Verwaltungsvollmacht bestätigen",
-            $"Person: {person.Name}\nGruppen: {scope}\nDen unabhängig erhaltenen SHA-256-Verwaltungsfingerabdruck eingeben:", "");
+            $"Person: {person.Name} · {person.Id}\nGruppen: {scope}\nDen unabhängig erhaltenen SHA-256-Verwaltungsfingerabdruck eingeben:", "");
         if (fingerprint is null) return;
         var confirmed = fingerprint.Trim().ToUpperInvariant();
         var groupIds = selected.Select(g => g.Id).ToArray();
@@ -77,7 +87,7 @@ internal sealed partial class GroupAdministrationWindow
     {
         RequireSavedAdministration();
         if (delegationList.SelectedItem is not DelegationLabel selected) throw new InvalidOperationException("Bitte eine Vollmacht auswählen.");
-        if (MessageBox.Show(this, $"{selected.Label}\n\nVollmacht für zukünftige Änderungen entziehen? Den neuen Stand anschließend weitergeben. Offline-Kopien erfahren den Entzug erst nach Aktualisierung.", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, $"{selected.Label}\n\nVollmacht für zukünftige Änderungen entziehen? Den neuen Stand anschließend weitergeben. Offline-Kopien erfahren den Entzug erst nach Aktualisierung.", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await ApplySpecialPolicyAsync(
             current => OfflineGroupAdministrationStore.ProposeDelegationRevocation(current, selected.Id),
             () =>

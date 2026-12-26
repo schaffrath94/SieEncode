@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.Win32;
 using RFiDGear.Builder.Core;
@@ -20,127 +19,128 @@ internal sealed partial class GroupAdministrationWindow : Window
 {
     private readonly string localDirectory;
     private readonly string localTrustDirectory;
-    private readonly ComboBox libraries = new() { MinWidth = 360 };
     private readonly ObservableCollection<GroupAdministrationDraft> groups = [];
-    private readonly DataGrid grid = new() { AutoGenerateColumns = false, CanUserAddRows = false, CanUserDeleteRows = false, MinHeight = 140, MaxHeight = 220 };
-    private readonly ListBox members = new() { MinHeight = 80, MaxHeight = 160 };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock error = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
     private OfflineGroupAdministrationStore? store;
     private GroupPolicyCheckpoint? checkpoint;
     private bool dirty;
     private bool lastSignedAccessReduction;
     private bool loading;
     private bool policySyncing;
-    private readonly Button savePolicy = new() { Content = "Änderungen signiert speichern" };
-    private readonly Button resumePolicy = new() { Content = "Ausstehenden Berechtigungswechsel fortsetzen", Visibility = Visibility.Collapsed };
     private Guid? currentLibrary;
+    private readonly TextBlock authorityInfo = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
+    private bool pendingPolicy;
+    private bool pendingMerge;
+    private bool endpointInvalid;
 
     public GroupAdministrationWindow(Window owner, string localTrustDirectory)
     {
-        grid.Name = "GroupsGrid"; members.Name = "MembersList";
-        peopleGrid.Name = "PeopleGrid"; deviceGrid.Name = "DevicesGrid";
-        delegationList.Name = "DelegationsList";
-        Owner = owner; Title = "Hauptverwaltung · Schlüssel, Kunden und Gruppen"; Width = 880; MaxHeight = 850; SizeToContent = SizeToContent.Height;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        InitializeComponent();
+        Owner = owner;
+        MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height);
+        Width = Math.Min(1040, SystemParameters.WorkArea.Width);
+        Height = Math.Min(730, SystemParameters.WorkArea.Height);
         this.localTrustDirectory = Path.GetFullPath(localTrustDirectory);
         localDirectory = Path.Combine(this.localTrustDirectory, "Administrations");
-        var root = new StackPanel { Margin = new Thickness(20) };
-        root.Children.Add(Note("Hauptverwaltung: Personen und Gruppen freigeben, Änderungen signiert speichern und den neuen öffentlichen Stand an Kollegen weitergeben. Die Verwaltung ist nur mit dem privaten Schlüssel dieses Windows-Benutzers möglich."));
-        root.Children.Add(Note("Ablauf: 1 · Bestehende Bibliothek wählen  →  2 · Kollegen oder Gruppen zuordnen  →  3 · Änderung signiert speichern  →  4 · neuen öffentlichen Stand an die Kollegen geben. Jeder Kollege muss ihn ausdrücklich importieren. Ein privater Verwaltungsschlüssel wird nie mitgegeben."));
-        root.Children.Add(new Border
-        {
-            Background = new SolidColorBrush(Color.FromRgb(240, 246, 247)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(183, 204, 207)),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(12), Margin = new Thickness(0, 5, 0, 12),
-            Child = status
-        });
-        status.Text = "Bitte eine bestehende Verwaltung wählen. Eine neue unabhängige Bibliothek nur anlegen, wenn noch keine für dieses Team vorhanden ist.";
-        root.Children.Add(Note("1 · Meine verwaltete Bibliothek auswählen (bei genau einer automatisch geladen)"));
-        var libraryBar = new DockPanel();
-        var libraryActions = new WrapPanel();
-        libraryActions.Children.Add(Action("Schlüsselbibliothek verwalten", OpenKeyLibraryManagement));
-        libraryActions.Children.Add(Action("Aktivitätsprotokoll ansehen", OpenAuditReview));
-        DockPanel.SetDock(libraryActions, Dock.Right);
-        libraryBar.Children.Add(libraryActions);
-        libraries.MinWidth = 210;
-        libraryBar.Children.Add(libraries);
-        root.Children.Add(libraryBar);
+        status.Text = "Wählen Sie die Bibliothek Ihres Teams. Nur für ein neues Team eine unabhängige Hauptverwaltung anlegen.";
         libraries.SelectionChanged += (_, _) =>
         {
             if (loading || libraries.SelectedItem is not Guid id) return;
-            if (!ConfirmDiscard()) { loading = true; libraries.SelectedItem = currentLibrary; loading = false; return; }
-            try { error.Text = ""; LoadAdministration(id); }
-            catch (Exception exception)
-            {
-                ShowError(exception);
-                loading = true; libraries.SelectedItem = currentLibrary; loading = false;
-            }
+            if (!ConfirmDiscard()) { SelectLibrary(currentLibrary); return; }
+            try { error.Text = ""; LoadAdministration(id, synchronizeOwnRegistration: false); }
+            catch (Exception exception) { ShowError(exception); SelectLibrary(currentLibrary); }
         };
-        var newAdministration = new StackPanel { Margin = new Thickness(8, 5, 8, 5) };
-        newAdministration.Children.Add(Note("Nur für ein tatsächlich neues, unabhängiges Team. Für bestehende Teams deren ursprünglichen Verwaltungsschlüssel laden oder wiederherstellen. Ein neuer Schlüssel ersetzt alte Freigaben nicht."));
-        newAdministration.Children.Add(Action("Neue unabhängige Hauptverwaltung erstellen", () =>
-        {
-            if (ConfirmDiscard() && MessageBox.Show(this, "Eine neue unabhängige Bibliothek mit eigenem Verwaltungsschlüssel erstellen und auf diesem Windows-Benutzer registrieren? Für bestehende Teams deren Registrierung verwenden. Den neuen Schlüssel anschließend über ‚Privaten Schlüssel sichern‘ separat sichern.", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                CreateAdministration();
-        }));
-        root.Children.Add(new Expander { Header = "Nur bei Neugründung · eigene Hauptverwaltung anlegen", Content = newAdministration, IsExpanded = false });
-        var advancedAdministration = new StackPanel();
-        advancedAdministration.Children.Add(Action("Privaten Schlüssel sichern", ShowPrivateBackup));
-        advancedAdministration.Children.Add(Action("Privaten Schlüssel wiederherstellen", ShowPrivateRestore));
-        advancedAdministration.Children.Add(Action("Eigene Verwaltung lokal registrieren", ShowOwnRegistration));
-        advancedAdministration.Children.Add(Action("Nachfolgeranfrage prüfen und autorisieren", ShowSuccessorAuthorization));
-        root.Children.Add(new Expander { Header = "Erweitert · Schlüssel sichern, Wiederherstellung und Nachfolge", Content = advancedAdministration, IsExpanded = false });
-        AddPeopleControls(root);
-        grid.Columns.Add(new DataGridTextColumn { Header = "Gruppe", Binding = new Binding(nameof(GroupAdministrationDraft.Name)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Interne Gruppen-ID", Binding = new Binding(nameof(GroupAdministrationDraft.Id)), IsReadOnly = true, Width = new DataGridLength(2, DataGridLengthUnitType.Star), Visibility = Visibility.Collapsed });
-        grid.ItemsSource = groups;
-        grid.CellEditEnding += (_, e) => { if (e.EditAction == DataGridEditAction.Commit) dirty = true; };
-        grid.SelectionChanged += (_, _) => RefreshMemberLabels();
-        root.Children.Add(Note("2 · Gruppen und Personen verwalten"));
-        root.Children.Add(grid);
-        root.Children.Add(Action("Gruppe hinzufügen", AddGroup));
-        root.Children.Add(Note("Mitglieder der ausgewählten Gruppe. Eine Person darf mehreren Gruppen angehören; ihre Geräte werden zentral bei der Person gepflegt."));
-        root.Children.Add(members);
-        var memberActions = new WrapPanel();
-        memberActions.Children.Add(Action("Ausgewählte Person zur Gruppe hinzufügen", AddSelectedPerson));
-        memberActions.Children.Add(Action("Öffentliche Einladung hinzufügen", ImportMember));
-        memberActions.Children.Add(Action("Mitglied aus Gruppe entfernen", () =>
-        {
-            RequireStore();
-            if (grid.SelectedItem is GroupAdministrationDraft group && members.SelectedItem is GroupMemberLabel selected &&
-                MessageBox.Show(this,
-                    "Person aus dieser Gruppe entfernen?\n\nWICHTIG: Dies entzieht noch keinen Zugang zu bereits kopierten Offline-Vaults oder schon bekannten Kartenschlüsseln. Nach dem Signieren den neuen Stand verteilen, alle betroffenen aktuellen Projekt-Vaults durch eine berechtigte Person neu verschlüsseln und bei ernstem Sicherheitsentzug die Kartenschlüssel samt betroffenen Lesern/SAMs kontrolliert rotieren.",
-                    "Berechtigungsentzug – nur zukünftiger Gruppenstand", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
-            { group.Members.Remove(selected.Id); dirty = true; RefreshMemberLabels(); }
-        }));
-        root.Children.Add(memberActions);
-        AddDelegationControls(root);
-        AddRecoveryControls(root);
-        var actions = new WrapPanel();
-        savePolicy.Click += async (_, _) => await ConfirmAndSaveGroupsAsync();
-        actions.Children.Add(savePolicy);
-        resumePolicy.Click += async (_, _) => await ResumePolicyAsync();
-        actions.Children.Add(resumePolicy);
-        actions.Children.Add(Action("Aktuellen Gruppenstand für Kollegen exportieren", ExportPublic));
-        root.Children.Add(actions);
-        root.Children.Add(Action("Schließen", Close));
-        var layout = new DockPanel();
-        DockPanel.SetDock(error, Dock.Bottom);
-        error.Margin = new Thickness(20, 0, 20, 0);
-        layout.Children.Add(error);
-        layout.Children.Add(new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Content = layout;
+        InitializeDirectoryControls();
+        AddDelegationControls(delegatePanel);
+        InitializeAuthorityControls();
+        manage.Click += (_, _) => Run(OpenKeyLibraryManagement);
+        audit.Click += (_, _) => Run(OpenAuditReview);
+        savePolicy.Click += async (_, _) => { await ConfirmAndSaveGroupsAsync(); RefreshActions(); };
+        resumePolicy.Click += async (_, _) => { await ResumePolicyAsync(); RefreshActions(); };
+        exportPolicy.Click += (_, _) => Run(ExportPublic);
+        close.Click += (_, _) => Close();
         Closing += (_, e) => { if (policySyncing || !ConfirmDiscard()) e.Cancel = true; };
         RefreshLibraries();
-        // Only the single pre-existing administration is loaded; never create a new key implicitly.
         if (libraries.Items.Count == 1 && libraries.Items[0] is Guid onlyLibrary)
         {
             try { LoadAdministration(onlyLibrary, synchronizeOwnRegistration: false); }
             catch (Exception exception) { ShowError(exception); }
         }
+        if (currentLibrary is null)
+        {
+            sections.SelectedItem = authorityTab;
+            if (libraries.Items.Count == 0)
+            {
+                status.Text = "Auf diesem Windows-Konto ist keine Hauptverwaltung eingerichtet.";
+                authorityInfo.Text = "Bestehendes Team? Als Mitglied hier schließen und den ersten Gruppenstand in den Einstellungen registrieren. Zur Wiederherstellung der Hauptverwaltung die registrierte Bibliothek und die private Sicherung verwenden.\n\nNur für ein neues Team unten eine eigene Hauptverwaltung anlegen.";
+            }
+        }
+        RefreshActions();
         MainWindow.InitializeAutomationContract(this, "GroupAdministration");
+    }
+
+    private void SelectLibrary(Guid? id)
+    {
+        loading = true;
+        try { libraries.SelectedItem = id; }
+        finally { loading = false; }
+    }
+
+    private void InitializeAuthorityControls()
+    {
+        authorityPanel.Children.Add(authorityInfo);
+        var newAdministration = new StackPanel { Margin = new Thickness(8, 5, 8, 5) };
+        newAdministration.Children.Add(Note("Für ein bestehendes Team den ursprünglichen Verwaltungsschlüssel verwenden oder wiederherstellen. Ein neuer Schlüssel ersetzt alte Freigaben nicht."));
+        newAdministration.Children.Add(Action("Neue unabhängige Hauptverwaltung erstellen", () =>
+        {
+            if (ConfirmDiscard() && MessageBox.Show(this, "Eine neue unabhängige Bibliothek mit eigenem Verwaltungsschlüssel erstellen und auf diesem Windows-Benutzer registrieren? Für bestehende Teams deren Registrierung verwenden. Den neuen Schlüssel anschließend über ‚Privaten Schlüssel sichern‘ separat sichern.", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                CreateAdministration();
+        }));
+        authorityPanel.Children.Add(new Expander { Header = "Nur bei Neugründung · eigene Hauptverwaltung anlegen", Content = newAdministration });
+        var advanced = new StackPanel();
+        advanced.Children.Add(Action("Privaten Schlüssel sichern", ShowPrivateBackup));
+        advanced.Children.Add(Action("Privaten Schlüssel wiederherstellen", ShowPrivateRestore));
+        advanced.Children.Add(Action("Eigene Verwaltung lokal registrieren", ShowOwnRegistration));
+        advanced.Children.Add(Action("Nachfolgeranfrage prüfen und autorisieren", ShowSuccessorAuthorization));
+        authorityPanel.Children.Add(new Expander { Header = "Erweitert · Schlüssel sichern, Wiederherstellung und Nachfolge", Content = advanced });
+        AddRecoveryControls(authorityPanel);
+        authorityPanel.Children.Add(prepareCustomerScopesButton);
+    }
+
+    private void RefreshActions()
+    {
+        if (loading) return;
+        var loaded = currentLibrary is not null;
+        var editable = loaded && !pendingPolicy && !pendingMerge && !endpointInvalid;
+        libraries.IsEnabled = libraries.Items.Count > 0;
+        personsTab.IsEnabled = groupsTab.IsEnabled = loaded;
+        delegatesTab.IsEnabled = editable && personMode && !dirty;
+        delegatesTab.ToolTip = dirty ? "Zuerst den Entwurf signiert speichern." : null;
+        ToolTipService.SetShowOnDisabled(delegatesTab, true);
+        manage.IsEnabled = loaded && !pendingPolicy && !dirty;
+        audit.IsEnabled = exportPolicy.IsEnabled = editable && !dirty;
+        savePolicy.IsEnabled = editable && dirty;
+        resumePolicy.Visibility = pendingPolicy ? Visibility.Visible : Visibility.Collapsed;
+        savePolicy.Visibility = exportPolicy.Visibility = pendingPolicy ? Visibility.Collapsed : Visibility.Visible;
+        revision.Text = loaded ? $"Revision {checkpoint!.Revision}" + (dirty ? " · Entwurf" : "") : "";
+        newPerson.IsEnabled = newGroup.IsEnabled = editable;
+        personPanel.IsEnabled = editable;
+        renameGroup.IsEnabled = editable && grid.SelectedItem is GroupAdministrationDraft;
+        assignPeople.IsEnabled = editable && grid.SelectedItem is GroupAdministrationDraft && people.Count > 0;
+        removeMember.IsEnabled = editable && members.SelectedItem is GroupMemberLabel;
+        openMember.IsEnabled = personMode && members.SelectedItem is GroupMemberLabel;
+        assignPeople.Visibility = openMember.Visibility = assignGroups.Visibility = personMode ? Visibility.Visible : Visibility.Collapsed;
+        legacyInvitation.Visibility = convert.Visibility = loaded && !personMode ? Visibility.Visible : Visibility.Collapsed;
+        legacyInvitation.IsEnabled = editable && grid.SelectedItem is GroupAdministrationDraft;
+        convert.IsEnabled = editable;
+        assignGroups.IsEnabled = groups.Count > 0;
+        RefreshCustomerScopeStatus();
+    }
+
+    private void MarkChanged()
+    {
+        dirty = true;
+        status.Text = "Entwurf geändert. Prüfen Sie die Zuordnung und wählen Sie „Änderungen signiert speichern“. Erst danach den neuen Stand exportieren.";
+        RefreshActions();
     }
 
     internal Guid CreateAdministration()
@@ -150,6 +150,7 @@ internal sealed partial class GroupAdministrationWindow : Window
         try { SynchronizeOwnRegistration(package, allowInitialEnrollment: true); }
         catch (Exception exception) { throw new InvalidOperationException("Verwaltung wurde erstellt, lokale Registrierung aber nicht abgeschlossen. Vorhandene Verwaltung laden und lokal registrieren; keinen Ersatzschlüssel erzeugen.", exception); }
         dirty = false; RefreshLibraries(); LoadAdministration(id);
+        status.Text = "Neue Hauptverwaltung registriert. Unter „Recovery und Verwaltung“ zuerst „Privaten Schlüssel sichern“. Dann Personen und Geräte hinzufügen.";
         return id;
     }
 
@@ -176,27 +177,46 @@ internal sealed partial class GroupAdministrationWindow : Window
                 : synchronizeOwnRegistration
                     ? SynchronizeOwnRegistration(package)
                     : "Lokale Registrierung beim automatischen Öffnen nicht verändert; Änderungen erst ausdrücklich signiert speichern.";
-        ApplyPolicyPendingState(pending || mergePending);
-        if (mergePending && !pending) resumePolicy.Visibility = Visibility.Collapsed;
-        LoadPeople(verified.Policy);
-        groups.Clear();
-        foreach (var group in verified.Policy.Groups)
+        var sameLibrary = currentLibrary == id;
+        var personId = sameLibrary ? (peopleGrid.SelectedItem as PersonAdministrationDraft)?.Id : null;
+        var groupId = sameLibrary ? (grid.SelectedItem as GroupAdministrationDraft)?.Id : null;
+        loading = true;
+        try
         {
-            var draft = new GroupAdministrationDraft { Id = group.Id, Name = group.Name };
-            foreach (var member in group.Members) draft.Members.Add(member);
-            groups.Add(draft);
+            pendingPolicy = pending;
+            pendingMerge = mergePending;
+            endpointInvalid = endpointError is not null;
+            if (!sameLibrary)
+            {
+                findPerson.Clear();
+                findGroup.Clear();
+                rights.IsExpanded = false;
+            }
+            LoadPeople(verified.Policy);
+            groups.Clear();
+            foreach (var group in verified.Policy.Groups)
+            {
+                var draft = new GroupAdministrationDraft { Id = group.Id, Name = group.Name };
+                foreach (var member in group.Members) draft.Members.Add(member);
+                groups.Add(draft);
+            }
+            store = candidate; checkpoint = verified.Checkpoint; currentLibrary = id;
+            libraries.SelectedItem = id;
+            dirty = lastSignedAccessReduction = false;
+            peopleGrid.SelectedItem = people.SingleOrDefault(p => p.Id == personId);
+            grid.SelectedItem = groups.SingleOrDefault(g => g.Id == groupId);
+            RefreshDelegations(verified.Policy);
+            RefreshRecovery(verified.Policy);
         }
-        store = candidate; checkpoint = verified.Checkpoint; currentLibrary = id;
-        loading = true; libraries.SelectedItem = id; loading = false; dirty = false;
-        lastSignedAccessReduction = false;
-        RefreshMemberLabels();
-        RefreshDelegations(verified.Policy);
-        RefreshRecovery(verified.Policy);
-        var nextStep = pending
-            ? "Ausstehenden Berechtigungswechsel fortsetzen."
-            : mergePending ? "Ausstehende Zusammenführung in der Schlüsselbibliothek fortsetzen."
-            : "Personen und Gruppen prüfen bzw. bearbeiten. Änderungen signiert speichern und danach den öffentlichen Stand exportieren.";
-        status.Text = $"Gruppenstand {checkpoint.Revision} geladen.\nAls Nächstes: {nextStep}\nBibliothek: {id:D}\nVerwaltungsfingerabdruck: {OfflineGroupTrustStore.AdministratorFingerprint(package.AdministratorPublicKey)}\n{registrationStatus}";
+        finally { loading = false; }
+        error.Text = "";
+        authorityInfo.Text = $"Bibliothek {id:D}\nVerwaltungsfingerabdruck\n{OfflineGroupTrustStore.AdministratorFingerprint(package.AdministratorPublicKey)}\n{registrationStatus}";
+        status.Text = pending || mergePending || endpointError is not null ? registrationStatus :
+            people.Count == 0 ? "Starten Sie mit „Person hinzufügen“. Ordnen Sie dann die öffentliche Geräteeinladung dieser Person zu." :
+            groups.Count == 0 ? "Legen Sie unter „Gruppen“ die erste Gruppe an und wählen Sie ihre Mitglieder." :
+            "Wählen Sie eine Person oder Gruppe. Geräte gehören zur Person und gelten für alle ihre Gruppen.";
+        RefreshDirectory();
+        if (!sameLibrary) sections.SelectedItem = personsTab;
     }
 
     private void AddGroup()
@@ -210,14 +230,14 @@ internal sealed partial class GroupAdministrationWindow : Window
     internal void AddNamedGroup(string input)
     {
         RequireStore();
-        var name = input.Trim();
-        if (name.Length == 0) throw new InvalidOperationException("Bitte einen Gruppennamen eingeben.");
-        if (groups.Any(g => string.Equals(g.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("Eine Gruppe mit diesem Namen ist bereits vorhanden. Bitte einen anderen Namen wählen.");
+        var name = GroupName(input);
         var group = new GroupAdministrationDraft { Name = name };
         groups.Add(group);
+        findGroup.Clear();
         grid.SelectedItem = group;
-        dirty = true;
+        grid.ScrollIntoView(group);
+        MarkChanged();
+        RefreshDirectory();
     }
 
     // Snapshot-based offline access is not cryptographically revocable.
@@ -377,6 +397,7 @@ internal sealed partial class GroupAdministrationWindow : Window
             if (policySyncing) return;
             try { error.Text = ""; await action(); }
             catch (Exception exception) { ShowError(exception); RefreshPolicyRecoveryStatus(); }
+            finally { RefreshActions(); }
         };
         return button;
     }
@@ -405,22 +426,15 @@ internal sealed partial class GroupAdministrationWindow : Window
         {
             if (CentralGroupPolicyWorkflow.Pending(id) is not null)
             {
-                ApplyPolicyPendingState(true);
+                pendingPolicy = true;
                 dirty = false; // durable intent now contains the prepared draft
+                RefreshActions();
                 status.Text = "Berechtigungswechsel ausstehend. Keine weiteren Änderungen speichern oder exportieren. Bei erreichbarer Zentrale denselben Auftrag fortsetzen.";
             }
         }
         catch (Exception exception) { ShowError(exception); }
     }
 
-    private void ApplyPolicyPendingState(bool pending)
-    {
-        resumePolicy.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        savePolicy.IsEnabled = !pending;
-        grid.IsReadOnly = pending;
-        peopleGrid.IsReadOnly = pending;
-        deviceGrid.IsReadOnly = pending;
-    }
 
     internal void SaveGroups()
     {
@@ -436,16 +450,17 @@ internal sealed partial class GroupAdministrationWindow : Window
         checkpoint = GroupEnrollmentPackages.Validate(package).Checkpoint;
         dirty = false;
         lastSignedAccessReduction = accessReduced;
+        RefreshActions();
         try
         {
             var importStatus = SynchronizeOwnRegistration(package);
             status.Text = accessReduced
                 ? $"Gruppenstand {checkpoint.Revision} signiert gespeichert. ACHTUNG: Nur künftige Freigabe geändert, keine vollständige Schlüsselsperre.\n" +
                   "Nächste Aufgaben: neuen signierten Stand an alle Arbeitsplätze verteilen, betroffene aktuelle Projekt-Vaults neu verschlüsseln und bei Kompromittierung auch die DESFire-Kartenschlüssel auf Karten und Lesern/SAMs kontrolliert rotieren. Historische Offline-Kopien bleiben eventuell entschlüsselbar.\n" + importStatus
-                : $"Gruppenstand {checkpoint.Revision} signiert gespeichert.\nAls Nächstes: Aktuellen Gruppenstand für Kollegen exportieren. Andere Windows-Benutzer übernehmen ihn erst nach eigenem bestätigtem Import.\n{importStatus}";
+                : $"Gruppenstand {checkpoint.Revision} signiert gespeichert. {importStatus}";
         }
         catch (Exception exception) { throw new InvalidOperationException("Signierte Änderung gespeichert, lokale Registrierung aber nicht aktualisiert. Verwaltung neu laden; vorhandenes Vertrauen wird nicht ersetzt.", exception); }
-        RefreshMemberLabels();
+        RefreshDirectory();
     }
 
     private void ExportPublic()
@@ -469,15 +484,16 @@ internal sealed partial class GroupAdministrationWindow : Window
 
     private void ImportMember()
     {
-        if (personMode) { ImportPersonDevice(); return; }
+        RequireStore();
+        if (personMode) throw new InvalidOperationException("Bitte die Geräteeinladung direkt bei der Person hinzufügen.");
         if (grid.SelectedItem is not GroupAdministrationDraft group) throw new InvalidOperationException("Bitte zuerst eine Gruppe auswählen.");
         var dialog = new OpenFileDialog { Filter = "Empfängereinladung (*.recipient.json)|*.recipient.json" };
         if (dialog.ShowDialog(this) != true) return;
         var invitation = WindowsVaultIdentityService.ImportInvitation(dialog.FileName);
         using var certificate = invitation.Certificate;
         var fingerprint = CertificateVaultService.Fingerprint(certificate);
-        if (MessageBox.Show(this, $"{invitation.DisplayName}\n{fingerprint}\n\nFingerabdruck unabhängig mit der Person abgeglichen?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        if (!group.Members.Contains(fingerprint)) { group.Members.Add(fingerprint); dirty = true; RefreshMemberLabels(); }
+        if (MessageBox.Show(this, $"{invitation.DisplayName}\n{fingerprint}\n\nFingerabdruck unabhängig mit der Person abgeglichen?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!group.Members.Contains(fingerprint)) { group.Members.Add(fingerprint); MarkChanged(); RefreshDirectory(); }
     }
 
     private void OpenAuditReview()
@@ -521,13 +537,19 @@ internal sealed partial class GroupAdministrationWindow : Window
             throw new InvalidOperationException("Bitte eine Verwaltung auswählen oder erstellen.");
         CentralGroupPolicyWorkflow.RequireNoPending(id);
     }
-    private bool ConfirmDiscard() => !dirty || MessageBox.Show(this, "Ungespeicherte Gruppenänderungen verwerfen?", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    private bool ConfirmDiscard() => !dirty || MessageBox.Show(this, "Den Entwurf mit allen Personen-, Geräte-, Gruppen- und Rechteänderungen verwerfen?", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     private void ShowError(Exception exception)
     {
         error.Text = exception.Message;
+        errorArea.ScrollToTop();
     }
 
-    private void Run(Action action) { try { error.Text = ""; action(); } catch (Exception e) { ShowError(e); } }
+    private void Run(Action action)
+    {
+        try { error.Text = ""; action(); }
+        catch (Exception e) { ShowError(e); }
+        finally { RefreshActions(); }
+    }
     private Button Action(string label, Action action) { var button = new Button { Content = label }; button.Click += (_, _) => Run(action); return button; }
     private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
 }

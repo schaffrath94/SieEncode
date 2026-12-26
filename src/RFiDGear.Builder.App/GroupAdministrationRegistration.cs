@@ -26,7 +26,7 @@ internal sealed partial class GroupAdministrationWindow
             CentralGroupPolicyWorkflow.RequireOfflinePolicyEdit(package.LibraryId);
             trust.AcceptPackageUpdate(package, current.Checkpoint);
         }
-        return "Eigener signierter Stand ist auf diesem Windows-Benutzer aktiv. Änderungen für andere Benutzer weiterhin öffentlich exportieren und dort importieren.";
+        return "Lokal aktiv. Den öffentlichen Gruppenstand für Kollegen exportieren und bei ihnen importieren.";
     }
 
     internal void RegisterOwnAdministration(bool confirmed)

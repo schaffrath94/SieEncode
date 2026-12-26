@@ -1,0 +1,230 @@
+<Window x:Class="RFiDGear.Builder.App.GroupAdministrationWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hauptverwaltung · Schlüssel, Kunden und Gruppen" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource PageBrush}" MinWidth="740" MinHeight="500">
+  <Window.Resources>
+    <Style x:Key="TeamTable" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+      <Setter Property="AutoGenerateColumns" Value="False"/>
+      <Setter Property="CanUserAddRows" Value="False"/>
+      <Setter Property="CanUserDeleteRows" Value="False"/>
+      <Setter Property="CanUserReorderColumns" Value="False"/>
+      <Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="IsSynchronizedWithCurrentItem" Value="False"/>
+      <Setter Property="SelectionMode" Value="Single"/>
+      <Setter Property="SelectionUnit" Value="FullRow"/>
+      <Style.Resources>
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#C7E9E8"/>
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#123A41"/>
+      </Style.Resources>
+    </Style>
+    <Style x:Key="TwoPanes" TargetType="Grid">
+      <Setter Property="MinHeight" Value="300"/>
+      <Setter Property="Height" Value="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
+    </Style>
+    <Style x:Key="TeamCell" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="8,0"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Text}"/>
+    </Style>
+    <Style x:Key="Topic" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="17"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="4,4,0,4"/>
+    </Style>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+      <Setter Property="Margin" Value="4,2,4,6"/>
+    </Style>
+    <Style TargetType="TabItem">
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="HeaderTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+          </DataTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel Margin="16,10,16,10">
+    <StackPanel DockPanel.Dock="Top">
+      <DockPanel>
+        <Button x:Name="audit" DockPanel.Dock="Right" Style="{StaticResource CompactButton}" Content="Aktivitätsprotokoll ansehen"/>
+        <Button x:Name="manage" DockPanel.Dock="Right" Style="{StaticResource CompactButton}" Content="Schlüsselbibliothek verwalten"/>
+        <Label Target="{Binding ElementName=libraries}" VerticalAlignment="Center" FontWeight="SemiBold">Bibliothek</Label>
+        <ComboBox x:Name="libraries" AutomationProperties.Name="Verwaltete Bibliothek"
+                  ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=SelectedItem}"/>
+      </DockPanel>
+      <Border Style="{StaticResource InfoBanner}" Padding="10,6" Margin="4,2,4,8">
+        <DockPanel>
+          <TextBlock x:Name="revision" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Top"/>
+          <ScrollViewer MaxHeight="64" VerticalScrollBarVisibility="Auto">
+            <TextBlock x:Name="status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom">
+      <ScrollViewer x:Name="errorArea" VerticalScrollBarVisibility="Auto" MaxHeight="76">
+        <TextBlock x:Name="error" TextWrapping="Wrap" Foreground="Firebrick" AutomationProperties.LiveSetting="Assertive"/>
+      </ScrollViewer>
+      <WrapPanel HorizontalAlignment="Right" Margin="0,6,0,0">
+        <Button x:Name="resumePolicy" Visibility="Collapsed" Content="Ausstehenden Berechtigungswechsel fortsetzen" Style="{StaticResource PrimaryButton}"/>
+        <Button x:Name="savePolicy" Content="Änderungen signiert speichern" Style="{StaticResource PrimaryButton}"/>
+        <Button x:Name="exportPolicy" Content="Aktuellen Gruppenstand für Kollegen exportieren"/>
+        <Button x:Name="close" Content="Schließen" Style="{StaticResource CompactButton}"/>
+      </WrapPanel>
+    </StackPanel>
+    <TabControl x:Name="sections" Margin="4,0" Padding="10" BorderBrush="{StaticResource BorderBrush}">
+      <TabItem x:Name="personsTab" AutomationProperties.AutomationId="GroupAdministration.personsTab" Header="Personen und Geräte">
+        <ScrollViewer x:Name="peopleScroll" VerticalScrollBarVisibility="Auto">
+          <Grid Style="{StaticResource TwoPanes}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="36*" MinWidth="232"/>
+              <ColumnDefinition Width="64*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,10,0">
+              <Button DockPanel.Dock="Bottom" x:Name="newPerson" Content="Person hinzufügen" Margin="0,8,0,0"/>
+              <TextBlock x:Name="peopleTitle" DockPanel.Dock="Top" Style="{StaticResource Topic}" Text="Personen"/>
+              <TextBox x:Name="findPerson" DockPanel.Dock="Top" AutomationProperties.Name="Person oder Gerät suchen"
+                       ToolTip="Nach Name, Personen-ID, Gerät oder Fingerabdruck suchen" Margin="0,0,0,6"/>
+              <DataGrid x:Name="peopleGrid" RowDetailsVisibilityMode="Visible" Style="{StaticResource TeamTable}" AutomationProperties.AutomationId="GroupAdministration.PeopleGrid" AutomationProperties.Name="Personen">
+                <DataGrid.RowDetailsTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding RightsSummary}" TextWrapping="Wrap" Foreground="{StaticResource PrimaryBrush}" Margin="8,0,4,5">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding RightsSummary}" Value="">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Person" Binding="{Binding ListName}" Width="*" ElementStyle="{StaticResource TeamCell}"/>
+                  <DataGridTextColumn Header="Zugang" Binding="{Binding DeviceSummary}" Width="92" ElementStyle="{StaticResource TeamCell}"/>
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+            <Grid Grid.Column="1">
+              <Border x:Name="personHelp" Style="{StaticResource SubtleCardBorder}">
+                <TextBlock x:Name="personPrompt" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+              </Border>
+              <ScrollViewer x:Name="personPanel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Margin="6,0,4,0">
+                  <DockPanel>
+                    <Button x:Name="togglePerson" DockPanel.Dock="Right" Content="Person deaktivieren" Style="{StaticResource CompactButton}"/>
+                    <Button x:Name="renamePerson" DockPanel.Dock="Right" Content="Umbenennen" Style="{StaticResource CompactButton}"/>
+                    <TextBlock x:Name="personTitle" Style="{StaticResource Topic}" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="personState" Style="{StaticResource Hint}"/>
+                  <Border Style="{StaticResource SubtleCardBorder}" Padding="6" Margin="4,4,4,8">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" x:Name="assignGroups" Style="{StaticResource CompactButton}" Content="Gruppen zuordnen"/>
+                      <StackPanel>
+                        <TextBlock Text="Gruppen" FontWeight="SemiBold" Margin="4,0"/>
+                        <TextBlock x:Name="groupSummary" Style="{StaticResource Hint}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                  <TextBlock Text="Geräte" Style="{StaticResource Topic}"/>
+                  <Button x:Name="addDevice" HorizontalAlignment="Left" Content="Geräteeinladung zur Person hinzufügen" Style="{StaticResource CompactButton}"/>
+                  <DataGrid x:Name="deviceGrid" Style="{StaticResource TeamTable}" AutomationProperties.AutomationId="GroupAdministration.DevicesGrid"
+                            AutomationProperties.Name="Geräte der ausgewählten Person" MaxHeight="160" Margin="4" MinHeight="82">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="Gerät" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource TeamCell}"/>
+                      <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="66" ElementStyle="{StaticResource TeamCell}"/>
+                      <DataGridTextColumn Header="Fingerabdruck" Binding="{Binding ShortFingerprint}" Width="132" ElementStyle="{StaticResource TeamCell}"/>
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <TextBlock x:Name="deviceFingerprint" Style="{StaticResource Hint}"/>
+                  <WrapPanel x:Name="deviceActions">
+                    <Button x:Name="toggleDevice" Style="{StaticResource CompactButton}" Content="Gerät deaktivieren"/>
+                    <Button x:Name="renameDevice" Style="{StaticResource CompactButton}" Content="Gerät umbenennen"/>
+                  </WrapPanel>
+                  <Expander x:Name="rights" Header="Kunden und Schlüsselrechte" Margin="4,8,4,6">
+                    <StackPanel Margin="6,2,0,0">
+                      <TextBlock Style="{StaticResource Hint}" Text="Diese Freigaben gelten für alle aktiven Geräte der Person innerhalb ihres Kundenbereichs."/>
+                      <CheckBox x:Name="allowView" Content="Klartext anzeigen"/>
+                      <CheckBox x:Name="allowCopy" Content="Klartext kopieren" ToolTip="Kopieren setzt die Freigabe zur Anzeige voraus." ToolTipService.ShowOnDisabled="True"/>
+                      <TextBlock x:Name="customerScopeStatus" Style="{StaticResource Hint}"/>
+                      <Button x:Name="editCustomerScopeButton" HorizontalAlignment="Left" Content="Kundenfreigabe der Person bearbeiten" Style="{StaticResource CompactButton}"/>
+                    </StackPanel>
+                  </Expander>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="groupsTab" AutomationProperties.AutomationId="GroupAdministration.groupsTab" Header="Gruppen">
+        <ScrollViewer x:Name="groupScroll" VerticalScrollBarVisibility="Auto">
+          <Grid Style="{StaticResource TwoPanes}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="36*" MinWidth="232"/>
+              <ColumnDefinition Width="64*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,10,0">
+              <Button x:Name="newGroup" DockPanel.Dock="Bottom" Content="Gruppe hinzufügen" Margin="0,8,0,0"/>
+              <TextBlock x:Name="groupsTitle" DockPanel.Dock="Top" Style="{StaticResource Topic}" Text="Gruppen"/>
+              <TextBox x:Name="findGroup" DockPanel.Dock="Top" AutomationProperties.Name="Gruppe suchen"
+                       ToolTip="Nach Gruppenname oder Gruppen-ID suchen" Margin="0,0,0,6"/>
+              <DataGrid x:Name="grid" Style="{StaticResource TeamTable}" AutomationProperties.AutomationId="GroupAdministration.GroupsGrid" AutomationProperties.Name="Gruppen">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Gruppe" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource TeamCell}"/>
+                  <DataGridTextColumn Header="Mitglieder" Binding="{Binding Members.Count}" Width="87" ElementStyle="{StaticResource TeamCell}"/>
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+            <DockPanel Grid.Column="1" Margin="6,0,0,0">
+              <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                <Button x:Name="openMember" Content="Person öffnen" Style="{StaticResource CompactButton}"/>
+                <Button x:Name="removeMember" Content="Mitglied aus Gruppe entfernen" Style="{StaticResource CompactButton}"/>
+              </WrapPanel>
+              <StackPanel DockPanel.Dock="Top">
+                <DockPanel>
+                  <Button x:Name="renameGroup" DockPanel.Dock="Right" Content="Gruppe umbenennen" Style="{StaticResource CompactButton}"/>
+                  <TextBlock x:Name="groupTitle" Style="{StaticResource Topic}" MaxHeight="52" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock x:Name="groupState" Style="{StaticResource Hint}"/>
+                <WrapPanel>
+                  <Button x:Name="assignPeople" Content="Mitglieder zuordnen" Style="{StaticResource CompactButton}"/>
+                  <Button x:Name="legacyInvitation" Content="Öffentliche Einladung hinzufügen" Style="{StaticResource CompactButton}"/>
+                  <Button x:Name="convert" Content="Bisherige Gruppen auf Personen umstellen" Style="{StaticResource CompactButton}"/>
+                </WrapPanel>
+              </StackPanel>
+              <ListBox x:Name="members" DisplayMemberPath="Label" AutomationProperties.Name="Gruppenmitglieder"
+                       AutomationProperties.AutomationId="GroupAdministration.MembersList" Margin="4">
+                  <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                      <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                      <Setter Property="ToolTip" Value="{Binding Id}"/>
+                      <Setter Property="Padding" Value="8,5"/>
+                    </Style>
+                  </ListBox.ItemContainerStyle>
+                </ListBox>
+            </DockPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="delegatesTab" AutomationProperties.AutomationId="GroupAdministration.delegatesTab" Header="Vollmachten">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="delegatePanel"/>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="authorityTab" AutomationProperties.AutomationId="GroupAdministration.authorityTab" Header="Recovery und Verwaltung">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="authorityPanel"/>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>
