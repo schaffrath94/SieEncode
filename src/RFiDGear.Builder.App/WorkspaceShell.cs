@@ -68,12 +68,49 @@ public partial class MainWindow
 
     private static string WorkspaceTitle(string workspace) => workspace switch
     {
-        "Projects" => "Projekte erstellen und bearbeiten",
+        "Projects" => "Projekte",
         "Station" => "Karten kodieren",
         "TestStation" => "Karten untersuchen",
         "Settings" => "Einstellungen", "Help" => "Werkzeuge und Hilfe",
         _ => "Übersicht"
     };
+
+    private static string PageLabel(string page) => page switch
+    {
+        "Projects" => "Bibliothek", "Editor" => "Projekt bearbeiten", "Profiles" => "Profile und Historie",
+        "Analysis" => "Struktur und Taskplan", "Diff" => "Projekt-/Profilvergleich",
+        "TestStation" => "Transponderanalyse", "Acceptance" => "Prüfung und Abnahme",
+        _ => WorkspaceTitle(page)
+    };
+
+    private TabItem? SettingsSection(string? name) =>
+        PageSettings.Items.OfType<TabItem>().FirstOrDefault(tab => tab.Name == name);
+
+    private void RefreshPageHeader()
+    {
+        var workspace = WorkspaceNavigation.WorkspaceFor(currentPage);
+        PageTitle.Text = WorkspaceTitle(workspace);
+        var detail = currentPage switch
+        {
+            "Settings" => (PageSettings.SelectedItem as TabItem)?.Header?.ToString(),
+            "Home" => "Projekte und Karten",
+            _ => PageLabel(currentPage)
+        };
+        Breadcrumb.Text = detail;
+        Breadcrumb.Visibility = ShowWhen(!string.IsNullOrEmpty(detail) && detail != PageTitle.Text);
+        CurrentProject.Visibility = ShowWhen(currentPage is "Projects" or "Editor" or "Station" or "Acceptance" or "Analysis");
+        CurrentProject.Text = currentPage switch
+        {
+            "Editor" when editorProject is not null => EditorProjectName.Text + (editorDirty || HasUnsavedEditorKeys ? " · geändert" : " · bearbeitbar"),
+            "Editor" => "Kein Projekt geöffnet",
+            "Station" => stationProject?.Name ?? "Kein Projekt geladen",
+            _ => selectedProject is null ? "Kein Projekt ausgewählt" : selectedProject.Name + " · " + selectedProject.Kind
+        };
+        BackButton.IsEnabled = navigation.CanGoBack;
+        BackButton.ToolTip = navigation.BackTarget is { } target
+            ? "Zurück zu „" + (SettingsSection(target.Section)?.Header ?? PageLabel(target.Page)) + "“"
+            : "Kein vorheriger Bereich";
+    }
 
     private void Workspace_Click(object sender, RoutedEventArgs e)
     {
@@ -97,10 +134,11 @@ public partial class MainWindow
             button.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
             button.Style = (Style)FindResource(active ? "PrimaryButton" : "CompactButton");
         }
-        WorkspaceModeHint.Text = !settings.ExpertMode && IsExpertPage(currentPage)
-            ? "Geöffnete Fachansicht bleibt erhalten. Weitere Fachansichten finden Sie im Expertenmodus."
-            : settings.ExpertMode ? "Expertenmodus · vollständige Fachansichten und bestehende Werkzeuge"
-            : "Normalmodus · Fachansichten bei Bedarf über den Modusschalter einblenden";
+        WorkspaceModeHint.Visibility = ShowWhen(!settings.ExpertMode && IsExpertPage(currentPage));
+        WorkspaceModeHint.Text = "Diese Fachansicht bleibt geöffnet. Weitere Funktionen finden Sie über „Standardansicht“.";
+        NavProjectsButton.ToolTip = "Öffnet „" + PageLabel(navigation.LastPageFor("Projects")) + "“";
+        NavTestStationButton.ToolTip = "Öffnet „" + PageLabel(navigation.LastPageFor("TestStation")) + "“";
+        RefreshPageHeader();
     }
 
     private void VerifyWorkspaceStateContract(List<string> checks)

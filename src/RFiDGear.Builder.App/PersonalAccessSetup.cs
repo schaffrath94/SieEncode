@@ -11,6 +11,10 @@ public partial class MainWindow
     private string homeAccessHint = "Prüfen Sie unter „Mein Zugang“ Ihre Einrichtung und die Gruppen dieses Arbeitsplatzes.";
     private string homeAccessAction = "Mein Zugang";
 
+    private bool EditingSelectedProject =>
+        selectedProject is not null && editorProject is not null && !string.IsNullOrEmpty(editorSourcePath) &&
+        string.Equals(selectedProject.SourcePath, editorSourcePath, StringComparison.OrdinalIgnoreCase);
+
     private void OpenHomeProject(object sender, RoutedEventArgs e)
     {
         if (selectedProject is null)
@@ -19,8 +23,7 @@ public partial class MainWindow
             return;
         }
         // Never replace a draft of this very project just to return to its editor.
-        if (editorProject is not null && !string.IsNullOrEmpty(editorSourcePath) &&
-            string.Equals(selectedProject.SourcePath, editorSourcePath, StringComparison.OrdinalIgnoreCase))
+        if (EditingSelectedProject)
         {
             Navigate("Editor");
             return;
@@ -28,12 +31,16 @@ public partial class MainWindow
         EditSelectedProject_Click(sender, e);
     }
 
-    private void ShowPersonalAccess() => Navigate("Settings");
+    private void ShowPersonalAccess()
+    {
+        Navigate("Settings", settingsTab: PersonalAccessTab);
+        AccessScroll.ScrollToTop();
+    }
 
     private void OpenWorkplace_Click(object sender, RoutedEventArgs e)
     {
-        if (currentPage != "Settings") Navigate("Settings");
-        PageSettings.SelectedItem = WorkplaceTab;
+        Navigate("Settings", settingsTab: WorkplaceTab);
+        WorkplaceScroll.ScrollToTop();
     }
 
     private void RefreshAccess_Click(object sender, RoutedEventArgs e) => UpdateVaultSetupStatus();
@@ -128,7 +135,9 @@ public partial class MainWindow
             { Matches.Length: > 0 } => ("Gruppenzuordnung gefunden", "Öffnen Sie ein Projekt oder die Schlüsselbibliothek. Die Anwendung prüft den Zugriff für die gewählte Quelle separat."),
             _ => ("Teamfreigabe prüfen", "Gleichen Sie den Zugang ab und importieren Sie den neuen signierten Stand, sobald er vorliegt.")
         };
-        homeAccessHint = AccessHeading.Text + " · " + AccessNextStep.Text;
+        homeAccessHint = reliable && count == 0
+            ? "Für Teamprojekte „Persönlichen Zugang einrichten“ wählen. Für eigene Projekte ist kein Teamzugang erforderlich."
+            : AccessHeading.Text + " · " + AccessNextStep.Text;
         homeAccessAction = reliable && count == 0 ? "Persönlichen Zugang einrichten" : "Mein Zugang";
         UpdatePilotOverview();
     }

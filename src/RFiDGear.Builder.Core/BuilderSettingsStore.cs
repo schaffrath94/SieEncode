@@ -72,12 +72,15 @@ public sealed class BuilderSettingsStore
         return directory;
     }
 
+    // The settings form must be able to display an unavailable share without creating it.
+    public string ProfilesDirectoryPath(BuilderSettings settings) =>
+        string.IsNullOrWhiteSpace(settings.Profiles.Directory)
+            ? Path.Combine(Path.GetDirectoryName(settingsPath)!, "profiles")
+            : Path.GetFullPath(settings.Profiles.Directory);
+
     public string ResolveProfilesDirectory(BuilderSettings? settings = null)
     {
-        var loaded = settings ?? Load();
-        var directory = string.IsNullOrWhiteSpace(loaded.Profiles.Directory)
-            ? Path.Combine(Path.GetDirectoryName(settingsPath)!, "profiles")
-            : Path.GetFullPath(loaded.Profiles.Directory);
+        var directory = ProfilesDirectoryPath(settings ?? Load());
         Directory.CreateDirectory(directory);
         return directory;
     }

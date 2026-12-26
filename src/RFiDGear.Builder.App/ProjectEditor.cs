@@ -74,7 +74,7 @@ public partial class MainWindow
     {
         if (!CanReplaceEditor()) return;
         LoadEditor(result.Project, "");
-        selectedProject = null;
+        ClearProjectSelection();
         CurrentProject.Text = result.Project.Project.Name + " · migriert · ungespeichert";
         SetEditorDirty(true);
         Navigate("Editor");
@@ -120,8 +120,7 @@ public partial class MainWindow
                 }
                 else
                 {
-                    Navigate("Settings");
-                    PageSettings.SelectedItem = WorkplaceTab;
+                    Navigate("Settings", settingsTab: WorkplaceTab);
                     ProfilesDirectoryText.BringIntoView();
                     ProfilesDirectoryText.Focus();
                     SetStatus("Kein Grundprofil gefunden. Bitte den gemeinsamen Profilordner auswählen und die Einstellungen speichern.");
@@ -145,7 +144,7 @@ public partial class MainWindow
         var library = LoadProfileLibrary();
         var selected = row.RequireCurrent(library);
         LoadEditor(ProjectDraftFactory.CreateForBase(library, selected.Profile.Id, CreateUniqueProjectName()), "", library);
-        selectedProject = null;
+        ClearProjectSelection();
         CurrentProject.Text = "Neues, ungespeichertes Projekt";
         Navigate("Editor");
         SetEditorDirty(true);
@@ -1470,7 +1469,7 @@ public partial class MainWindow
             e.Cancel = true;
             return;
         }
-        if (!CanReplaceEditor()) { e.Cancel = true; return; }
+        if (!CanCloseWorkplace() || !CanReplaceEditor()) { e.Cancel = true; return; }
         if (preparedSession is not null)
         {
             try

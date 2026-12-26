@@ -3,29 +3,65 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SieEncode Studio" Icon="assets/branding/SieEncode.ico" Height="900" Width="1440" MinHeight="720" MinWidth="1100"
         WindowStartupLocation="CenterScreen" Background="{StaticResource PageBrush}" Loaded="Window_Loaded" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
+  <Window.Resources>
+    <DataTemplate x:Key="SidebarLabel">
+      <StackPanel Orientation="Horizontal">
+        <Path x:Name="Symbol" Width="22" Height="22" StrokeThickness="1.6" StrokeLineJoin="Round"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,10,0"
+              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+      </StackPanel>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Home">
+          <Setter TargetName="Symbol" Property="Data" Value="M2 3H9V10H2Z M13 3H20V6H13Z M2 14H9V19H2Z M13 10H20V19H13Z"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Projects">
+          <Setter TargetName="Symbol" Property="Data" Value="M2 18V4H9L11 7H20V18Z M2 10H20"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Station">
+          <Setter TargetName="Symbol" Property="Data" Value="M2 5H20V18H2Z M2 9H20 M5 14H10 M16 14H17"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="TestStation">
+          <Setter TargetName="Symbol" Property="Data" Value="M16 10A6.5 6.5 0 1 1 3 10 A6.5 6.5 0 1 1 16 10 M14 15L20 21 M7 10H12"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Keys">
+          <Setter TargetName="Symbol" Property="Data" Value="M12 8A5 5 0 1 1 2 8 A5 5 0 1 1 12 8 M11 11L20 20 M15 15L18 12 M18 18L20 16"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Settings">
+          <Setter TargetName="Symbol" Property="Data" Value="M2 7H5 M11 7H20 M2 16H11 M17 16H20 M11 7A3 3 0 1 1 5 7 A3 3 0 1 1 11 7 M17 16A3 3 0 1 1 11 16 A3 3 0 1 1 17 16"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Help">
+          <Setter TargetName="Symbol" Property="Data" Value="M20 11A9 9 0 1 1 2 11 A9 9 0 1 1 20 11 M8 8C8 4 14 4 14 8 C14 11 11 10 11 13 M11 16V16.4"/>
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </Window.Resources>
   <Grid Background="{StaticResource PageBrush}">
     <Grid.ColumnDefinitions><ColumnDefinition Width="235"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Border Grid.Column="0" Background="{StaticResource PrimaryDarkBrush}">
-      <DockPanel LastChildFill="True">
-        <StackPanel DockPanel.Dock="Top" Margin="14,22,14,16">
-          <StackPanel Orientation="Horizontal">
-            <Image Source="assets/branding/SieEncode.ico" Width="42" Height="42" Margin="0,0,10,0"/>
+      <Grid Margin="12,20,12,16">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="6,0,0,22">
+            <Image x:Name="AppBrandIcon" RenderOptions.BitmapScalingMode="HighQuality" Width="42" Height="42" Margin="0,0,10,0"/>
             <StackPanel VerticalAlignment="Center"><TextBlock Text="SieEncode" Foreground="White" FontWeight="Bold" FontSize="25"/><TextBlock x:Name="AppVersionText" MaxWidth="145" TextWrapping="Wrap" Text="Studio" Foreground="#BFE0E2" FontSize="12"/></StackPanel>
-          </StackPanel>
-          <TextBlock Text="ARBEITSBEREICHE" Foreground="#BFE0E2" FontSize="11" Margin="6,26,0,6"/>
-          <Button x:Name="NavStationButton" Style="{StaticResource NavButton}" Tag="Station" Click="Workspace_Click" Content="Karten kodieren"/>
-          <Button x:Name="NavProjectsButton" Style="{StaticResource NavButton}" Tag="Projects" Click="Workspace_Click" Content="Projekte"/>
-          <Button x:Name="NavTestStationButton" Style="{StaticResource NavButton}" Tag="TestStation" Click="Workspace_Click" Content="Karten untersuchen"/>
-          <Border Height="1" Background="#47656B" Margin="6,18,6,14"/>
-          <Button x:Name="NavHomeButton" Style="{StaticResource NavButton}" Tag="Home" Click="Navigate_Click" Content="Übersicht"/>
-          <Button x:Name="NavHelpButton" Style="{StaticResource NavButton}" Tag="Help" Click="Navigate_Click" Content="Hilfe"/>
-          <Button Style="{StaticResource NavButton}" Click="OpenKeyLibraryBrowse_Click" Content="Schlüsselbibliothek"/>
-          <Button x:Name="NavSettingsButton" Style="{StaticResource NavButton}" Tag="Settings" Click="Navigate_Click" Content="Einstellungen"/>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="18,12,18,20">
-          <TextBlock Text="Unabhängige Edition · basiert auf RFiDGear (MIT)" Foreground="#BFE0E2" FontSize="11" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1">
+          <Button x:Name="NavHomeButton" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Tag="Home" Click="Navigate_Click" Content="Übersicht"/>
+          <TextBlock Text="ARBEITSBEREICHE" Foreground="#ADCFD2" FontSize="11" Margin="16,22,0,6"/>
+          <Button x:Name="NavProjectsButton" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Tag="Projects" Click="Workspace_Click" Content="Projekte"/>
+          <Button x:Name="NavStationButton" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Tag="Station" Click="Workspace_Click" Content="Karten kodieren"/>
+          <Button x:Name="NavTestStationButton" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Tag="TestStation" Click="Workspace_Click" Content="Karten untersuchen"/>
+          <Button x:Name="NavKeyLibraryButton" Tag="Keys" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Click="OpenKeyLibraryBrowse_Click" Content="Schlüsselbibliothek"/>
         </StackPanel>
-      </DockPanel>
+        <StackPanel Grid.Row="2">
+          <Border Height="1" Background="#44787C" Margin="10,8,10,10"/>
+          <Button x:Name="NavSettingsButton" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Tag="Settings" Click="Navigate_Click" Content="Einstellungen"/>
+          <Button x:Name="NavHelpButton" Style="{StaticResource NavButton}" ContentTemplate="{StaticResource SidebarLabel}" Tag="Help" Click="Navigate_Click" Content="Hilfe"/>
+          <TextBlock Text="Unabhängige Edition · basiert auf RFiDGear (MIT)" Foreground="#BFE0E2" FontSize="11" TextWrapping="Wrap" Margin="14,14,10,0"/>
+        </StackPanel>
+      </Grid>
     </Border>
 
     <Grid Grid.Column="1">
@@ -33,8 +69,19 @@
       <Border Grid.Row="0" Background="White" BorderBrush="#D5DFE1" BorderThickness="0,0,0,1">
         <Grid Margin="18,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Button x:Name="BackButton" Grid.Column="0" Content="← Zurück" Click="Back_Click" IsEnabled="False" Style="{StaticResource CompactButton}"/>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0"><TextBlock x:Name="PageTitle" Text="Übersicht" FontSize="21" FontWeight="SemiBold"/><TextBlock x:Name="Breadcrumb" Text="SieEncode / Übersicht" Foreground="#607D86" FontSize="11"/></StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock x:Name="CurrentProject" Text="Kein Projekt ausgewählt" VerticalAlignment="Center" Foreground="#47656B" TextTrimming="CharacterEllipsis" MaxWidth="270"/><ToggleButton x:Name="ExpertModeToggle" Style="{StaticResource ModeToggle}" Checked="ExpertMode_Changed" Unchecked="ExpertMode_Changed" ToolTip="Zwischen Standardansicht und erweiterten Funktionen wechseln"><TextBlock x:Name="OperatingModeText" Text="Standardansicht"/></ToggleButton><Button x:Name="TutorialButton" Content="Hilfe &amp; Tour" Click="Tutorial_Click" MinWidth="105"/></StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0">
+            <TextBlock x:Name="PageTitle" Text="Übersicht" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Breadcrumb" Foreground="#526B70" FontSize="12" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="CurrentProject" VerticalAlignment="Center" Foreground="#47656B" TextTrimming="CharacterEllipsis"
+                       MaxWidth="204" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <ToggleButton x:Name="ExpertModeToggle" Style="{StaticResource ModeToggle}" Checked="ExpertMode_Changed" Unchecked="ExpertMode_Changed"
+                          AutomationProperties.Name="{Binding Text, ElementName=OperatingModeText}">
+              <TextBlock x:Name="OperatingModeText" Text="Standardansicht"/>
+            </ToggleButton>
+            <Button x:Name="TutorialButton" Content="Hilfe &amp; Tour" Click="Tutorial_Click" MinWidth="105"/>
+          </StackPanel>
         </Grid>
       </Border>
 
@@ -56,48 +103,68 @@
       </Border>
       <Grid Grid.Row="2" Margin="20">
         <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto">
-          <StackPanel>
-            <TextBlock Text="Willkommen in SieEncode Studio" FontSize="26" FontWeight="SemiBold"/>
-            <TextBlock Text="Kodiervorschriften vorbereiten, sicher prüfen und Kartenläufe eindeutig freigeben." Foreground="{StaticResource MutedTextBrush}" FontSize="14" Margin="0,6,0,20" TextWrapping="Wrap"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <GroupBox Header="Nächster Schritt" Margin="0,0,14,14">
-                <StackPanel>
-                  <TextBlock Text="Projekt auswählen oder neu anlegen" FontSize="20" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="HomePilotProjectState" Text="Noch kein Projekt" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,7,0,12"/>
-                  <WrapPanel><Button Content="Neues Projekt" Click="NewProject_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Projekt auswählen" Tag="Projects" Click="Navigate_Click"/></WrapPanel>
-                  <Button x:Name="HomeAnalyzeCardButton" Content="Teststation öffnen" Tag="TestStation" Click="Navigate_Click" HorizontalAlignment="Left" ToolTip="Projektlose Transponderanalyse, Hardwareprüfungen und Wartungsaktionen."/>
-                  <Border Height="1" Background="#E1E8E9" Margin="0,14,0,14"/>
-                  <TextBlock Text="Schlüsselstatus" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="HomePilotVaultState" Text="Projekt auswählen" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,8"/>
-                  <Button x:Name="HomeVaultButton" Content="Projekt und Vault prüfen" Tag="Editor" Click="Navigate_Click" HorizontalAlignment="Left" IsEnabled="False"/>
+          <StackPanel Margin="0,0,6,0">
+            <Border x:Name="HomeDraftPanel" Style="{StaticResource WarningBanner}" Margin="0,0,0,12" Visibility="Collapsed">
+              <DockPanel>
+                <Button x:Name="HomeResumeButton" DockPanel.Dock="Right" Content="Entwurf fortsetzen" Tag="Editor" Click="Navigate_Click"/>
+                <StackPanel VerticalAlignment="Center" Margin="4,0,12,0">
+                  <TextBlock Text="Ungespeicherte Änderungen" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="HomeDraftName" Foreground="{StaticResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                 </StackPanel>
-              </GroupBox>
-              <GroupBox Grid.Column="1" Header="Systemstatus">
-                <StackPanel>
-                  <TextBlock Text="Projektbibliothek" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="HomeProjectCount" Text="0 Projekte" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0"/>
-                  <TextBlock x:Name="HomeLibraryPath" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,2,0,12"/>
-                  <TextBlock Text="Arbeitsplatz" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="HomePilotSetupState" Text="Wird geprüft …" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,12"/>
-                  <TextBlock Text="RFiDGear Runtime" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="HomeRFiDGearState" Text="Nicht geprüft" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,12"/>
-                  <Button x:Name="HomeWorkplaceButton" Content="Einstellungen und Integration" Tag="Settings" Click="Navigate_Click" HorizontalAlignment="Left"/>
-                </StackPanel>
-              </GroupBox>
-            </Grid>
-            <GroupBox Header="Sicherer Arbeitsablauf">
+              </DockPanel>
+            </Border>
+            <Border Style="{StaticResource CardBorder}" Padding="18,14" Margin="0,0,0,14">
               <StackPanel>
-                <UniformGrid Columns="4">
-                  <Border Style="{StaticResource SubtleCardBorder}" Margin="0,0,8,0"><StackPanel><TextBlock Text="01" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold"/><TextBlock Text="Projekt wählen" FontWeight="SemiBold" FontSize="15" Margin="0,5,0,0"/><TextBlock Text="Definition und Vault" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                  <Border Style="{StaticResource SubtleCardBorder}" Margin="0,0,8,0"><StackPanel><TextBlock Text="02" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold"/><TextBlock Text="Projekt prüfen" FontWeight="SemiBold" FontSize="15" Margin="0,5,0,0"/><TextBlock Text="Build und Vertrag" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                  <Border Style="{StaticResource SubtleCardBorder}" Margin="0,0,8,0"><StackPanel><TextBlock Text="03" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold"/><TextBlock Text="Karte prüfen" FontWeight="SemiBold" FontSize="15" Margin="0,5,0,0"/><TextBlock Text="Zustand nur lesen" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                  <Border Style="{StaticResource SubtleCardBorder}"><StackPanel><TextBlock Text="04" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold"/><TextBlock Text="Kodieren" FontWeight="SemiBold" FontSize="15" Margin="0,5,0,0"/><TextBlock x:Name="HomePilotStationState" Text="Noch nicht bereit" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel></Border>
-                </UniformGrid>
-                <Button Content="Kodierstation öffnen" Tag="Station" Click="Navigate_Click" HorizontalAlignment="Right" Margin="4,14,4,0"/>
+                <DockPanel>
+                  <TextBlock x:Name="HomeProjectCount" DockPanel.Dock="Right" Margin="12,0,0,0" Foreground="{StaticResource MutedTextBrush}"/>
+                  <TextBlock Text="PROJEKTE" Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" FontSize="12"/>
+                </DockPanel>
+                <TextBlock x:Name="HomePilotProjectState" Text="Projekt auswählen" FontWeight="SemiBold" FontSize="21" Margin="0,5,0,4"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <TextBlock x:Name="HomePilotVaultState" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" LineHeight="19"/>
+                <WrapPanel Margin="-4,8,0,-4">
+                  <Button x:Name="HomeChooseProjectButton" Content="Projekt auswählen" Tag="Projects" Click="Navigate_Click"/>
+                  <Button x:Name="HomeNewProjectButton" Content="Neues Projekt" Click="NewProject_Click"/>
+                  <Button x:Name="HomeVaultButton" Content="Projekt und Vault prüfen" Tag="Editor" Click="Navigate_Click" IsEnabled="False"/>
+                </WrapPanel>
               </StackPanel>
-            </GroupBox>
-            <Border Style="{StaticResource InfoBanner}"><TextBlock Text="SieEncode startet ohne ausdrückliche Bedienaktion keine Kartenaufgabe. Eine Karte wird erst freigegeben, wenn Laufstatus und finale Readbacks vollständig korreliert sind." TextWrapping="Wrap"/></Border>
+            </Border>
+            <Grid Margin="0,0,0,14">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border Style="{StaticResource CardBorder}">
+                <DockPanel>
+                  <Button x:Name="HomeLoadStationButton" Content="Projekt in Station laden" DockPanel.Dock="Bottom" Margin="0,14,0,0"
+                          HorizontalAlignment="Left" Visibility="Collapsed" Click="LoadStation_Click"/>
+                  <Button x:Name="HomeStationButton" Content="Kodierstation öffnen" DockPanel.Dock="Bottom" Margin="0,14,0,0"
+                          HorizontalAlignment="Left" Tag="Station" Click="Navigate_Click"/>
+                  <TextBlock Text="Karten kodieren" DockPanel.Dock="Top" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                  <TextBlock x:Name="HomePilotStationState" Foreground="{StaticResource MutedTextBrush}" LineHeight="19" TextWrapping="Wrap"/>
+                </DockPanel>
+              </Border>
+              <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                <DockPanel>
+                  <Button x:Name="HomeAnalyzeCardButton" Content="Transponderanalyse öffnen" DockPanel.Dock="Bottom" Margin="0,14,0,0"
+                          HorizontalAlignment="Left" Tag="TestStation" Click="Navigate_Click"/>
+                  <TextBlock Text="Karten untersuchen" DockPanel.Dock="Top" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                  <TextBlock Text="Eine Karte ohne Projekt auslesen oder ihre Struktur mit einem Projekt vergleichen."
+                             Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" LineHeight="19"/>
+                </DockPanel>
+              </Border>
+            </Grid>
+            <Border x:Name="HomeSetupPanel" Style="{StaticResource InfoBanner}" Padding="18,12">
+              <DockPanel>
+                <Button x:Name="HomeWorkplaceButton" Content="Ordner und Leser" DockPanel.Dock="Right" Margin="14,0,0,0"
+                        VerticalAlignment="Center" Tag="Settings" Click="Navigate_Click"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="HomePilotSetupState" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="HomeRFiDGearState" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                  <TextBlock x:Name="HomeLibraryPath" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"
+                             TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <TextBlock Text="Das Öffnen einer Station startet keine Kartenaktion. Erst nach Laufprüfung und Rücklesen kann eine Kodierung bestätigt werden."
+                       TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="2,10,4,0" FontSize="12"/>
           </StackPanel>
         </ScrollViewer>
 
@@ -697,10 +764,41 @@
           <GroupBox Grid.Row="4" Header="Umgebungstest"><StackPanel><Border x:Name="EnvironmentResultBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="10"><TextBlock x:Name="EnvironmentResult" Text="Noch kein Umgebungstest ausgeführt." TextWrapping="Wrap" FontWeight="SemiBold"/></Border><TextBlock x:Name="EnvironmentReportPath" Text="Bericht: –" FontFamily="Consolas" Foreground="#526B70" TextWrapping="Wrap" Margin="4,7"/><WrapPanel><Button Content="Umgebung jetzt prüfen" Click="RunEnvironmentCheck_Click" Style="{StaticResource PrimaryButton}"/><Button x:Name="EnvironmentOpenReportButton" Content="Textbericht öffnen" Click="OpenEnvironmentReport_Click" IsEnabled="False"/><Button x:Name="EnvironmentOpenFolderButton" Content="Berichtsordner öffnen" Click="OpenEnvironmentFolder_Click" IsEnabled="False"/></WrapPanel></StackPanel></GroupBox>
         </Grid>
 
-        <TabControl x:Name="PageSettings" Visibility="Collapsed" BorderBrush="{StaticResource BorderBrush}" Padding="12">
+        <TabControl x:Name="PageSettings" Visibility="Collapsed" BorderBrush="{StaticResource BorderBrush}" Padding="10">
           <TabControl.Resources>
             <Style TargetType="TabItem">
-              <Setter Property="Padding" Value="16,9"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="TabFrame" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" CornerRadius="5,5,0,0" Margin="0,0,4,0">
+                      <Border x:Name="TabAccent" Padding="16,10,16,8" BorderThickness="0,0,0,3" BorderBrush="Transparent">
+                        <StackPanel Orientation="Horizontal">
+                          <ContentPresenter x:Name="HeaderLabel" ContentSource="Header" RecognizesAccessKey="True"
+                                            TextElement.Foreground="{StaticResource MutedTextBrush}"/>
+                          <TextBlock x:Name="Pending" Text=" · ungespeichert" Foreground="#8A500C" Visibility="Collapsed"/>
+                        </StackPanel>
+                      </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="TabFrame" Property="Background" Value="#E6EFF0"/>
+                      </Trigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="TabFrame" Property="Background" Value="{StaticResource SurfaceBrush}"/>
+                        <Setter TargetName="TabAccent" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                        <Setter TargetName="HeaderLabel" Property="TextElement.Foreground" Value="{StaticResource PrimaryDarkBrush}"/>
+                        <Setter TargetName="HeaderLabel" Property="TextElement.FontWeight" Value="SemiBold"/>
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="TabFrame" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                      </Trigger>
+                      <Trigger Property="Tag" Value="Pending">
+                        <Setter TargetName="Pending" Property="Visibility" Value="Visible"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
             </Style>
             <Style x:Key="SetupNote" TargetType="TextBlock">
               <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
@@ -711,7 +809,7 @@
           <TabItem x:Name="PersonalAccessTab" Header="Mein Zugang" AutomationProperties.AutomationId="Settings.PersonalAccess">
             <ScrollViewer x:Name="AccessScroll" VerticalScrollBarVisibility="Auto">
               <StackPanel Margin="4,6,12,8">
-                <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,12">
+                <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,10">
                   <DockPanel>
                     <Button DockPanel.Dock="Right" x:Name="RefreshAccessButton" Content="Status neu prüfen"
                             Style="{StaticResource CompactButton}" Click="RefreshAccess_Click" VerticalAlignment="Center"/>
@@ -727,7 +825,7 @@
                     <ColumnDefinition Width="12"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
-                  <GroupBox Header="1 · Mein persönlicher Vault-Zugang">
+                  <GroupBox Header="1 · Mein persönlicher Vault-Zugang" Padding="12" Margin="0,0,0,6">
                     <StackPanel>
                       <Border x:Name="VaultSetupStatusBorder" Padding="10" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8">
                         <StackPanel>
@@ -744,14 +842,14 @@
                       </Expander>
                     </StackPanel>
                   </GroupBox>
-                  <GroupBox Grid.Column="2" Header="2 · Teamzugriff und Offline-Gruppen">
+                  <GroupBox Grid.Column="2" Header="2 · Teamzugriff und Offline-Gruppen" Padding="12" Margin="0,0,0,6">
                     <StackPanel>
                       <TextBlock x:Name="VaultGroupStatus" TextWrapping="Wrap" Margin="4,0,4,8"/>
                       <WrapPanel>
                         <Button x:Name="VaultRegisterGroupButton" Content="Ersten Gruppenstand registrieren" Click="RegisterOfflineGroupAdministration_Click"/>
                         <Button x:Name="VaultUpdateGroupButton" Content="Aktualisierten Gruppenstand importieren" Click="UpdateOfflineGroups_Click"/>
                       </WrapPanel>
-                      <Expander x:Name="AdditionalLibrary" Header="Weitere unabhängige Gruppenbibliothek hinzufügen" Margin="4,6,0,0">
+                      <Expander x:Name="AdditionalLibrary" Header="Weitere Gruppenbibliothek" Margin="4,6,0,0">
                         <StackPanel Margin="8,4,0,4">
                           <TextBlock Style="{StaticResource SetupNote}" Text="Nur für ein weiteres Team mit eigener Verwaltung. Für eine neue Gruppe im selben Team genügt der aktualisierte Gruppenstand."/>
                           <Button Content="Weitere Bibliothek registrieren" Click="RegisterOfflineGroupAdministration_Click" HorizontalAlignment="Left"/>
@@ -787,6 +885,8 @@
                 </WrapPanel>
                 <Expander Header="Anleitungen für meinen Arbeitsplatz" Margin="4,8">
                   <WrapPanel>
+                    <Button Content="Übersicht und Einrichtung" Tag="docs/STARTSEITE-UND-EINSTELLUNGEN.md" Click="OpenHelpDocument_Click"/>
+                    <Button Content="Kodierstation und Transponderanalyse" Tag="docs/KODIERSTATION-UND-ANALYSE.md" Click="OpenHelpDocument_Click"/>
                     <Button Content="Anleitung zur Schlüsselbibliothek" Tag="docs/SCHLUESSELBIBLIOTHEK-1.0.md" Click="OpenHelpDocument_Click"/>
                     <Button Content="So funktioniert der Vault (1.0)" Tag="docs/VAULT-EINFACH-1.0.md" Click="OpenHelpDocument_Click"/>
                   </WrapPanel>
@@ -795,33 +895,79 @@
             </ScrollViewer>
           </TabItem>
           <TabItem x:Name="WorkplaceTab" Header="Ordner und Leser" AutomationProperties.AutomationId="Settings.Workplace">
-            <DockPanel Margin="4,6,8,2">
-              <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                <Button Content="Einstellungen speichern" Click="SaveSettings_Click" Style="{StaticResource PrimaryButton}"/>
-                <Button Content="Projektbibliothek neu laden" Click="RefreshProjects_Click"/>
-              </WrapPanel>
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <DockPanel Margin="4,4,8,2">
+              <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                <DockPanel>
+                  <WrapPanel DockPanel.Dock="Right">
+                    <Button x:Name="WorkplaceRevertButton" Content="Eingaben zurücksetzen" Click="RevertWorkplace_Click"
+                            ToolTip="Ungespeicherte Eingaben für Ordner und RFiDGear verwerfen. Dateien bleiben erhalten."/>
+                    <Button x:Name="WorkplaceSaveButton" Content="Einstellungen speichern" Click="SaveSettings_Click" Style="{StaticResource PrimaryButton}"/>
+                  </WrapPanel>
+                  <TextBlock x:Name="WorkplaceChangeState" TextWrapping="Wrap" Margin="4,0,10,0" VerticalAlignment="Center"
+                             FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+              </Border>
+              <ScrollViewer x:Name="WorkplaceScroll" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,8,0">
-                  <TextBlock Style="{StaticResource SetupNote}" Text="Wählen Sie die gemeinsamen Ordner Ihres Teams. Die Einstellungen gelten für Ihr Windows-Konto. Speichern Sie Änderungen unten, bevor Sie ein Projekt öffnen."/>
-                                    <TextBlock x:Name="ProjectFolderProblem" Visibility="Collapsed" TextWrapping="Wrap" Foreground="Firebrick" Margin="4,0,4,8"
-                                               Text="Der gespeicherte Projektordner ist nicht erreichbar. Verbindung prüfen und „Projektbibliothek neu laden“ wählen oder unter „Ordner und Leser“ den Pfad ändern und speichern."/>
-                  <GroupBox Header="Projektbibliothek"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Übergeordneter Ordner" VerticalAlignment="Center"/><TextBox x:Name="ProjectsDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProjects_Click"/></Grid></GroupBox>
-                  <GroupBox Header="Gemeinsame Profilbibliothek"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Profilordner" VerticalAlignment="Center"/><TextBox x:Name="ProfilesDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProfiles_Click"/></Grid></GroupBox>
-                  <Expander Header="Sicherungsordner für Projekt-Vaults · bei Mastering erforderlich" IsExpanded="False" Margin="0,8,0,8">
-                    <StackPanel Margin="8,6,8,8">
-                      <TextBlock Text="Das ist der Speicherort für zusätzliche verschlüsselte Projektsicherungen. Nicht mit der separaten Recovery-Identität der Teamverwaltung verwechseln. SieEncode verlangt für Mastering einen Ort außerhalb der Projektbibliothek." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,5"/>
-                      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Sicherungsordner" VerticalAlignment="Center"/><TextBox x:Name="VaultBackupDirectoryText" Grid.Column="1"/><Button Grid.Column="2" Content="Ändern" Click="BrowseVaultBackup_Click"/></Grid>
-                    </StackPanel>
-                  </Expander>
-                  <GroupBox Header="Leser an diesem Arbeitsplatz">
+                  <GroupBox Header="Ordner für dieses Windows-Konto" Padding="12" Margin="0,0,0,10">
                     <StackPanel>
-                      <TextBlock Style="{StaticResource SetupNote}" Text="Leser anschließen. In RFiDGear den passenden Anbieter und bei Bedarf den Port wählen, speichern und das Programm schließen. Anschließend die Konfiguration hier neu prüfen."/>
-                      <WrapPanel><Button x:Name="OpenRFiDGearSettingsButton" Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/><Button Content="Leserkonfiguration neu prüfen" Click="RefreshReaderSetup_Click" ToolTip="Liest die gespeicherte Leserkonfiguration erneut. Keine Verbindung zum Leser und keine Kartenaufgabe."/></WrapPanel>
-                      <TextBlock x:Name="RFiDGearReaderText" Foreground="{StaticResource MutedTextBrush}" Margin="6,6" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="ProjectFolderProblem" Visibility="Collapsed" TextWrapping="Wrap" Foreground="Firebrick" Margin="4,0,4,8"
+                                 Text="Projektordner nicht erreichbar. Verbindung prüfen und „Projektbibliothek neu laden“ wählen oder einen anderen Ordner speichern."/>
+                      <TextBlock x:Name="WorkplaceFolderProblem" Visibility="Collapsed" TextWrapping="Wrap" Foreground="Firebrick" Margin="4,0,4,8"/>
+                      <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Label Content="Projektbibliothek" Target="{Binding ElementName=ProjectsDirectoryText}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="ProjectsDirectoryText" Grid.Column="1" AutomationProperties.Name="Übergeordneter Projektordner"/>
+                        <Button Grid.Column="2" Content="Ordner wählen" Click="BrowseProjects_Click" AutomationProperties.Name="Projektordner wählen"/>
+                        <Label Grid.Row="1" Content="Profilbibliothek" Target="{Binding ElementName=ProfilesDirectoryText}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="ProfilesDirectoryText" Grid.Column="1" Grid.Row="1" AutomationProperties.Name="Gemeinsamer Profilordner"/>
+                        <Button Grid.Column="2" Grid.Row="1" Content="Ordner wählen" Click="BrowseProfiles_Click" AutomationProperties.Name="Profilordner wählen"/>
+                      </Grid>
+                      <WrapPanel>
+                        <Button x:Name="WorkplaceReloadButton" Content="Projektbibliothek neu laden" Click="RefreshProjects_Click" Style="{StaticResource CompactButton}"
+                                ToolTip="Projekte und Profile aus den gespeicherten Ordnern neu einlesen."/>
+                        <TextBlock x:Name="WorkplaceProfileHint" VerticalAlignment="Center" Style="{StaticResource SetupNote}"/>
+                      </WrapPanel>
+                      <Expander x:Name="WorkplaceBackup" Header="Sicherungsordner für Projekt-Vaults · bei Mastering erforderlich" Margin="5,8,0,0">
+                        <StackPanel Margin="8,4,0,2">
+                          <TextBlock Style="{StaticResource SetupNote}" Text="Verschlüsselte Projektsicherungen außerhalb der Projektbibliothek aufbewahren. Die Recovery-Identität der Verwaltung wird separat gesichert."/>
+                          <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Ändern" Click="BrowseVaultBackup_Click" AutomationProperties.Name="Sicherungsordner ändern"/>
+                            <TextBox x:Name="VaultBackupDirectoryText" AutomationProperties.Name="Sicherungsordner"/>
+                          </DockPanel>
+                        </StackPanel>
+                      </Expander>
                     </StackPanel>
                   </GroupBox>
-                  <GroupBox Header="RFiDGear-Integration"><StackPanel><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Runtime" VerticalAlignment="Center"/><TextBox x:Name="RFiDGearExecutableText" Grid.Column="1"/><Button Grid.Column="2" Content="Datei wählen" Click="BrowseRFiDGear_Click"/><TextBlock x:Name="RFiDGearVersionText" Grid.Column="1" Grid.Row="1" Foreground="#526B70" Margin="7,2"/><TextBlock x:Name="RFiDGearEvidenceText" Grid.Column="1" Grid.Row="2" Grid.ColumnSpan="2" Foreground="#607D86" Margin="7,2" TextWrapping="Wrap"/></Grid><WrapPanel><Button x:Name="UseBundledRuntimeButton" Content="Gebündelte SieEncode Runtime verwenden" Click="UseBundledRuntime_Click" ToolTip="Übernimmt die mit diesem Installer gelieferte Runtime. Anschließend Einstellungen speichern."/></WrapPanel><Expander x:Name="SettingsCapabilityDetails" Header="Technische Fähigkeitsmatrix · Experten" Margin="4,8,4,0"><StackPanel><TextBlock Text="Funktionen werden nur bei positivem Binärnachweis freigegeben; die Versionsnummer allein genügt nicht." Margin="4,6,4,5" TextWrapping="Wrap"/><DataGrid x:Name="RFiDGearCapabilitiesGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="270"><DataGrid.Columns><DataGridTextColumn Header="Fähigkeit" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Nachweis" Binding="{Binding Evidence}" Width="3*"/></DataGrid.Columns></DataGrid></StackPanel></Expander></StackPanel></GroupBox>
-                  <TextBlock x:Name="SettingsPathText" Foreground="#607D86" FontFamily="Consolas" Margin="4,12" TextWrapping="Wrap"/>
+                  <GroupBox Header="Leser an diesem Arbeitsplatz" Padding="12" Margin="0,0,0,10">
+                    <StackPanel>
+                      <TextBlock x:Name="RFiDGearReaderText" Foreground="{StaticResource TextBrush}" Margin="4,0,4,4" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                      <StackPanel x:Name="WorkplaceReaderSteps">
+                        <TextBlock Style="{StaticResource SetupNote}" Text="In RFiDGear Anbieter und bei Bedarf Port wählen, speichern und RFiDGear schließen. Anschließend die Konfiguration hier neu prüfen."/>
+                        <WrapPanel>
+                          <Button x:Name="OpenRFiDGearSettingsButton" Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/>
+                          <Button x:Name="WorkplaceReaderCheckButton" Content="Leserkonfiguration neu prüfen" Click="RefreshReaderSetup_Click"
+                                  ToolTip="Prüft die aktive Programmdatei und die gespeicherte Leserkonfiguration. Keine Kartenaktion."/>
+                        </WrapPanel>
+                      </StackPanel>
+                      <Expander x:Name="WorkplaceRuntime" Header="RFiDGear-Integration" Margin="5,8,0,0">
+                        <StackPanel Margin="4,8,0,0">
+                          <DockPanel>
+                            <Label DockPanel.Dock="Left" Content="Programmdatei" Target="{Binding ElementName=RFiDGearExecutableText}" VerticalAlignment="Center"/>
+                            <Button x:Name="WorkplaceBrowseRuntimeButton" DockPanel.Dock="Right" Content="Datei wählen" Click="BrowseRFiDGear_Click"/>
+                            <TextBox x:Name="RFiDGearExecutableText" AutomationProperties.Name="RFiDGear-Programmdatei"/>
+                          </DockPanel>
+                          <Button x:Name="UseBundledRuntimeButton" Content="Gebündelte SieEncode Runtime verwenden" Click="UseBundledRuntime_Click"
+                                  HorizontalAlignment="Left" ToolTipService.ShowOnDisabled="True" ToolTip="Wählt die mit dem Installer gelieferte Runtime aus. Anschließend Einstellungen speichern."/>
+                          <TextBlock x:Name="RFiDGearVersionText" TextWrapping="Wrap" Margin="4,6,4,0"/>
+                          <TextBlock x:Name="RFiDGearEvidenceText" Style="{StaticResource SetupNote}"/>
+                          <Expander x:Name="SettingsCapabilityDetails" Header="Technische Fähigkeitsmatrix · Experten" Margin="4,8,4,0"><StackPanel><TextBlock Text="SieEncode prüft die verfügbaren Funktionen anhand der Programmdateien." Margin="4,6,4,5" TextWrapping="Wrap"/><DataGrid x:Name="RFiDGearCapabilitiesGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="270"><DataGrid.Columns><DataGridTextColumn Header="Fähigkeit" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Nachweis" Binding="{Binding Evidence}" Width="3*"/></DataGrid.Columns></DataGrid></StackPanel></Expander>
+                        </StackPanel>
+                      </Expander>
+                    </StackPanel>
+                  </GroupBox>
+                  <TextBlock x:Name="SettingsPathText" Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="4,0,4,6" TextWrapping="Wrap"/>
                 </StackPanel>
               </ScrollViewer>
             </DockPanel>
@@ -829,21 +975,39 @@
           <TabItem x:Name="TeamManagementTab" Header="Verwaltung und Recovery" AutomationProperties.AutomationId="Settings.Administration">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel Margin="6,8,12,8">
-                <TextBlock FontSize="18" FontWeight="SemiBold" Text="Aufgaben für Verantwortliche"/>
-                <TextBlock Style="{StaticResource SetupNote}" Text="Als Teammitglied richten Sie den eigenen Zugang unter „Mein Zugang“ ein. Hier verwalten Sie Berechtigungen, beantragen eine Vollmacht oder bereiten eine Wiederherstellung vor."/>
-                <Expander Header="Ich verwalte Personen und Gruppen · Hauptverwaltung" IsExpanded="False" Margin="0,9,0,0"><StackPanel Margin="8,4,0,4">
-                  <TextBlock Text="Nur auf dem Windows-Benutzer mit dem privaten Hauptverwaltungsschlüssel. Einladung des Kollegen prüfen, Person/Gruppe freigeben, Änderung signieren und den neuen öffentlichen Stand exportieren. Der Kollege muss ihn selbst importieren." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
-                  <Button Content="Schlüssel, Kunden und Gruppen verwalten" Click="ManageOfflineGroups_Click" HorizontalAlignment="Left"/>
-                </StackPanel></Expander>
-                <Expander Header="Ich bearbeite Gruppen mit einer Vollmacht" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
-                  <TextBlock Text="Hier können Sie eine Vollmacht anfordern. Erst nach Freigabe und Import des neuen Gruppenstands dürfen Sie Änderungen für die zugewiesenen Gruppen vorschlagen." TextWrapping="Wrap" Foreground="#526B70" Margin="0,0,0,6"/>
-                  <Button Content="Meinen Gruppenverwaltungsplatz öffnen" Click="OpenGroupDelegate_Click" HorizontalAlignment="Left"/>
-                </StackPanel></Expander>
-                <Expander Header="Recovery und Wechsel der Hauptverwaltung · Spezialfälle" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
+                <Border Style="{StaticResource InfoBanner}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Was möchten Sie verwalten?"/>
+                    <TextBlock Text="Für den eigenen Zugang und den Import eines Gruppenstands wechseln Sie zu „Mein Zugang“." Margin="0,5,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                  <DockPanel>
+                    <Button x:Name="TeamAdminButton" DockPanel.Dock="Right" Content="Schlüssel, Kunden und Gruppen verwalten"
+                            Click="ManageOfflineGroups_Click" VerticalAlignment="Center"/>
+                    <StackPanel Margin="0,0,12,0">
+                      <TextBlock Text="Ich verwalte Personen und Gruppen · Hauptverwaltung" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock Style="{StaticResource SetupNote}" Margin="0,5,0,0"
+                                 Text="Am Platz der Hauptverwaltung Einladungen prüfen, Gruppen zuordnen und den signierten Stand verteilen."/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+                  <DockPanel>
+                    <Button x:Name="TeamDelegateButton" DockPanel.Dock="Right" Content="Meinen Gruppenverwaltungsplatz öffnen"
+                            Click="OpenGroupDelegate_Click" VerticalAlignment="Center"/>
+                    <StackPanel Margin="0,0,12,0">
+                      <TextBlock Text="Ich bearbeite Gruppen mit einer Vollmacht" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock Style="{StaticResource SetupNote}" Margin="0,5,0,0"
+                                 Text="Vollmacht anfordern. Nach Freigabe und Import des Gruppenstands Änderungen für zugewiesene Gruppen vorschlagen."/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <Expander x:Name="TeamRecoveryOptions" Header="Recovery und Wechsel der Hauptverwaltung · Spezialfälle" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
                   <TextBlock Text="Recovery-Schlüssel nur getrennt und geschützt verwahren. Ein Verwaltungswechsel erfordert die ausdrückliche Autorisierung und anschließend den öffentlichen Import an jedem Offline-Arbeitsplatz." TextWrapping="Wrap" Foreground="#8A5A00" Margin="0,0,0,6"/>
                   <WrapPanel><Button Content="Separate Recovery-Identität einrichten" Click="OpenGroupRecoverySetup_Click"/><Button Content="Verwaltungsnachfolge vorbereiten" Click="OpenGroupSuccessorSetup_Click"/><Button Content="Bestätigten Verwaltungswechsel importieren" Click="ImportAdministratorTransition_Click"/></WrapPanel>
                 </StackPanel></Expander>
-                <Expander Header="Abnahmetest · erst zum gemeinsamen Meilenstein" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
+                <Expander Header="Testanleitung für das Team" IsExpanded="False" Margin="0,6,0,0"><StackPanel Margin="8,4,0,4">
                   <Button Content="Kurzen Vault-Abnahmetest öffnen" Tag="docs/VAULT-TEST-EINFACH-2026-11-21.md" Click="OpenHelpDocument_Click" HorizontalAlignment="Left"/>
                 </StackPanel></Expander>
                 <TextBlock Style="{StaticResource SetupNote}" Text="Nach einer Rechteänderung den neuen Gruppenstand verteilen. Betroffene Projekt-Vaults gesondert abgleichen. Bereits verteilte Offline-Kopien können zugänglich bleiben."/>
@@ -852,7 +1016,7 @@
           </TabItem>
         </TabControl>
       </Grid>
-      <Border Grid.Row="3" Background="#E8EFF0" BorderBrush="#CED9DB" BorderThickness="0,1,0,0"><TextBlock x:Name="StatusText" Text="Bereit" VerticalAlignment="Center" Margin="14,0" Foreground="#38585E" TextTrimming="CharacterEllipsis"/></Border>
+      <Border Grid.Row="3" Background="#E8EFF0" BorderBrush="#CED9DB" BorderThickness="0,1,0,0"><TextBlock x:Name="StatusText" Text="Bereit" VerticalAlignment="Center" Margin="14,0" Foreground="#38585E" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"/></Border>
     </Grid>
   </Grid>
 </Window>

@@ -19,6 +19,7 @@ namespace RFiDGear.Builder.App;
 public partial class MainWindow : Window
 {
     private static readonly string Version = AppIdentity.DisplayVersion;
+    private readonly bool detectBundledRuntime;
     private readonly string startupPage;
     private readonly BuilderSettingsStore settingsStore;
     private ProfileStore profileStore;
@@ -79,12 +80,16 @@ public partial class MainWindow : Window
     }
 
     internal MainWindow(string startupPage, BuilderSettingsStore startupSettingsStore, string? groupTrustDirectory = null,
-        Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null)
+        Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null, bool detectBundledRuntime = true)
     {
         listPersonalIdentities = identityProvider ?? WindowsVaultIdentityService.List;
         localGroupTrustDirectory = Path.GetFullPath(groupTrustDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SieEncode", "GroupTrust"));
         this.startupPage = startupPage;
+        this.detectBundledRuntime = detectBundledRuntime;
         InitializeComponent();
+        // WPF picks the smallest ICO frame by default, which blurs at sidebar size.
+        AppBrandIcon.Source = (Icon as System.Windows.Media.Imaging.BitmapFrame)?.Decoder?.Frames
+            .MaxBy(frame => frame.PixelWidth) ?? Icon;
         InitializePiccSettingsFlags();
         Title = string.Equals(startupPage, "Station", StringComparison.OrdinalIgnoreCase)
             ? $"SieEncode Station {Version}"
@@ -108,6 +113,7 @@ public partial class MainWindow : Window
         operationTimer.Tick += OperationTimer_Tick;
         InitializeProjectEditor();
         InitializeDiffPage();
+        InitializeWorkplace();
         RefreshWorkspaceNavigation();
     }
 
@@ -157,18 +163,17 @@ public partial class MainWindow : Window
 
     private void ConfigureBundledRuntimeWhenUnset()
     {
-        if (!string.IsNullOrWhiteSpace(settings.RFiDGear.ExecutablePath)) return;
-        var bundledRuntime = FindBundledRuntime();
-        if (bundledRuntime is null) return;
+        var bundledRuntime = detectBundledRuntime ? FindBundledRuntime() : null;
+        UseBundledRuntimeButton.Visibility = ShowWhen(bundledRuntime is not null);
+        if (!string.IsNullOrWhiteSpace(settings.RFiDGear.ExecutablePath) || bundledRuntime is null ||
+            File.Exists(projectsDirectory) || File.Exists(settings.Profiles.Directory) || File.Exists(settings.VaultBackup.Directory)) return;
         settings.RFiDGear.ExecutablePath = bundledRuntime;
         settingsStore.Save(settings, createProjectsDirectory: false);
     }
 
     private ProfileStore CreateProfileStore(BuilderSettings currentSettings)
     {
-        var root = settingsStore.ResolveProfilesDirectory(currentSettings);
-        Directory.CreateDirectory(Path.Combine(root, "customer"));
-        Directory.CreateDirectory(Path.Combine(root, "base"));
+        var root = settingsStore.ProfilesDirectoryPath(currentSettings);
         return new ProfileStore(Path.Combine(AppContext.BaseDirectory, "assets", "profiles"),
             Path.Combine(root, "customer"), baseDirectory: Path.Combine(root, "base"));
     }
@@ -195,27 +200,18 @@ public partial class MainWindow : Window
             suppressOperatingModeChange = false;
             ApplyOperatingMode();
             profileStore = CreateProfileStore(settings);
-            ConfigureBundledRuntimeWhenUnset();
             projectsDirectory = ProjectPaths.ResolveLibrary(settings.Projects.Directory, AppContext.BaseDirectory);
-            try { Directory.CreateDirectory(projectsDirectory); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // A disconnected share must not prevent registration or silently switch libraries.
-                // RefreshProjects reports the unavailable path and can retry when it is back.
-            }
-            ProjectsDirectoryText.Text = projectsDirectory;
-            ProfilesDirectoryText.Text = settingsStore.ResolveProfilesDirectory(settings);
-            Directory.CreateDirectory(settings.VaultBackup.Directory);
-            VaultBackupDirectoryText.Text = settings.VaultBackup.Directory;
-            RFiDGearExecutableText.Text = settings.RFiDGear.ExecutablePath;
+            InitializeWorkplaceFolders();
+            ConfigureBundledRuntimeWhenUnset();
+            DisplaySavedWorkplace();
             SettingsPathText.Text = "Einstellungsdatei: " + settingsStore.SettingsPath;
             RefreshProjects();
             if (startupPage != "Settings") UpdateVaultSetupStatus();
-            LoadProfiles();
+            if (!profileFolderMissing) LoadProfiles();
             UpdateRFiDGearVersion();
             Navigate(startupPage, addHistory: false);
-            SetStatus(ProjectFolderProblem.Visibility == Visibility.Visible ? ProjectFolderProblem.Text :
-                "Bereit · Einstellungen und Projektpfade wurden aus dem Benutzerprofil geladen.");
+            var problem = ProjectFolderProblem.Visibility == Visibility.Visible ? ProjectFolderProblem.Text : WorkplaceFolderProblem.Text;
+            SetStatus(problem.Length > 0 ? problem : "Einstellungen für dieses Windows-Konto geladen.", problem.Length > 0);
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -223,7 +219,12 @@ public partial class MainWindow : Window
     private void Navigate_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string page }) return;
-        if (sender == HomeVaultButton && page == "Editor")
+        if (sender == HomeWorkplaceButton)
+        {
+            OpenWorkplace_Click(sender, e);
+            return;
+        }
+        if (sender == HomeVaultButton)
         {
             OpenHomeProject(sender, e);
             return;
@@ -234,7 +235,6 @@ public partial class MainWindow : Window
             ProjectCompareHint.Visibility = Visibility.Visible;
             ProjectsGrid.Focus();
         }
-        if (sender == HomeWorkplaceButton && page == "Settings") PageSettings.SelectedItem = WorkplaceTab;
     }
 
     private static bool IsExpertPage(string page)
@@ -243,6 +243,7 @@ public partial class MainWindow : Window
     private void ExpertMode_Changed(object sender, RoutedEventArgs e)
     {
         if (suppressOperatingModeChange || !IsLoaded) return;
+        var previousMode = settings.ExpertMode;
         try
         {
             settings.ExpertMode = ExpertModeToggle.IsChecked == true;
@@ -252,7 +253,16 @@ public partial class MainWindow : Window
                 ? "Erweiterte Ansicht aktiv · Verwaltungs-, Diagnose- und Recovery-Funktionen sind sichtbar."
                 : "Standardansicht aktiv · die Oberfläche zeigt den geführten Arbeitsablauf.");
         }
-        catch (Exception exception) { ShowError(exception); }
+        catch (Exception exception)
+        {
+            // A missing saved folder or EXE must not leave the toggle and active mode out of sync.
+            settings.ExpertMode = previousMode;
+            suppressOperatingModeChange = true;
+            try { ExpertModeToggle.IsChecked = previousMode; }
+            finally { suppressOperatingModeChange = false; }
+            ApplyOperatingMode();
+            SetStatus("Ansicht nicht geändert. Unter „Ordner und Leser“ die gespeicherten Pfade prüfen. " + exception.Message, true);
+        }
     }
 
     private void ApplyOperatingMode()
@@ -303,29 +313,21 @@ public partial class MainWindow : Window
     internal static string NormalizeVisibleFieldLabel(string label)
         => string.Equals(label, "DEVK Firmencode", StringComparison.Ordinal) ? "Firmencode" : label;
 
-    private void Navigate(string page, bool addHistory = true)
+    private void Navigate(string page, bool addHistory = true, TabItem? settingsTab = null)
     {
         if (!pages.ContainsKey(page)) return;
-        navigation.Navigate(page, addHistory);
+        navigation.Navigate(page, addHistory, currentPage == "Settings" ? (PageSettings.SelectedItem as TabItem)?.Name : null);
         foreach (var item in pages) item.Value.Visibility = item.Key == page ? Visibility.Visible : Visibility.Collapsed;
-        var title = page switch
+        if (page == "Settings")
         {
-            "Home" => "Übersicht", "Projects" => "Projektbibliothek", "Station" => "Karten kodieren", "TestStation" => "Karten untersuchen",
-            "Editor" => "Projekt bearbeiten", "Profiles" => "Profile", "Analysis" => "Analyse / Dry-Run", "Diff" => "Projekt-/Profilvergleich",
-            "Acceptance" => "Prüfung & Abnahme", "Settings" => "Einstellungen", "Help" => "Werkzeuge & Hilfe", _ => page
-        };
-        PageTitle.Text = WorkspaceTitle(WorkspaceNavigation.WorkspaceFor(page));
-        Breadcrumb.Text = "SieEncode / " + PageTitle.Text + (PageTitle.Text == title ? "" : " / " + title);
-        BackButton.IsEnabled = navigation.CanGoBack;
+            if (settingsTab is not null) PageSettings.SelectedItem = settingsTab;
+            UpdateVaultSetupStatus();
+            RefreshWorkplaceActions();
+        }
+        if (page == "Home") UpdatePilotOverview();
         RefreshWorkspaceNavigation();
         if (page != "Projects") ProjectCompareHint.Visibility = Visibility.Collapsed;
         if (page is "Station" or "TestStation") RefreshOperationButtons();
-        if (page == "Settings")
-        {
-            PageSettings.SelectedItem = PersonalAccessTab;
-            AccessScroll.ScrollToTop();
-            UpdateVaultSetupStatus();
-        }
     }
 
     // Presentation is derived only from a read-only, authoritatively recognized
@@ -463,13 +465,17 @@ public partial class MainWindow : Window
 
     private void Back_Click(object sender, RoutedEventArgs e)
     {
-        if (navigation.GoBack()) Navigate(currentPage, addHistory: false);
+        if (navigation.BackTarget is not { } target || !navigation.GoBack()) return;
+        Navigate(target.Page, addHistory: false, settingsTab: SettingsSection(target.Section));
     }
 
     private void RefreshProjects_Click(object sender, RoutedEventArgs e)
     {
         try
         {
+            var retryProfiles = profileFolderMissing;
+            CheckWorkplaceFolders();
+            if ((retryProfiles || sender == WorkplaceReloadButton) && !profileFolderMissing) LoadProfiles();
             RefreshProjects();
             UpdateVaultSetupStatus();
             SetStatus(ProjectFolderProblem.Visibility == Visibility.Visible ? ProjectFolderProblem.Text :
@@ -504,7 +510,7 @@ public partial class MainWindow : Window
         }
         ProjectFolderProblem.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
         ProjectLibraryLabel.Text = (available ? "Übergeordneter Projektordner: " : "Ordner nicht erreichbar: ") + projectsDirectory;
-        HomeLibraryPath.Text = available ? projectsDirectory : ProjectFolderProblem.Text;
+        HomeLibraryPath.Text = "Projektordner · " + projectsDirectory;
         HomeProjectCount.Text = !available ? "Ordner nicht erreichbar" :
             projects.Count == 1 ? "1 Projekt" : $"{projects.Count} Projekte";
         if (DiffLeftProject.SelectedItem is null && projects.Count > 0) DiffLeftProject.SelectedIndex = 0;
@@ -567,6 +573,7 @@ public partial class MainWindow : Window
         ProjectSelectionInfo.Text = "Projekt auswählen.";
         CurrentProject.Text = "Kein Projekt ausgewählt";
         RefreshOperationButtons();
+        UpdatePilotOverview();
     }
 
     private void UpdateProjectSelectionInfo(ProjectCatalogEntry entry)
@@ -900,6 +907,10 @@ public partial class MainWindow : Window
         TestOpenInventoryPdfButton.IsEnabled = LatestInventoryPdfPath() is not null;
         TestExportInventoryComparisonButton.IsEnabled = TestOpenInventoryPdfButton.IsEnabled;
         UpdateProjectComparison(operationAvailable, autorun, productiveExpectationAvailable);
+        workplaceBusy = !operationAvailable;
+        readerSetupBusy = running || trackedProcessRunning || hostRun is not null || codingLaunch is not null;
+        RefreshWorkplaceActions();
+        if (currentPage == "Home") UpdatePilotOverview();
         UpdateStationActionEmphasis();
     }
 
@@ -2296,20 +2307,20 @@ public partial class MainWindow : Window
 
     private void BrowseProjects_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Übergeordneten RFiDGear-Projektordner auswählen", InitialDirectory = Directory.Exists(ProjectsDirectoryText.Text) ? ProjectsDirectoryText.Text : projectsDirectory };
+        var dialog = new OpenFolderDialog { Title = "Übergeordneten Projektordner auswählen", InitialDirectory = Directory.Exists(ProjectsDirectoryText.Text) ? ProjectsDirectoryText.Text : "" };
         if (dialog.ShowDialog(this) == true) ProjectsDirectoryText.Text = dialog.FolderName;
     }
 
     private void BrowseProfiles_Click(object sender, RoutedEventArgs e)
     {
-        var initial = Directory.Exists(ProfilesDirectoryText.Text) ? ProfilesDirectoryText.Text : settingsStore.ResolveProfilesDirectory(settings);
+        var initial = Directory.Exists(ProfilesDirectoryText.Text) ? ProfilesDirectoryText.Text : "";
         var dialog = new OpenFolderDialog { Title = "Gemeinsamen SieEncode-Profilordner auswählen", InitialDirectory = initial };
         if (dialog.ShowDialog(this) == true) ProfilesDirectoryText.Text = dialog.FolderName;
     }
 
     private void BrowseVaultBackup_Click(object sender, RoutedEventArgs e)
     {
-        var initial = Directory.Exists(VaultBackupDirectoryText.Text) ? VaultBackupDirectoryText.Text : projectsDirectory;
+        var initial = Directory.Exists(VaultBackupDirectoryText.Text) ? VaultBackupDirectoryText.Text : "";
         var dialog = new OpenFolderDialog { Title = "Unabhängigen Sicherungsordner für verschlüsselte Vaults auswählen", InitialDirectory = initial };
         if (dialog.ShowDialog(this) == true) VaultBackupDirectoryText.Text = dialog.FolderName;
     }
@@ -2323,9 +2334,7 @@ public partial class MainWindow : Window
         try
         {
             // The personal certificate and its public invitation need no project folder.
-            var directory = initialSetup ? "" :
-                string.IsNullOrWhiteSpace(ProjectsDirectoryText.Text) ? projectsDirectory :
-                Path.GetFullPath(ProjectsDirectoryText.Text.Trim());
+            var directory = initialSetup ? "" : projectsDirectory;
             if (!initialSetup) Directory.CreateDirectory(directory);
             var dialog = new TeamVaultWindow(this, directory, initialSetup, listPersonalIdentities, displayedMemberships);
             if (dialog.ShowDialog() == true && !initialSetup)
@@ -2339,7 +2348,9 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog { Title = "RFiDGear.exe auswählen", Filter = "RFiDGear (RFiDGear.exe)|RFiDGear.exe|Programme (*.exe)|*.exe" };
         if (File.Exists(RFiDGearExecutableText.Text)) dialog.InitialDirectory = Path.GetDirectoryName(RFiDGearExecutableText.Text);
-        if (dialog.ShowDialog(this) == true) { RFiDGearExecutableText.Text = dialog.FileName; UpdateRFiDGearVersion(dialog.FileName); }
+        if (dialog.ShowDialog(this) != true) return;
+        try { PreviewRuntime(dialog.FileName); }
+        catch (Exception exception) { ShowError(exception); }
     }
 
     private void UseBundledRuntime_Click(object sender, RoutedEventArgs e)
@@ -2348,8 +2359,7 @@ public partial class MainWindow : Window
         {
             var bundledRuntime = FindBundledRuntime()
                 ?? throw new FileNotFoundException("Die gebündelte SieEncode Runtime wurde neben der Studio-Installation nicht gefunden.");
-            RFiDGearExecutableText.Text = bundledRuntime;
-            UpdateRFiDGearVersion(bundledRuntime);
+            PreviewRuntime(bundledRuntime);
             SetStatus("Gebündelte SieEncode Runtime ausgewählt · zum dauerhaften Übernehmen Einstellungen speichern.");
         }
         catch (Exception exception) { ShowError(exception); }
@@ -2359,8 +2369,24 @@ public partial class MainWindow : Window
     {
         try
         {
-            var executable = RFiDGearExecutableText.Text.Trim();
-            if (!File.Exists(executable)) throw new FileNotFoundException("Bitte zuerst eine vorhandene RFiDGear-Runtime auswählen.", executable);
+            if (readerSetupBusy) { SetStatus("Zuerst den Stationsvorgang abschließen.", true); return; }
+            if (RuntimeChanged)
+            {
+                OpenWorkplace_Click(sender, e);
+                WorkplaceRuntime.IsExpanded = true;
+                WorkplaceRuntime.BringIntoView();
+                SetStatus("Die neue Programmdatei zuerst speichern oder die Eingaben zurücksetzen.", true);
+                return;
+            }
+            var executable = settings.RFiDGear.ExecutablePath;
+            if (!File.Exists(executable) || !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                OpenWorkplace_Click(sender, e);
+                WorkplaceRuntime.IsExpanded = true;
+                WorkplaceRuntime.BringIntoView();
+                SetStatus("Zuerst die Programmdatei unter „RFiDGear-Integration“ auswählen und speichern.", true);
+                return;
+            }
             Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(executable)! });
             SetStatus("RFiDGear ohne Projekt geöffnet. Reader auswählen, Einstellung speichern und RFiDGear danach schließen.");
         }
@@ -2371,8 +2397,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            UpdateRFiDGearVersion(RFiDGearExecutableText.Text.Trim());
-            SetStatus("Gespeicherte Leserkonfiguration neu gelesen. Keine Leser- oder Kartenverbindung geprüft.");
+            if (RuntimeChanged || readerSetupBusy) return;
+            UpdateRFiDGearVersion();
+            SetStatus(stationReader is null ? "RFiDGear-Programmdatei fehlt. Einstellungen prüfen." :
+                "Leserkonfiguration neu geprüft. Keine Verbindung zu Leser oder Karte hergestellt.", stationReader is null);
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -2405,105 +2433,60 @@ public partial class MainWindow : Window
         editorPiccChangeMasterKey.IsChecked == true, editorPiccListApplications.IsChecked == true,
         editorPiccCreateDelete.IsChecked == true, editorPiccConfigurationChange.IsChecked == true);
 
-    private void SaveSettings_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var candidate = new BuilderSettings
-            {
-                ExpertMode = ExpertModeToggle.IsChecked == true,
-                Projects = new ProjectsSettings { Directory = ProjectsDirectoryText.Text.Trim() },
-                Profiles = new ProfilesSettings { Directory = ProfilesDirectoryText.Text.Trim() },
-                VaultBackup = new VaultBackupSettings { Directory = VaultBackupDirectoryText.Text.Trim() },
-                RFiDGear = new RFiDGearSettings { ExecutablePath = RFiDGearExecutableText.Text.Trim() }
-            };
-            settingsStore.Save(candidate);
-            settings = candidate;
-            projectsDirectory = settingsStore.ResolveProjectsDirectory(AppContext.BaseDirectory, settings);
-            profileStore = CreateProfileStore(settings);
-            ProjectsDirectoryText.Text = projectsDirectory;
-            ProfilesDirectoryText.Text = settingsStore.ResolveProfilesDirectory(settings);
-            RefreshProjects(); LoadProfiles(); UpdateRFiDGearVersion(); UpdateVaultSetupStatus();
-            SetStatus("Einstellungen dauerhaft gespeichert: " + settingsStore.SettingsPath);
-        }
-        catch (Exception exception) { ShowError(exception); }
-    }
-
     private ProfileLibrary LoadProfileLibrary() => profileStore.Load();
-
-    private void UpdateRFiDGearVersion(string? path = null)
-    {
-        path ??= settings.RFiDGear.ExecutablePath;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            RFiDGearVersionText.Text = "Nicht konfiguriert.";
-            RFiDGearReaderText.Text = "Reader: RFiDGear-Einstellungen nicht geprüft.";
-            RFiDGearEvidenceText.Text = "Keine Binärdateien geprüft.";
-            RFiDGearCapabilitiesGrid.ItemsSource = null;
-            rfidgearCapabilities = null;
-            HomeRFiDGearState.Text = "Nicht konfiguriert";
-            stationReader = null;
-            RefreshOperationButtons();
-            UpdatePilotOverview();
-            return;
-        }
-        rfidgearCapabilities = new RFiDGearCapabilityInspector().Inspect(path);
-        var version = rfidgearCapabilities.Version;
-        var reader = RFiDGearSettingsInspection.Inspect();
-        var text = version.Version is null ? "Version konnte nicht gelesen werden." : $"Version {version.Version} · Fähigkeitsprüfung abgeschlossen";
-        RFiDGearVersionText.Text = text;
-        RFiDGearEvidenceText.Text = "Geprüft: " + string.Join(" · ", rfidgearCapabilities.InspectedFiles.Select(Path.GetFileName)) +
-            (string.IsNullOrWhiteSpace(rfidgearCapabilities.Error) ? "" : " · Fehler: " + rfidgearCapabilities.Error);
-        RFiDGearCapabilitiesGrid.ItemsSource = rfidgearCapabilities.Capabilities.Select(capability => new CapabilityRow(
-            capability.Name,
-            capability.State switch { RFiDGearCapabilityState.Available => "Verfügbar", RFiDGearCapabilityState.Unavailable => "Nicht vorhanden", _ => "Unbekannt" },
-            capability.Evidence)).ToArray();
-        RFiDGearReaderText.Text = reader.IsConfigured
-            ? $"Gespeicherte Leserkonfiguration: {reader.Provider}" + (string.IsNullOrWhiteSpace(reader.Port) ? "" : $" · Port {reader.Port}") + " · Verbindung und Karte noch nicht geprüft"
-            : "Leserkonfiguration fehlt oder ist nicht lesbar: " + (reader.Error ?? "Bitte in RFiDGear auswählen und speichern.");
-        var availableCount = rfidgearCapabilities.Capabilities.Count(capability => capability.State == RFiDGearCapabilityState.Available);
-        HomeRFiDGearState.Text = $"{version.Version?.ToString() ?? "Version unbekannt"} · {availableCount}/{rfidgearCapabilities.Capabilities.Count}";
-        stationReader = reader;
-        RefreshOperationButtons();
-        UpdatePilotOverview();
-    }
 
     private void UpdatePilotOverview()
     {
-        if (HomePilotSetupState is null) return;
-        var projectDirectoryReady = ProjectFolderProblem.Visibility != Visibility.Visible &&
-            !string.IsNullOrWhiteSpace(projectsDirectory) && Directory.Exists(projectsDirectory);
-        var profileDirectoryReady = Directory.Exists(profileStore.BaseDirectory) && Directory.Exists(profileStore.UserDirectory);
-        var runtimeReady = rfidgearCapabilities?.Has(RFiDGearCapabilityId.CustomProjectFile) == true;
-        HomePilotSetupState.Text = projectDirectoryReady && profileDirectoryReady && runtimeReady
-            ? "Bereit · Projekt-, Profilordner und Runtime geprüft"
-            : !projectDirectoryReady ? "Projektordner nicht erreichbar"
-            : !profileDirectoryReady ? "Gemeinsame Profilbibliothek fehlt"
-            : "RFiDGear-Runtime noch nicht freigegeben";
-        HomePilotProjectState.Text = selectedProject is null
-            ? $"{projects.Count} Projekt(e) vorhanden · noch keines ausgewählt"
-            : $"Ausgewählt: {selectedProject.Name}";
-        // Reuse the existing vault button for first-use help, rather than adding
-        // more competing start buttons on the home page.
-        HomeVaultButton.Tag = selectedProject is null ? "Settings" : "Editor";
-        HomeVaultButton.Content = selectedProject is null ? homeAccessAction :
-            selectedProject.HasLibraryBinding ? "Bibliotheksprojekt öffnen" :
-            selectedProject.ArtifactOnly ? "Als Entwurf öffnen" : "Projekt und Vault prüfen";
+        if (savedWorkplace is null) return;
+        var folderProblem = ProjectFolderProblem.Visibility == Visibility.Visible;
+        var entry = selectedProject;
+        var needsFirstProfile = entry is null && projects.Count == 0 && !profileRows.Any(row => row.IsBase);
+        var editing = EditingSelectedProject;
+        var draft = editorProject is not null && (editorDirty || HasUnsavedEditorKeys || string.IsNullOrEmpty(editorSourcePath));
+        HomeDraftPanel.Visibility = ShowWhen(draft && !editing);
+        HomeDraftName.Text = draft ? (string.IsNullOrWhiteSpace(EditorProjectName.Text) ? "Neues Projekt" : EditorProjectName.Text) : "";
+        HomePilotProjectState.Text = entry?.Name ?? (folderProblem ? "Projektordner prüfen" :
+            needsFirstProfile ? settings.ExpertMode ? "Grundprofil anlegen oder importieren" : "Profilordner einrichten" :
+            projects.Count == 0 ? "Erstes Projekt anlegen" : "Projekt auswählen");
+        HomeVaultButton.Tag = entry is null ? "Settings" : "Editor";
+        HomeVaultButton.Content = entry is null ? homeAccessAction :
+            editing && draft ? "Entwurf fortsetzen" :
+            entry.HasLibraryBinding ? "Bibliotheksprojekt öffnen" :
+            entry.ArtifactOnly ? "Als Entwurf öffnen" : "Projekt öffnen";
         HomeVaultButton.IsEnabled = true;
-        HomePilotVaultState.Text = selectedProject is null
-            ? homeAccessHint
-            : selectedProject.ArtifactOnly
-                ? "Nur gebautes Projekt vorhanden. Bearbeiten prüft, ob eine sichere neue Projektdefinition möglich ist."
-                : selectedProject.HasLibraryBinding
-                    ? "Schlüssel aus der Bibliothek. Zuordnung im Projekt prüfen. Ein zusätzlicher Projekt-Vault ist nicht erforderlich."
-            : selectedProject.HasVault
-                ? "Vault vorhanden · Produktivkeys verschlüsselt gesichert"
-                : selectedProject.HasOperationalBuild
-                    ? "Vorhandener Build nutzbar · Bearbeiten und Neubau ohne Vault gesperrt"
-                    : "Vault fehlt · vor der ersten Nutzung Schlüssel sichern und Projekt bauen";
-        HomePilotStationState.Text = sessionDefinition is null
-            ? "Projekt bauen, prüfen und in die Station laden"
-            : $"Bereit: {sessionDefinition.ProjectName}";
+        HomePilotVaultState.Text = entry is null ? homeAccessHint :
+            editing && draft ? "Im Editor sind noch Änderungen offen. Sie können direkt weiterarbeiten." :
+            entry.ArtifactOnly ? "Nur Bauartefakte vorhanden. SieEncode prüft, ob sich ein sicherer Entwurf erstellen lässt." :
+            entry.HasLibraryBinding ? "Schlüssel aus der Bibliothek. Die Zuordnung wird im Projekt geprüft." :
+            entry.HasVault ? "Projekt-Vault vorhanden. Den Zugang prüfen Sie im Projekt." :
+            entry.HasOperationalBuild ? "Vorhandener Build nutzbar. Ohne Vault bleiben Bearbeitung und Neubau gesperrt." :
+            "Vor dem ersten Einsatz die Schlüssel sichern und das Projekt bauen.";
+
+        var canLoad = stationProject is null && entry?.CanOpenStation == true && !workplaceBusy && !(editing && draft);
+        HomeLoadStationButton.Visibility = ShowWhen(canLoad);
+        HomeStationButton.Visibility = ShowWhen(!canLoad);
+        HomePilotStationState.Text = preparedSession is not null ? "Offener Datensatz · Zum Abschluss in die Kodierstation zurückkehren." :
+            stationProject is not null && !StationIsCurrent ? "Die Auswahl weicht vom geladenen Projekt ab. Bitte in der Station prüfen." :
+            stationProject is not null ? $"Geladen · {stationProject.Name}. Vor dem Start den nächsten Schritt in der Station prüfen." :
+            canLoad ? "Das ausgewählte Projekt laden. Die Kartenprüfung starten Sie anschließend in der Station." :
+            "In der Projektbibliothek einen Kodierauftrag auswählen und in die Station laden.";
+
+        var setupProblem = folderProblem || profileFolderMissing || backupFolderMissing;
+        HomePilotSetupState.Text = WorkplaceChanged ? "Ordner und Leser · Ungespeicherte Eingaben" :
+            folderProblem ? "Projektordner nicht erreichbar" :
+            setupProblem ? WorkplaceFolderProblem.Text : needsFirstProfile ? "Für neue Projekte wird ein Grundprofil benötigt." :
+            "Arbeitsplatz · Gespeicherte Ordner";
+        HomeSetupPanel.Style = (Style)FindResource(WorkplaceChanged || setupProblem || needsFirstProfile ? "WarningBanner" : "InfoBanner");
+
+        // One recommendation only. Opening a page never starts a card operation.
+        var next = preparedSession is not null ? HomeStationButton :
+            draft ? (editing ? HomeVaultButton : HomeResumeButton) :
+            setupProblem || WorkplaceChanged || needsFirstProfile && !settings.ExpertMode ? HomeWorkplaceButton :
+            entry is not null ? (canLoad ? HomeLoadStationButton : StationIsCurrent ? HomeStationButton : HomeVaultButton) :
+            projects.Count > 0 ? HomeChooseProjectButton : HomeNewProjectButton;
+        foreach (var button in new[] { HomeVaultButton, HomeNewProjectButton, HomeChooseProjectButton, HomeStationButton,
+                     HomeLoadStationButton, HomeResumeButton, HomeWorkplaceButton })
+            button.Style = (Style)FindResource(button == next ? "PrimaryButton" : typeof(Button));
     }
 
     private sealed record CapabilityRow(string Name, string Status, string Evidence);

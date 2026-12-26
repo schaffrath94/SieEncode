@@ -225,6 +225,19 @@ public partial class MainWindow
             "Bereitgestellter Datensatz ist noch änderbar oder doppelt startbar.");
         Check(StationStartAutoModeButton.TranslatePoint(new Point(), PageStation).X > prepareRight,
             "Ein zweiter Klick auf Bereitstellen könnte einen Schreibstart treffen.");
+        var held = preparedSession;
+        var activeFolder = projectsDirectory;
+        Navigate("Home");
+        Check(Primary(HomeStationButton) && !HomeLoadStationButton.IsVisible, "Ein offener Datensatz geht auf der Startseite unter.");
+        TeamUi.Click(HomeWorkplaceButton);
+        ProjectsDirectoryText.Text = Path.Combine(root, "uncommitted");
+        Check(!WorkplaceSaveButton.IsEnabled && !WorkplaceReloadButton.IsEnabled && WorkplaceRevertButton.IsEnabled,
+            "Ein Ordnerwechsel kann den bereitgestellten Datensatz ersetzen.");
+        TeamUi.Click(WorkplaceRevertButton);
+        TeamUi.Click(NavStationButton);
+        UpdateLayout();
+        Check(activeFolder == projectsDirectory && preparedSession == held && StationStartAutoModeButton.IsEnabled,
+            "Rückkehr zur bereitgestellten Sitzung verändert Ordner oder Datensatz.");
         Check(TryBeginOperationStart(coding: true) && !TryBeginOperationStart(coding: true) &&
             !StationStartAutoModeButton.IsEnabled && !StationMarkFailedButton.IsEnabled,
             "Ein ausstehender Start lässt F9 oder einen zweiten Start zu.");

@@ -146,6 +146,7 @@ public partial class MainWindow
         VerifyExpertNavigationClicks(checks);
         VerifyWorkspaceStateContract(checks);
         VerifyConstrainedLayoutContract(checks);
+        VerifyWorkspaceEntry(Path.Combine(startupRoot, "workspace-entry"), checks);
         VerifyIsolatedProjectFlows(checks);
         VerifyProfileRefreshDirtyState(checks);
         VerifyProfileVariants(Path.Combine(startupRoot, "profile-variants"), checks);

@@ -1,0 +1,273 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using RFiDGear.Builder.Core;
+using RFiDGear.Builder.RfPrj;
+using RFiDGear.Builder.Runtime;
+
+namespace RFiDGear.Builder.App;
+
+public partial class MainWindow
+{
+    private void VerifyWorkspaceEntry(string root, List<string> checks)
+    {
+        var screen = App.CreateIsolatedTestWindow("Home", root, () => []);
+        screen.Owner = this;
+        screen.ShowActivated = screen.ShowInTaskbar = false;
+        screen.Opacity = 0;
+        screen.Width = screen.MinWidth;
+        screen.Height = screen.MinHeight;
+        try
+        {
+            screen.Show();
+            screen.UpdateLayout();
+            screen.ExerciseWorkspaceEntry(root, checks);
+            VerifyUnavailableWorkplace(Path.Combine(root, "unavailable"), checks);
+        }
+        finally
+        {
+            screen.RestoreWorkplaceFields();
+            screen.ClearEditor();
+            screen.Close();
+        }
+    }
+
+    private void VerifyUnavailableWorkplace(string root, List<string> checks)
+    {
+        var screen = App.CreateIsolatedTestWindow("Home", root, () => []);
+        screen.Owner = this;
+        screen.ShowActivated = screen.ShowInTaskbar = false;
+        screen.Opacity = 0;
+        var local = screen.settingsStore.Load();
+        var originalProfiles = local.Profiles.Directory;
+        var originalBackup = local.VaultBackup.Directory;
+        // A file as a parent simulates an inaccessible share. No network or reader.
+        local.Profiles.Directory = Path.Combine(screen.settingsStore.SettingsPath, "profiles");
+        local.VaultBackup.Directory = Path.Combine(screen.settingsStore.SettingsPath, "backup");
+        var marker = Path.Combine(root, "removed.exe");
+        File.WriteAllText(marker, "synthetic");
+        local.RFiDGear.ExecutablePath = marker;
+        screen.settingsStore.Save(local, createProjectsDirectory: false);
+        File.Move(marker, marker + ".fixture");
+        var snapshot = ConcurrentFileWriter.Capture(screen.settingsStore.SettingsPath);
+        try
+        {
+            screen.Show();
+            screen.UpdateLayout();
+            TeamUi.Click(screen.HomeWorkplaceButton);
+            screen.UpdateLayout();
+            if (!screen.WorkplaceFolderProblem.IsVisible || !screen.WorkplaceBackup.IsExpanded ||
+                screen.ProfilesDirectoryText.Text != local.Profiles.Directory || screen.VaultBackupDirectoryText.Text != local.VaultBackup.Directory ||
+                screen.OpenRFiDGearSettingsButton.IsEnabled || screen.WorkplaceChanged)
+                throw new InvalidOperationException("Nicht erreichbare Arbeitsplatzpfade wurden verdeckt oder ersetzt.");
+            screen.ExpertModeToggle.IsChecked = true;
+            if (screen.settings.ExpertMode || screen.ExpertModeToggle.IsChecked == true ||
+                screen.TestMaintenanceActions.Visibility != Visibility.Collapsed || ConcurrentFileWriter.Capture(screen.settingsStore.SettingsPath) != snapshot)
+                throw new InvalidOperationException("Fehlgeschlagener Ansichtswechsel verändert Modus oder Einstellungen.");
+            screen.ProfilesDirectoryText.Text = originalProfiles;
+            screen.VaultBackupDirectoryText.Text = originalBackup;
+            screen.RFiDGearExecutableText.Text = "";
+            TeamUi.Click(screen.WorkplaceSaveButton);
+            if (screen.WorkplaceChanged || screen.WorkplaceFolderProblem.IsVisible ||
+                screen.settingsStore.Load().Profiles.Directory != originalProfiles || !Directory.Exists(originalBackup))
+                throw new InvalidOperationException("Arbeitsplatz konnte nach Pfadfehlern nicht wiederhergestellt werden.");
+            checks.Add("Einstieg · Nicht erreichbare Profil- und Sicherungsordner sichtbar. Fehlender Programmstand verhindert unbeabsichtigten Moduswechsel. Korrektur gespeichert.");
+        }
+        finally
+        {
+            screen.RestoreWorkplaceFields();
+            screen.Close();
+        }
+    }
+
+    private void ExerciseWorkspaceEntry(string root, List<string> checks)
+    {
+        static void Check(bool success, string reason)
+        {
+            if (!success) throw new InvalidOperationException("Einstieg · " + reason);
+        }
+
+        void Click(Button button)
+        {
+            UpdateLayout();
+            Check(button.IsVisible && button.IsEnabled, button.Name + " nicht erreichbar.");
+            TeamUi.Click(button);
+            UpdateLayout();
+        }
+
+        void CheckHome(Button action)
+        {
+            var primary = DescendantsAndSelf(PageHome).OfType<Button>()
+                .Where(b => b.IsVisible && b.Style == TryFindResource("PrimaryButton")).ToArray();
+            Check(currentPage == "Home" && primary.Length == 1 && primary[0] == action && action.IsEnabled,
+                "Falsche Empfehlung. Erwartet " + action.Name + ", gefunden " + string.Join(", ", primary.Select(b => b.Name)));
+            Check(HomeChooseProjectButton.IsVisible && HomeAnalyzeCardButton.IsVisible && HomeWorkplaceButton.IsVisible &&
+                HomeStationButton.IsVisible != HomeLoadStationButton.IsVisible, "Einstiege fehlen oder sind doppelt.");
+        }
+
+        CheckHome(HomeNewProjectButton);
+        Check(AppBrandIcon.Source is not null && AppBrandIcon.IsVisible, "Kennzeichen der Anwendung fehlt.");
+        Check(!BackButton.IsEnabled && PageHome.ScrollableHeight < 1 && !HomeDraftPanel.IsVisible &&
+            !HomeRFiDGearState.Text.Contains("Bereit"), "Erster Start bei Mindestgröße nicht eindeutig.");
+        Click(HomeAnalyzeCardButton);
+        Check(currentPage == "TestStation" && !TestProjectComparisonActions.IsExpanded && operationSession is null,
+            "Analyse-Einstieg führt nicht zur unabhängigen Untersuchung.");
+        Click(BackButton);
+        Click(HomeStationButton);
+        Check(currentPage == "Station" && stationProject is null && preparedSession is null, "Station startet einen Auftrag.");
+        Click(BackButton);
+        checks.Add("Einstieg · Drei Aufgaben bei Mindestgröße. Stationsnavigation ohne Projekt, Leserstart oder Schreibaktion.");
+
+        Click(HomeWorkplaceButton);
+        Check(PageSettings.SelectedItem == WorkplaceTab && Breadcrumb.Text == "Ordner und Leser" &&
+            !WorkplaceSaveButton.IsEnabled && !WorkplaceRevertButton.IsEnabled && !OpenRFiDGearSettingsButton.IsEnabled &&
+            WorkplaceBrowseRuntimeButton.IsVisible && !WorkplaceReaderSteps.IsVisible &&
+            WorkplaceBrowseRuntimeButton.TranslatePoint(new Point(0, WorkplaceBrowseRuntimeButton.ActualHeight), WorkplaceScroll).Y <= WorkplaceScroll.ViewportHeight,
+            "Arbeitsplatz ohne Laufzeit bietet eine falsche Aktion an.");
+        var original = WorkplaceInputs();
+        var before = ConcurrentFileWriter.Capture(settingsStore.SettingsPath);
+        var newFolder = Path.Combine(root, "Team");
+        ProjectsDirectoryText.Text = newFolder;
+        Check(WorkplaceChanged && WorkplaceSaveButton.IsEnabled && !WorkplaceReloadButton.IsEnabled,
+            "Vorgemerkter Ordner kann vorzeitig neu geladen werden.");
+        Click(NavHomeButton);
+        CheckHome(HomeWorkplaceButton);
+        Click(HomeVaultButton);
+        Check(PageSettings.SelectedItem == PersonalAccessTab && InitializeTeamVaultButton.IsVisible,
+            "Persönlicher Direkteinstieg öffnet den falschen Reiter.");
+        Click(BackButton);
+        Check(BackButton.ToolTip?.ToString()?.Contains("Ordner und Leser") == true, "Rückweg zum Arbeitsplatz fehlt.");
+        Click(BackButton);
+        Check(PageSettings.SelectedItem == WorkplaceTab && ProjectsDirectoryText.Text == newFolder &&
+            !Directory.Exists(newFolder) && ConcurrentFileWriter.Capture(settingsStore.SettingsPath) == before,
+            "Zurück hat einen älteren Einstellungsbesuch oder die Eingabe verloren.");
+        PageSettings.SelectedItem = TeamManagementTab;
+        Click(NavHelpButton);
+        Click(NavSettingsButton);
+        Check(PageSettings.SelectedItem == TeamManagementTab && Breadcrumb.Text == "Verwaltung und Recovery" &&
+            TeamAdminButton.IsVisible && TeamDelegateButton.IsVisible && !TeamRecoveryOptions.IsExpanded,
+            "Letzte Einstellungsseite oder Überschrift nicht erhalten.");
+        PageSettings.SelectedItem = WorkplaceTab;
+        Click(WorkplaceRevertButton);
+        Check(WorkplaceInputs() == original && !WorkplaceChanged && !Directory.Exists(newFolder),
+            "Zurücksetzen schreibt Ordner oder verliert die ursprünglichen Einstellungen.");
+        checks.Add("Einstieg · Direktwahl, letzter Reiter und Zurück über zwei unterschiedliche Einstellungsbesuche. Eingaben bleiben bis zur Entscheidung erhalten.");
+
+        // A non-executable file exercises the passive preview path only.
+        var marker = Path.Combine(root, "preview.exe");
+        File.WriteAllText(marker, "synthetic");
+        var homeRuntime = HomeRFiDGearState.Text;
+        PreviewRuntime(marker);
+        Check(RuntimeChanged && RFiDGearVersionText.Text.StartsWith("Vorschau", StringComparison.Ordinal) &&
+            rfidgearCapabilities is null && stationReader is null && HomeRFiDGearState.Text == homeRuntime &&
+            !TestAnalyzeCardButton.IsEnabled && !OpenRFiDGearSettingsButton.IsEnabled && !WorkplaceReaderCheckButton.IsEnabled,
+            "Vorschau verändert den aktiven Laufzeit- oder Leserstand.");
+        RFiDGearExecutableText.Text = Path.Combine(root, "missing.exe");
+        Click(WorkplaceSaveButton);
+        Check(WorkplaceChanged && workplaceError is not null && ConcurrentFileWriter.Capture(settingsStore.SettingsPath) == before &&
+            settings.RFiDGear.ExecutablePath == original.Runtime && rfidgearCapabilities is null,
+            "Fehlgeschlagene Übernahme ersetzt die aktive Programmdatei.");
+        Click(WorkplaceRevertButton);
+        var invalidProfiles = Directory.CreateDirectory(Path.Combine(root, "invalid-profiles"));
+        File.WriteAllText(Path.Combine(invalidProfiles.FullName, "base"), "synthetic");
+        ProfilesDirectoryText.Text = invalidProfiles.FullName;
+        Click(WorkplaceSaveButton);
+        Check(workplaceError is not null && ConcurrentFileWriter.Capture(settingsStore.SettingsPath) == before,
+            "Unbrauchbarer Profil-Unterordner wurde übernommen.");
+        Click(WorkplaceRevertButton);
+        checks.Add("Einstieg · Vorschau getrennt, ungültige Programmdatei und Profil-Unterordner abgewiesen. Kein Programm gestartet.");
+
+        // Synthetic capability and reader metadata only. Never invoke either placeholder.
+        var active = Path.Combine(root, "active.exe");
+        File.WriteAllText(active, "synthetic");
+        settings.RFiDGear.ExecutablePath = active;
+        var activeReport = new RFiDGearCapabilityReport(active, new(active, null, null, false), [],
+            [new RFiDGearCapability(RFiDGearCapabilityId.CustomProjectFile, "Projekt", RFiDGearCapabilityState.Available, "synthetic")]);
+        rfidgearCapabilities = activeReport;
+        stationReader = new("", true, "Testleser", "", "", true, null);
+        DisplaySavedWorkplace();
+        WorkplaceRuntime.IsExpanded = false;
+        PresentActiveReader();
+        UpdateLayout();
+        Check(OpenRFiDGearSettingsButton.IsVisible && OpenRFiDGearSettingsButton.IsEnabled &&
+            WorkplaceReaderCheckButton.IsEnabled && RFiDGearReaderText.Text.Contains("ungeprüft") &&
+            HomeRFiDGearState.Text.Contains("Testleser") && HomeRFiDGearState.Text.Contains("ungeprüft"),
+            "Reader-Einstellung wird als Verbindungsnachweis angezeigt.");
+        PreviewRuntime(marker);
+        Check(ReferenceEquals(rfidgearCapabilities, activeReport) && stationReader?.Provider == "Testleser" &&
+            RuntimeChanged && !OpenRFiDGearSettingsButton.IsEnabled && !TestAnalyzeCardButton.IsEnabled,
+            "Aktiver Leser oder die Laufzeit wurde durch eine Vorschau ersetzt.");
+        Click(WorkplaceRevertButton);
+        Check(OpenRFiDGearSettingsButton.IsEnabled && WorkplaceInputs().Runtime == active,
+            "Gespeicherte Laufzeit nach Abbruch nicht wieder erreichbar.");
+        settings.RFiDGear.ExecutablePath = original.Runtime;
+        DisplaySavedWorkplace();
+        UpdateRFiDGearVersion();
+        checks.Add("Einstieg · Gespeicherter Testleser ohne Verbindungsnachweis, zweite Programmdatei nur als Vorschau. Kein Readerprozess.");
+
+        ProfilesDirectoryText.Text = Path.Combine(root, "empty-profiles");
+        Click(WorkplaceSaveButton);
+        Click(NavHomeButton);
+        CheckHome(HomeWorkplaceButton);
+        Check(HomePilotProjectState.Text.Contains("Profilordner") && !profileRows.Any(row => row.IsBase),
+            "Fehlendes Grundprofil bleibt auf der Startseite ohne Hinweis.");
+        Click(HomeNewProjectButton);
+        Check(PageSettings.SelectedItem == WorkplaceTab && WorkplaceProfileHint.Text.Contains("Grundprofil"),
+            "Neues Projekt führt nicht zum benötigten Profilordner.");
+        ProfilesDirectoryText.Text = original.Profiles;
+        Click(WorkplaceSaveButton);
+        Check(profileRows.Any(row => row.IsBase) && !WorkplaceChanged, "Grundprofil fehlt nach der Korrektur des Ordners.");
+        checks.Add("Einstieg · Start ohne Grundprofil, direkter Weg zur Ordnerwahl und Rückkehr zum konfigurierten Testprofil.");
+
+        ProjectsDirectoryText.Text = newFolder;
+        ExpertModeToggle.IsChecked = true;
+        UpdateLayout();
+        Check(settingsStore.Load().Projects.Directory == original.Projects && WorkplaceChanged &&
+            SettingsCapabilityDetails.Visibility == Visibility.Visible, "Ansichtswechsel übernimmt Eingaben oder versteckt den Nachweis.");
+        ExpertModeToggle.IsChecked = false;
+        Click(WorkplaceSaveButton);
+        Check(!WorkplaceChanged && !WorkplaceSaveButton.IsEnabled && Directory.Exists(newFolder) &&
+            projectsDirectory == newFolder && settingsStore.Load().Projects.Directory == newFolder,
+            "Explizites Speichern des neuen Ordners fehlt.");
+        var shells = TaskShellLibrary.Load(Path.Combine(AppContext.BaseDirectory, "assets", "task-shells"));
+        BuildFixtureProject("Schulung", Path.Combine(projectsDirectory, "Schulung.project.json"),
+            projectsDirectory, LoadProfileLibrary(), shells);
+        Click(WorkplaceReloadButton);
+        Click(NavHomeButton);
+        CheckHome(HomeChooseProjectButton);
+        Click(HomeChooseProjectButton);
+        ProjectsGrid.SelectedItem = projects.Single();
+        Click(NavHomeButton);
+        CheckHome(HomeLoadStationButton);
+        Click(HomeLoadStationButton);
+        Check(currentPage == "Station" && StationIsCurrent && preparedSession is null && operationSession is null,
+            "Ausgewählter Auftrag wurde nicht ausschließlich geladen.");
+        var field = stationFields.Single();
+        field.Value = "000123";
+        Click(NavHomeButton);
+        CheckHome(HomeStationButton);
+        Click(HomeStationButton);
+        Check(field == stationFields.Single() && field.Value == "000123", "Stationsrückkehr lädt den Auftrag ein zweites Mal.");
+        checks.Add("Einstieg · Ordner bewusst gespeichert und neu geladen. Ausgewähltes Projekt direkt geladen, Stationswerte bei Rückkehr erhalten.");
+
+        Click(NavHomeButton);
+        Click(HomeNewProjectButton);
+        Check(currentPage == "Editor" && selectedProject is null && ProjectsGrid.SelectedItem is null &&
+            !ProjectOpenStationButton.IsEnabled, "Neuer Entwurf lässt eine alte Stationsauswahl aktiv.");
+        EditorProjectName.Text = "Entwurf Schulung";
+        var edited = editorProject;
+        Click(NavHomeButton);
+        CheckHome(HomeResumeButton);
+        Check(HomeDraftName.Text == "Entwurf Schulung" && !HomePilotStationState.Text.Contains("Bereit"),
+            "Entwurf oder abweichende Stationsauswahl unklar.");
+        Click(HomeResumeButton);
+        Click(NavHomeButton);
+        Click(NavProjectsButton);
+        Check(currentPage == "Editor" && editorDirty && ReferenceEquals(edited, editorProject) &&
+            EditorProjectName.Text == "Entwurf Schulung", "Rückkehr zur Bearbeitung ersetzt den Entwurf.");
+        Click(NavHomeButton);
+        Click(HomeChooseProjectButton);
+        Check(currentPage == "Projects" && EditorProjectName.Text == "Entwurf Schulung", "Projektwahl statt Bibliothek zum Editor umgeleitet.");
+        checks.Add("Einstieg · Neuer Entwurf trennt die bisherige Auswahl. Entwurf fortsetzen, Projektwahl und letzte Projektseite bleiben eindeutig.");
+    }
+}
