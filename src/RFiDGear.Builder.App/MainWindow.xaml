@@ -103,59 +103,66 @@
 
         <ScrollViewer x:Name="PageTestStation" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <TextBlock Text="Transponder sicher untersuchen – auch ohne Projekt. Die erste Analyse verändert keine Kartendaten." FontSize="15" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,14"/>
-            <Border Style="{StaticResource InfoBanner}"><TextBlock Text="Untersuchung und Projektvergleich lesen nur. Formatieren ist eine getrennte Experten-Wartungsaktion, verändert den Transponder und verlangt eine ausdrückliche Bestätigung. Unbekannt oder unlesbar heißt nie leer." TextWrapping="Wrap"/></Border>
-            <GroupBox Header="Transponder untersuchen · nur lesend">
+            <Border Style="{StaticResource CardBorder}" Padding="14">
               <StackPanel>
-                <TextBlock Text="Karte auflegen und „Transponder analysieren“ wählen. Erst nach einer vollständig erfolgreichen Inventur kann SieEncode eine Karte als leer einordnen." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <WrapPanel>
-                  <Button x:Name="TestAnalyzeCardButton" Content="Transponder analysieren" Click="AnalyzeCardWithoutProject_Click" Style="{StaticResource PrimaryButton}"/>
-                  <Button x:Name="TestDeepAnalyzeButton" Content="Application genauer lesen" Click="DeepAnalyzeApplication_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Nur nach vollständiger AID-Erkennung verfügbar. Fordert bei geschützten Applications den passenden Leseschlüssel an; schreibt nichts."/>
-                </WrapPanel>
-                <Expander x:Name="TestAdditionalAnalysis" Header="Berichte und weitere Auswertungen" Margin="4,6" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}">
-                  <WrapPanel>
-                  
-
-                  <Button x:Name="TestOpenInventoryPdfButton" Content="PDF-Istreport öffnen" Click="OpenInventoryPdf_Click" IsEnabled="False"/>
-                  <Button x:Name="TestExportInventoryPdfButton" Content="PDF-Istreport exportieren" Click="ExportInventoryPdf_Click" IsEnabled="{Binding IsEnabled, ElementName=TestOpenInventoryPdfButton}"/>
-                  <Button x:Name="TestExportInventoryComparisonButton" Content="Dateien mit Sollprojekt vergleichen" Click="ExportInventoryComparison_Click" IsEnabled="False"/>
-                </WrapPanel>
-                </Expander>
-                <Border x:Name="TestInspectionResultBorder" Background="#F1F5F6" BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="5" Padding="12" Margin="4,10,4,4">
+                <DockPanel LastChildFill="True">
+                  <Button x:Name="TestAnalyzeCardButton" Content="Transponder analysieren" Click="AnalyzeCardWithoutProject_Click" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}"/>
+                  <StackPanel Margin="4,0,14,0" VerticalAlignment="Center">
+                    <TextBlock Text="Transponder untersuchen" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="Eine Karte auflegen. Die Analyse liest nur und benötigt kein Projekt." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock x:Name="TestReaderHint" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="4,6,4,0"/>
+                <Border x:Name="TestInspectionResultBorder" Background="#F1F5F6" BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="5" Padding="14,12" Margin="4,12,4,2">
                   <StackPanel>
-                    <TextBlock x:Name="TestInspectionState" Text="Noch keine Karte untersucht" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="TestInspectionSummary" Text="Die Untersuchung ist noch nicht gestartet." Margin="0,5,0,0" TextWrapping="Wrap"/>
-                    <TextBlock Text="Als Nächstes" FontWeight="SemiBold" Margin="0,9,0,1"/>
-                    <TextBlock x:Name="TestInspectionNextAction" Text="Transponder auflegen und die nur lesende Analyse starten." TextWrapping="Wrap"/>
-                    <Button x:Name="TestOpenRecognitionResultButton" Content="Letzten Lesebericht öffnen" Click="OpenLatestTestReport_Click" IsEnabled="False" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-                    <TextBlock Text="Dieser Befund gehört zum letzten abgeschlossenen Lesevorgang – er ist kein Live-Status der aktuell aufgelegten Karte." Foreground="{StaticResource MutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <TextBlock x:Name="TestInspectionContext" Foreground="{StaticResource MutedTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="Collapsed"/>
+                    <TextBlock x:Name="TestInspectionState" Text="Noch keine Karte untersucht" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="TestInspectionSummary" Text="Nur eine vollständige Inventur zeigt, ob die Karte Anwendungen enthält. Unlesbar bedeutet nie leer." Margin="0,5,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TestInventoryOverview" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                    <TextBlock Text="Als Nächstes" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Margin="0,10,0,1"/>
+                    <TextBlock x:Name="TestInspectionNextAction" Text="„Transponder analysieren“ wählen und die Karte bis zum Ergebnis liegen lassen." TextWrapping="Wrap"/>
+                    <WrapPanel Margin="-4,4,0,-4">
+                      <Button x:Name="TestDeepAnalyzeButton" Content="Application genauer lesen" Click="DeepAnalyzeApplication_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Nur nach vollständiger AID-Erkennung verfügbar. Fordert bei geschützten Applications den passenden Leseschlüssel an. Schreibt nichts."/>
+                      <Button x:Name="TestOpenRecognitionResultButton" Content="Letzten Lesebericht öffnen" Click="OpenLatestTestReport_Click" IsEnabled="False" Visibility="Collapsed"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
-                <Expander x:Name="TestInspectionDetails" Header="Kartendetails und technischer Nachweis" IsExpanded="False" Margin="4,6,4,0">
-                  <StackPanel Margin="6,6,0,0">
-                    <TextBlock x:Name="TestAnalysisInfo" Text="Noch keine projektlose Analyse in dieser Sitzung." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <Border BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="5" Background="White" MinHeight="190">
-                      <TreeView x:Name="TestAnalysisTree" Padding="8" BorderThickness="0">
-                        <TreeViewItem Header="Noch kein Transponder analysiert" IsExpanded="True"/>
-                      </TreeView>
-                    </Border>
-                    <TextBlock Text="Nicht lesbar bedeutet niemals leer. Schlüssel werden nur für den ausgewählten Lesevorgang verwendet, nicht in der Projektdefinition gespeichert." Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap"/>
-                  </StackPanel>
+              </StackPanel>
+            </Border>
+            <Expander x:Name="TestProjectComparisonActions" Margin="0,6" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Header="Mit einem Projekt vergleichen">
+              <StackPanel Margin="12,6,12,10">
+                <TextBlock x:Name="TestProjectInfo" Text="Kein Projekt ausgewählt. Projekt wählen, eine Zeile markieren und mit „← Zurück“ hierher zurückkehren." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <WrapPanel>
+                  <Button x:Name="TestChooseProjectButton" Content="Projekt wählen" Tag="Projects" Click="Navigate_Click"/>
+                  <Button x:Name="TestProjectRecognitionButton" Content="Struktur mit Projekt vergleichen" Click="TestProjectRecognition_Click" IsEnabled="False"/>
+                </WrapPanel>
+                <Expander x:Name="TestProjectFileActions" Header="Dateien, Einstellungen und Abnahmeplan" Margin="4,6,4,0" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}">
+                  <WrapPanel Margin="6,4,0,0">
+                    <Button x:Name="TestProjectTransportButton" Content="Projektfiles mit Ausgangskeys lesen" Click="TestProjectTransport_Click" IsEnabled="False"/>
+                    <Button x:Name="TestProjectProductiveButton" Content="Projektfiles mit Produktivkeys lesen" Click="TestProjectProductive_Click" IsEnabled="False"/>
+                    <Button x:Name="TestProjectAcceptanceButton" Content="Application-Einstellungen prüfen" Click="TestProjectAcceptance_Click" IsEnabled="False"/>
+                    <Button x:Name="TestHardwarePlanButton" Content="Hardware-Abnahmeplan" Click="PrepareHardwareAcceptance_Click" IsEnabled="False"/>
+                  </WrapPanel>
                 </Expander>
               </StackPanel>
-            </GroupBox>
-            <Expander x:Name="TestProjectComparisonActions" Margin="0,4" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Header="Projektvergleich · optional">
-              <StackPanel>
-                <TextBlock x:Name="TestProjectInfo" Text="Kein Projekt ausgewählt. Projektlose Analyse ist trotzdem möglich." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <WrapPanel>
-                  <Button Content="Projekt wählen" Tag="Projects" Click="Navigate_Click"/>
-                  <Button x:Name="TestProjectRecognitionButton" Content="Struktur mit Projekt vergleichen" Click="TestProjectRecognition_Click" IsEnabled="False"/>
-                  <Button x:Name="TestProjectTransportButton" Content="Projektfiles mit Ausgangskeys lesen" Click="TestProjectTransport_Click" IsEnabled="False"/>
-                  <Button x:Name="TestProjectProductiveButton" Content="Projektfiles mit Produktivkeys lesen" Click="TestProjectProductive_Click" IsEnabled="False"/>
-                  <Button x:Name="TestProjectAcceptanceButton" Content="Application-Einstellungen prüfen" Click="TestProjectAcceptance_Click" IsEnabled="False"/>
-                  <Button x:Name="TestHardwarePlanButton" Content="Hardware-Abnahmeplan" Click="PrepareHardwareAcceptance_Click" IsEnabled="False"/>
-                </WrapPanel>
+            </Expander>
+            <Expander x:Name="TestInspectionDetails" Header="Kartendetails und technischer Nachweis" IsExpanded="False" Margin="0,4">
+              <StackPanel Margin="6,6,0,0">
+                <TextBlock x:Name="TestAnalysisInfo" Text="Noch kein Lesebericht in dieser Sitzung." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Border BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="5" Background="White" MinHeight="150" MaxHeight="300">
+                  <TreeView x:Name="TestAnalysisTree" Padding="8" BorderThickness="0">
+                    <TreeViewItem Header="Noch kein Transponder analysiert" IsExpanded="True"/>
+                  </TreeView>
+                </Border>
+                <TextBlock Text="Nicht lesbar bedeutet niemals leer. Schlüssel werden nur für den ausgewählten Lesevorgang verwendet, nicht in der Projektdefinition gespeichert." Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap"/>
               </StackPanel>
+            </Expander>
+            <Expander x:Name="TestAdditionalAnalysis" Header="Berichte und weitere Auswertungen" Margin="0,4" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}">
+              <WrapPanel Margin="10,6,0,6">
+                <Button x:Name="TestOpenInventoryPdfButton" Content="PDF-Istreport öffnen" Click="OpenInventoryPdf_Click" IsEnabled="False"/>
+                <Button x:Name="TestExportInventoryPdfButton" Content="PDF-Istreport exportieren" Click="ExportInventoryPdf_Click" IsEnabled="{Binding IsEnabled, ElementName=TestOpenInventoryPdfButton}"/>
+                <Button x:Name="TestExportInventoryComparisonButton" Content="Dateien mit Sollprojekt vergleichen" Click="ExportInventoryComparison_Click" IsEnabled="False"/>
+              </WrapPanel>
             </Expander>
             <Expander x:Name="TestReaderDiagnostics" Margin="0,4" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Header="Reader-Einstellungen und Laufdiagnose">
               <WrapPanel>
@@ -192,6 +199,7 @@
           </DataGrid>
           <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14" Margin="0,12,0,0">
             <StackPanel>
+                <TextBlock x:Name="ProjectCompareHint" Text="Projekt für den Vergleich auswählen und oben „← Zurück“ wählen. Es wird noch keine Karte gelesen." Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Visibility="Collapsed" TextWrapping="Wrap" Margin="4,0,4,8"/>
             <TextBlock x:Name="ProjectSelectionInfo" Text="Projekt auswählen." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="4,0,4,8"/>
             <WrapPanel>
               <Button Content="Neues Projekt" Click="NewProject_Click"/>
@@ -358,97 +366,163 @@
 
         <Grid x:Name="PageStation" Visibility="Collapsed">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <Border x:Name="StationGuidanceBorder" Grid.Row="0" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="2" CornerRadius="6" Padding="12" Margin="0,0,0,8">
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-              <StackPanel><TextBlock Text="Bedienentscheidung" Foreground="#526B70" FontWeight="SemiBold"/><TextBlock x:Name="StationGuidanceTitle" Text="PROJEKT AUSWÄHLEN" FontSize="18" FontWeight="Bold" Margin="0,3,8,0" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Grid.Column="1" Margin="8,0"><TextBlock x:Name="StationGuidanceExplanation" Text="SieEncode führt Sie durch den nächsten sicheren Schritt." TextWrapping="Wrap"/><Expander x:Name="StationGuidanceEvidencePanel" Header="Technischer Nachweis" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Margin="0,6,0,0"><TextBlock x:Name="StationGuidanceEvidence" Text="Noch kein Lauf ausgewertet." Foreground="#526B70" TextWrapping="Wrap" Margin="4,3,0,0"/></Expander></StackPanel>
-              <Border Grid.Column="2" Background="#EEF3F4" CornerRadius="4" Padding="8"><StackPanel><TextBlock Text="Als Nächstes" FontWeight="SemiBold"/><TextBlock x:Name="StationGuidanceNextAction" Text="Ein Projekt aus der Projektbibliothek auswählen." TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel></Border>
-            </Grid>
-          </Border>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel>
-            <TextBlock Text="Projekt wählen  →  Karte prüfen  →  bei Bedarf vorbereiten  →  kodieren  →  Ergebnis bestätigen" Foreground="#526B70" Margin="2,5,2,10" TextWrapping="Wrap"/>
-            <GroupBox Header="1 · Projekt">
-              <StackPanel><TextBlock x:Name="StationProjectName" Text="Noch kein Projekt geladen" FontSize="18" FontWeight="SemiBold"/><TextBlock x:Name="StationProjectPath" Text="–" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,6"/><TextBlock x:Name="StationProjectInfo" Foreground="#526B70" TextWrapping="Wrap"/><WrapPanel><Button Content="Anderes Projekt wählen" Tag="Projects" Click="Navigate_Click"/><Button x:Name="StationPreflightButton" Content="Projekt prüfen" Click="Preflight_Click" IsEnabled="False"/></WrapPanel><Expander x:Name="StationProjectMoreActions" Header="Weitere Projektaktionen" IsExpanded="False" Margin="0,6,0,0"><WrapPanel><Button Content="Karte unabhängig untersuchen" Tag="TestStation" Click="Navigate_Click"/><Button x:Name="StationProjectFolderButton" Content="Projektordner öffnen" Click="OpenProjectFolder_Click" IsEnabled="False"/></WrapPanel></Expander></StackPanel>
-            </GroupBox>
-            <GroupBox x:Name="StationCardStep" Header="2 · Karte prüfen (nur lesend)" Visibility="Collapsed">
-              <StackPanel>
-                <TextBlock x:Name="StationCardStepExplanation" Text="Zuerst den Transponder erkennen: SieEncode inventarisiert alle Applications und prüft bekannte PICC-Zugänge, ohne die Karte zu verändern. Nur 0 erfolgreich inventarisierte Applications gelten als leer." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <WrapPanel>
-                  <Button x:Name="StationRecognitionButton" Content="Transponder erkennen" Click="CardRecognition_Click" IsEnabled="False"/>
-                  
-                  <Button x:Name="StationLegacyTransportButton" Content="Altprojekt · Kartenstand prüfen" Click="CardPreflightTransport_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Liest die erwarteten Projektdateien mit den Transportzugängen. Die neuere vollständige Transponder-Erkennung ist in diesem Altbuild noch nicht enthalten."/>
-                  <Button x:Name="StationOpenRecognitionResultButton" Content="Erkennungsbericht öffnen" Click="OpenCardRecognitionResult_Click" IsEnabled="False"/>
-                </WrapPanel>
-                <Expander x:Name="StationAdditionalReadOnlyActions" Header="Weitere Nur-Lese-Prüfungen" IsExpanded="False" Margin="0,6,0,0">
-                  <StackPanel Margin="8,4,0,4">
-                    <TextBlock Text="Ergänzende Prüfung der im Projekt beschriebenen Dateien nach erfolgreicher Erkennung. Unlesbar bedeutet nicht leer." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
-                    <Button x:Name="StationReadProjectContentButton" Content="Projektinhalt auslesen" Click="ReadProjectCardContent_Click" IsEnabled="False" HorizontalAlignment="Left" ToolTip="Liest erwartete Projektdateien mit passendem Schlüsselzugang. Schreibt nichts."/>
+          <StackPanel>
+            <TextBlock x:Name="StationSelectionNotice" Foreground="#762429" Background="#FDECEB" FontWeight="SemiBold" Visibility="Collapsed" TextWrapping="Wrap" Padding="14,10" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+            <Border x:Name="StationGuidanceBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,10">
+              <ScrollViewer x:Name="StationGuidanceScroll" VerticalScrollBarVisibility="Auto" MaxHeight="178">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,14,0">
+                    <TextBlock x:Name="StationGuidanceTitle" Text="PROJEKT AUSWÄHLEN" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="StationGuidanceExplanation" Text="Zum Kodieren zuerst ein Projekt in der Projektbibliothek laden." Margin="0,3,0,0" TextWrapping="Wrap"/>
+                    <Expander x:Name="StationGuidanceEvidencePanel" Header="Technischer Nachweis" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Margin="0,6,0,0">
+                      <TextBlock x:Name="StationGuidanceEvidence" Text="Noch kein Lauf ausgewertet." Foreground="#526B70" TextWrapping="Wrap" Margin="4,3,0,0"/>
+                    </Expander>
+                  </StackPanel>
+                  <Border Grid.Column="1" BorderBrush="#B4CBCE" BorderThickness="1,0,0,0" Padding="14,0,0,0">
+                    <StackPanel>
+                      <TextBlock Text="Als Nächstes" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="StationGuidanceNextAction" Text="„Projekt wählen“, Projektzeile markieren und „Zur Kodierstation“ wählen." TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </ScrollViewer>
+            </Border>
+          </StackPanel>
+          <ScrollViewer x:Name="StationScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0">
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8" Padding="12,8">
+                <StackPanel>
+                  <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                      <Button x:Name="StationChooseProjectButton" Content="Projekt wählen" Tag="Projects" Click="Navigate_Click"/>
+                      <Button x:Name="StationPreflightButton" Content="Projekt prüfen" Click="Preflight_Click" Visibility="Collapsed" IsEnabled="False"/>
+                    </WrapPanel>
+                    <StackPanel VerticalAlignment="Center" Margin="4,0,10,0">
+                      <TextBlock x:Name="StationProjectName" Text="Noch kein Projekt geladen" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="StationProjectSummary" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <Expander x:Name="StationProjectMoreActions" Header="Weitere Projektaktionen" IsExpanded="False" Margin="4,5,0,0">
+                    <StackPanel Margin="4,6,0,0">
+                      <TextBlock x:Name="StationProjectPath" FontFamily="Consolas" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="StationProjectInfo" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                      <WrapPanel>
+                        <Button Content="Karte unabhängig untersuchen" Tag="TestStation" Click="Navigate_Click"/>
+                        <Button x:Name="StationProjectFolderButton" Content="Projektordner öffnen" Click="OpenProjectFolder_Click" IsEnabled="False"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Expander>
+                </StackPanel>
+              </Border>
+              <GroupBox x:Name="StationCardStep" Header="Karte prüfen · nur lesend" Visibility="Collapsed" Margin="0,0,0,8" Padding="12,8">
+                <StackPanel>
+                  <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                      <Button x:Name="StationRecognitionButton" Content="Transponder erkennen" Click="CardRecognition_Click" IsEnabled="False"/>
+                      <Button x:Name="StationLegacyTransportButton" Content="Altprojekt · Kartenstand prüfen" Click="CardPreflightTransport_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Liest die erwarteten Projektdateien mit den Transportzugängen. Die neuere vollständige Transponder-Erkennung ist in diesem Altbuild noch nicht enthalten."/>
+                    </WrapPanel>
+                    <StackPanel Margin="4,0,12,0" VerticalAlignment="Center">
+                      <TextBlock x:Name="StationCardStepExplanation" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="StationReaderHint" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <Button x:Name="StationOpenRecognitionResultButton" HorizontalAlignment="Left" Visibility="Collapsed" Content="Erkennungsbericht öffnen" Click="OpenCardRecognitionResult_Click" IsEnabled="False"/>
+                  <Expander x:Name="StationAdditionalReadOnlyActions" Header="Weitere Nur-Lese-Prüfungen" IsExpanded="False" Margin="0,6,0,0">
+                    <StackPanel Margin="8,4,0,4">
+                      <TextBlock Text="Ergänzende Prüfung der im Projekt beschriebenen Dateien nach erfolgreicher Erkennung. Unlesbar bedeutet nicht leer." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+                      <Button x:Name="StationReadProjectContentButton" Content="Projektinhalt auslesen" Click="ReadProjectCardContent_Click" IsEnabled="False" HorizontalAlignment="Left" ToolTip="Liest erwartete Projektdateien mit passendem Schlüsselzugang. Schreibt nichts."/>
+                    </StackPanel>
+                  </Expander>
+                  <Expander x:Name="StationDetailedPreflight" Header="Vertiefte Projektprüfung · Experten" Margin="0,6,0,0">
+                    <StackPanel Margin="8">
+                      <TextBlock Text="Transport- und Produktivprüfung lesen erwartete Projektdateien. Für den bytegenauen Produktivvergleich zuerst die Kartendaten bereitstellen." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                      <WrapPanel>
+                        <Button x:Name="StationPreflightTransportButton" Content="Mit Transportdaten prüfen" Click="CardPreflightTransport_Click" IsEnabled="False"/>
+                        <Button x:Name="StationPreflightProductiveButton" Content="Mit Produktivdaten prüfen" Click="CardPreflightProductive_Click" IsEnabled="False" ToolTip="Wird nach dem Bereitstellen der aktuellen Kartendaten freigeschaltet."/>
+                        <Button x:Name="StationOpenPreflightResultButton" Content="Prüfbericht öffnen" Click="OpenCardPreflightResult_Click" IsEnabled="False"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Expander>
+                  <TextBlock x:Name="StationOperationInfo" Text="Noch keine Betriebsartefakte geprüft." Foreground="#526B70" TextWrapping="Wrap"/>
+                </StackPanel>
+              </GroupBox>
+              <StackPanel x:Name="StationOptions" Visibility="Collapsed">
+                <Expander x:Name="StationMasteringStep" Header="Optional · Transponder vorbereiten (ändert die Karte)" IsExpanded="False" Margin="4,2,0,8">
+                  <StackPanel Margin="12,6,0,4">
+                    <TextBlock Text="Nur bei geklärtem Kartenstatus und ausdrücklichem Auftrag. Die Vorbereitung legt Anwendungen und Dateien an oder ändert sie. Sie ist kein Teil der lesenden Prüfung." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <Button x:Name="StationMasteringAutoButton" Content="Transponder vorbereiten" Click="MasteringAuto_Click" IsEnabled="False" HorizontalAlignment="Left"/>
                   </StackPanel>
                 </Expander>
-                <Expander x:Name="StationDetailedPreflight" Header="Vertiefte Projektprüfung · Experten" Margin="0,6,0,0">
-                  <StackPanel Margin="8">
-                    <TextBlock Text="Transport- und Produktivprüfung lesen erwartete Projektdateien. Für den bytegenauen Produktivvergleich zuerst die Kartendaten bereitstellen." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Expander x:Name="StationAdvancedCardActions" Header="Erweiterte Kartenaktionen · manuell, Abnahme und Recovery" Margin="0,0,0,12" Background="White">
+                  <StackPanel Margin="12">
+                    <TextBlock Text="Diese Aktionen dienen Einrichtung, Fehlerbehebung und technischer Abnahme. Mastering legt Applications und Files zunächst unter Transport-Keys an; erst die Endkodierung setzt Produktivschlüssel. Recovery formatiert die Karte und verlangt zwei Bestätigungen." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <WrapPanel><Button x:Name="StationMasteringManualButton" Content="Vorbereitung manuell öffnen" Click="MasteringManual_Click" IsEnabled="False"/><Button x:Name="StationApplicationAcceptanceButton" Content="Anwendungen prüfen" Click="ApplicationAcceptance_Click" IsEnabled="False" ToolTip="Prüft KeySettings und Keyanzahl. Dateirechte bleiben bis zu einer kompatiblen RFiDGear-Version ausdrücklich ungeprüft."/><Button x:Name="HardwareAcceptancePlanButton" Content="Hardware-Abnahmeplan erzeugen" Click="PrepareHardwareAcceptance_Click" IsEnabled="False" ToolTip="Erzeugt nur einen keyfreien Plan; startet weder Reader noch Karte."/></WrapPanel>
                     <WrapPanel>
-                      <Button x:Name="StationPreflightTransportButton" Content="Mit Transportdaten prüfen" Click="CardPreflightTransport_Click" IsEnabled="False"/>
-                      <Button x:Name="StationPreflightProductiveButton" Content="Mit Produktivdaten prüfen" Click="CardPreflightProductive_Click" IsEnabled="False" ToolTip="Wird nach dem Bereitstellen der aktuellen Kartendaten freigeschaltet."/>
-                      <Button x:Name="StationOpenPreflightResultButton" Content="Prüfbericht öffnen" Click="OpenCardPreflightResult_Click" IsEnabled="False"/>
+                      <Button x:Name="StationRecoveryTransportButton" Content="Recovery · Transport-PICC" Click="RecoveryTransport_Click" IsEnabled="False"/>
+                      <Button x:Name="StationRecoveryProductiveButton" Content="Recovery · Produktiv-PICC" Click="RecoveryProductive_Click" IsEnabled="False"/>
+                      <Button x:Name="StationExtensionRollbackButton" Content="Erweiterung gezielt zurücknehmen" Click="ExtensionRollback_Click" IsEnabled="False" Visibility="Collapsed"/>
+                      <Button x:Name="StationRefreshOperationButton" Content="Laufstatus aus Log aktualisieren" Click="RefreshOperation_Click" IsEnabled="False"/>
+                      <Button x:Name="StationCloseRFiDGearButton" Content="RFiDGear-Prozess abschließen" Click="CloseRFiDGear_Click" IsEnabled="False" ToolTip="Beendet nur den von SieEncode gestarteten Prozess. Ein noch nicht terminaler AUTORUN-Lauf bleibt gesperrt; nach autoritativem Terminalstatus schließt SieEncode auch einen fensterlos verbliebenen Prozess kontrolliert."/>
                     </WrapPanel>
                   </StackPanel>
                 </Expander>
-                <TextBlock x:Name="StationOperationInfo" Text="Noch keine Betriebsartefakte geprüft." Foreground="#526B70" TextWrapping="Wrap"/>
               </StackPanel>
-            </GroupBox>
-            <Expander x:Name="StationMasteringStep" Header="Optional · Transponder vorbereiten (ändert die Karte)" IsExpanded="False" Margin="0,0,0,8" Background="White"><StackPanel Margin="12"><TextBlock Text="Nur nach Prüfung des aktuellen Kartenstatus, wenn Vorbereitung ausdrücklich erforderlich ist. Dieser Vorgang legt oder verändert Applications und Files. Beim Erweitern einer vorhandenen Karte niemals unbesehen formatieren." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,8"/><Button x:Name="StationMasteringAutoButton" Content="Transponder vorbereiten" Click="MasteringAuto_Click" IsEnabled="False" HorizontalAlignment="Left"/></StackPanel></Expander>
-            <Expander x:Name="StationAdvancedCardActions" Header="Erweiterte Kartenaktionen · manuell, Abnahme und Recovery" Margin="0,0,0,12" Background="White">
-              <StackPanel Margin="12">
-                <TextBlock Text="Diese Aktionen dienen Einrichtung, Fehlerbehebung und technischer Abnahme. Mastering legt Applications und Files zunächst unter Transport-Keys an; erst die Endkodierung setzt Produktivschlüssel. Recovery formatiert die Karte und verlangt zwei Bestätigungen." Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <WrapPanel><Button x:Name="StationMasteringManualButton" Content="Vorbereitung manuell öffnen" Click="MasteringManual_Click" IsEnabled="False"/><Button x:Name="StationApplicationAcceptanceButton" Content="Anwendungen prüfen" Click="ApplicationAcceptance_Click" IsEnabled="False" ToolTip="Prüft KeySettings und Keyanzahl. Dateirechte bleiben bis zu einer kompatiblen RFiDGear-Version ausdrücklich ungeprüft."/><Button x:Name="HardwareAcceptancePlanButton" Content="Hardware-Abnahmeplan erzeugen" Click="PrepareHardwareAcceptance_Click" IsEnabled="False" ToolTip="Erzeugt nur einen keyfreien Plan; startet weder Reader noch Karte."/></WrapPanel>
-                <WrapPanel>
-                  <Button x:Name="StationRecoveryTransportButton" Content="Recovery · Transport-PICC" Click="RecoveryTransport_Click" IsEnabled="False"/>
-                  <Button x:Name="StationRecoveryProductiveButton" Content="Recovery · Produktiv-PICC" Click="RecoveryProductive_Click" IsEnabled="False"/>
-                  <Button x:Name="StationExtensionRollbackButton" Content="Erweiterung gezielt zurücknehmen" Click="ExtensionRollback_Click" IsEnabled="False" Visibility="Collapsed"/>
-                  <Button x:Name="StationRefreshOperationButton" Content="Laufstatus aus Log aktualisieren" Click="RefreshOperation_Click" IsEnabled="False"/>
-                  <Button x:Name="StationCloseRFiDGearButton" Content="RFiDGear-Prozess abschließen" Click="CloseRFiDGear_Click" IsEnabled="False" ToolTip="Beendet nur den von SieEncode gestarteten Prozess. Ein noch nicht terminaler AUTORUN-Lauf bleibt gesperrt; nach autoritativem Terminalstatus schließt SieEncode auch einen fensterlos verbliebenen Prozess kontrolliert."/>
-                </WrapPanel>
-              </StackPanel>
-            </Expander>
-            <Expander x:Name="StationSeriesStep" Header="3 · Serienmodus (optional)" Background="White" Visibility="Collapsed">
-              <StackPanel Margin="12">
-                <TextBlock Text="Einzel, fortlaufende Nummern oder TXT/CSV-Liste. Erfolgreiche Nummern aus früheren Sitzungen werden vor dem Bereitstellen gewarnt; Fehler bleiben für Retry oder bewusstes Überspringen stehen." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="220"/><ColumnDefinition Width="130"/><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="Modus" VerticalAlignment="Center"/><ComboBox x:Name="StationMode" Grid.Column="1" SelectionChanged="StationMode_SelectionChanged"><ComboBoxItem Content="Einzel" IsSelected="True"/><ComboBoxItem Content="Fortlaufend"/><ComboBoxItem Content="Liste"/></ComboBox>
-                  <TextBlock Grid.Column="2" Text="Nummernfeld" VerticalAlignment="Center"/><ComboBox x:Name="StationSeriesField" Grid.Column="3" DisplayMemberPath="Label" SelectedValuePath="Id"/>
-                </Grid>
-                <WrapPanel x:Name="StationSequencePanel" Visibility="Collapsed"><TextBlock Text="Aktuelle Nummer" VerticalAlignment="Center" Width="130"/><TextBox x:Name="StationSequenceValue" Width="220"/><TextBlock Text="Schrittweite" VerticalAlignment="Center" Width="130" Margin="14,0,0,0"/><TextBox x:Name="StationSequenceStep" Text="1" Width="90"/></WrapPanel>
-                <WrapPanel x:Name="StationListPanel" Visibility="Collapsed"><Button x:Name="StationLoadListButton" Content="TXT / CSV laden" Click="LoadStationList_Click"/><TextBlock x:Name="StationQueueInfo" Text="Keine Liste geladen." VerticalAlignment="Center" Foreground="#607D86" Margin="10,0"/></WrapPanel>
-              </StackPanel>
-            </Expander>
-            <GroupBox x:Name="StationCodingStep" Header="4 · Kartendaten und Kodierung" Visibility="Collapsed">
-              <StackPanel>
-                <TextBlock Text="Die Werte bleiben nur für die laufende Sitzung im Arbeitsspeicher. Produktive Schlüssel werden hierfür nicht erneut benötigt." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <ItemsControl x:Name="StationFieldsControl">
-                  <ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MaxLength="{Binding MaxLength}" AutomationProperties.AutomationId="{Binding Id, StringFormat=StationField.{0}}"/><StackPanel Grid.Column="2" Margin="10,0"><TextBlock Text="{Binding Hint}" Foreground="#607D86"/><TextBlock Text="{Binding LengthFeedback}" Foreground="#526B70"/></StackPanel></Grid></DataTemplate></ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <WrapPanel><Button x:Name="StationPrepareButton" Content="1 · Daten prüfen und bereitstellen (Enter)" Click="PrepareSession_Click" IsEnabled="False"/><Button x:Name="StationStartAutoModeButton" Content="2 · Kodierung ausdrücklich starten" Click="StartAutoMode_Click" IsEnabled="False"/><Button x:Name="StationCheckReadbacksButton" Content="Ergebnis aktualisieren (F8)" Click="CheckReadbacks_Click" IsEnabled="False" ToolTip="SieEncode wertet laufende und finale Readbacks automatisch aus. Diese Schaltfläche fordert nur eine zusätzliche Auswertung an."/><Button x:Name="StationOpenRFiDGearButton" Content="Manuell in RFiDGear öffnen" Click="OpenRFiDGear_Click" IsEnabled="False"/></WrapPanel>
-                <TextBlock x:Name="StationPayloadInfo" Text="Noch keine Payloads vorbereitet." Foreground="#526B70" TextWrapping="Wrap"/>
-              </StackPanel>
-            </GroupBox>
-            <Expander x:Name="StationCompletionStep" Header="5 · Abschluss und Sitzungsverlauf" Background="White" Visibility="Collapsed">
-              <StackPanel Margin="12">
-                <WrapPanel><Button x:Name="StationMarkFailedButton" Content="Unklaren Lauf als Fehler abschließen (F9)" Click="MarkStationFailed_Click" IsEnabled="False" ToolTip="Nur nach bewusster Beurteilung. Der Datensatz wird nicht als erfolgreich gewertet."/><Button x:Name="StationExportButton" Content="Sitzung abschließen und Bericht speichern" Click="ExportStation_Click" IsEnabled="False"/></WrapPanel>
-                <TextBlock x:Name="StationCounts" Text="0 erfolgreich · 0 Fehler · 0 übersprungen" Foreground="#526B70" Margin="0,5"/>
-                <Expander x:Name="StationFailureOptions" Header="Nach Fehler · erneut versuchen oder Nummer überspringen" IsExpanded="False" Margin="0,6,0,0">
-                  <WrapPanel Margin="8,4,0,4"><Button x:Name="StationRetryButton" Content="Fehlernummer erneut versuchen" Click="RetryStation_Click" IsEnabled="False"/><Button x:Name="StationSkipButton" Content="Fehlernummer überspringen" Click="SkipStation_Click" IsEnabled="False"/></WrapPanel>
-                </Expander>
-                <Expander Header="Technische Diagnose · Support" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Margin="0,6,0,0">
-                  <StackPanel Margin="8,4,0,4"><Button x:Name="StationDiagnosticButton" Content="Diagnosepaket speichern" Click="ExportDiagnostic_Click" IsEnabled="False" HorizontalAlignment="Left" ToolTip="Diagnose-ZIP ohne Schlüsselwerte; kann Kartendaten und Readbacks enthalten."/><TextBlock x:Name="StationDiagnosticInfo" Text="Diagnosepaket: noch nicht erzeugt · Shortcut Strg+Umschalt+D" Foreground="#607D86" TextWrapping="Wrap"/></StackPanel>
-                </Expander>
-                <DataGrid x:Name="StationHistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="190"><DataGrid.Columns><DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="90"/><DataGridTextColumn Header="Nummer" Binding="{Binding Number}" Width="150"/><DataGridTextColumn Header="Ergebnis" Binding="{Binding Result}" Width="120"/><DataGridTextColumn Header="Kategorie" Binding="{Binding FailureCategory}" Width="180"/><DataGridTextColumn Header="Details" Binding="{Binding Detail}" Width="*"/></DataGrid.Columns></DataGrid>
-              </StackPanel>
-            </Expander>
-            <GroupBox x:Name="StationTechnicalDetails" Header="Technische Laufdetails · für Fachanwender und Support"><StackPanel><Border x:Name="StationStateBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="14"><StackPanel><TextBlock x:Name="StationState" Text="KEIN PROJEKT" FontSize="18" FontWeight="Bold"/><TextBlock x:Name="StationStateDetail" Text="Wählen Sie zuerst ein Projekt aus." Margin="0,5,0,0" TextWrapping="Wrap"/></StackPanel></Border><TextBlock Text="Freigabe wird nur gemeldet, wenn der vollständige RFiDGear-Lauf korreliert abgeschlossen wurde und alle finalen Verification-Dateien frisch, vollständig und bytegleich sind." Foreground="#8A5A00" Margin="0,10,0,0" TextWrapping="Wrap"/><Expander Header="Keyfreie Task-Ergebnisse und Run-ID-Korrelation" Margin="0,8,0,0"><StackPanel Margin="10"><TextBlock x:Name="StationRunEvidenceInfo" Text="Noch keine strukturierten Task-Ergebnisse." Foreground="#526B70" TextWrapping="Wrap"/><DataGrid x:Name="StationTaskOutcomesGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="260" Margin="0,7,0,0"><DataGrid.Columns><DataGridTextColumn Header="Pos." Binding="{Binding Position}" Width="55"/><DataGridTextColumn Header="Task" Binding="{Binding Index}" Width="65"/><DataGridTextColumn Header="Typ" Binding="{Binding Type}" Width="180"/><DataGridTextColumn Header="Entscheidung" Binding="{Binding Decision}" Width="110"/><DataGridTextColumn Header="Ergebnis" Binding="{Binding Outcome}" Width="110"/><DataGridTextColumn Header="Fehlercode" Binding="{Binding ErrorCode}" Width="130"/><DataGridTextColumn Header="Skip-Grund" Binding="{Binding SkipReason}" Width="*"/></DataGrid.Columns></DataGrid></StackPanel></Expander></StackPanel></GroupBox>
-          </StackPanel></ScrollViewer>
+              <GroupBox x:Name="StationCodingStep" Header="Kartendaten und Kodierung" Visibility="Collapsed" Margin="0,0,0,8" Padding="12,8">
+                <StackPanel>
+                  <Expander x:Name="StationSeriesStep" Header="Einzelkarte · Serienmodus ändern" Margin="4,0,0,6" Visibility="Collapsed" IsExpanded="False">
+                    <StackPanel x:Name="StationSeriesOptions" Margin="10,6,4,0">
+                      <TextBlock Text="Alternativ fortlaufende Nummern oder eine TXT-/CSV-Liste wählen. Der Modus gilt bis zum Sitzungsabschluss." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Modus" Margin="0,0,4,0" VerticalAlignment="Center"/><ComboBox x:Name="StationMode" Grid.Column="1" SelectionChanged="StationMode_SelectionChanged"><ComboBoxItem Content="Einzel" IsSelected="True"/><ComboBoxItem Content="Fortlaufend"/><ComboBoxItem Content="Liste"/></ComboBox>
+                        <TextBlock Grid.Column="2" Text="Nummernfeld" Margin="14,0,4,0" VerticalAlignment="Center"/><ComboBox x:Name="StationSeriesField" Grid.Column="3" DisplayMemberPath="Label" SelectedValuePath="Id"/>
+                      </Grid>
+                      <WrapPanel x:Name="StationSequencePanel" Visibility="Collapsed"><TextBlock Text="Aktuelle Nummer" VerticalAlignment="Center" Width="130"/><TextBox x:Name="StationSequenceValue" Width="220"/><TextBlock Text="Schrittweite" VerticalAlignment="Center" Width="130" Margin="14,0,0,0"/><TextBox x:Name="StationSequenceStep" Text="1" Width="90"/></WrapPanel>
+                      <WrapPanel x:Name="StationListPanel" Visibility="Collapsed"><Button x:Name="StationLoadListButton" Content="TXT / CSV laden" Click="LoadStationList_Click"/><TextBlock x:Name="StationQueueInfo" Text="Keine Liste geladen." VerticalAlignment="Center" Foreground="#607D86" Margin="10,0"/></WrapPanel>
+                    </StackPanel>
+                  </Expander>
+                  <ItemsControl x:Name="StationFieldsControl">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="4,3">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
+                          <TextBlock x:Name="CardFieldLabel" Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                          <TextBox Grid.Column="1" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MaxLength="{Binding MaxLength}" AutomationProperties.LabeledBy="{Binding ElementName=CardFieldLabel}" AutomationProperties.AutomationId="{Binding Id, StringFormat=StationField.{0}}"/>
+                          <StackPanel Grid.Column="2" Margin="10,0,0,0">
+                            <TextBlock Text="{Binding Hint}" Foreground="#607D86" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding LengthFeedback}" Foreground="#526B70" TextWrapping="Wrap"/>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Button x:Name="StationPrepareButton" Content="1 · Daten prüfen und bereitstellen (Enter)" Click="PrepareSession_Click" IsEnabled="False"/>
+                    <TextBlock x:Name="StationPayloadInfo" Grid.Column="1" VerticalAlignment="Center" Text="Noch kein Datensatz vorbereitet." Foreground="#526B70" Margin="4,4,4,2" TextWrapping="Wrap"/>
+                    <Button x:Name="StationStartAutoModeButton" Grid.Column="2" Content="2 · Kodierung ausdrücklich starten" Click="StartAutoMode_Click" IsEnabled="False"/>
+                    <Button x:Name="StationCheckReadbacksButton" Grid.Column="2" Content="Ergebnis aktualisieren (F8)" Click="CheckReadbacks_Click" IsEnabled="False" ToolTip="SieEncode wertet laufende und finale Readbacks automatisch aus. Diese Schaltfläche fordert nur eine zusätzliche Auswertung an."/>
+                  </Grid>
+                  <Button x:Name="StationOpenRFiDGearButton" HorizontalAlignment="Right" Content="Manuell in RFiDGear öffnen" Click="OpenRFiDGear_Click" IsEnabled="False"/>
+                </StackPanel>
+              </GroupBox>
+              <Expander x:Name="StationCompletionStep" Header="Abschluss und Sitzungsverlauf" Background="White" Visibility="Collapsed">
+                <StackPanel Margin="12">
+                  <WrapPanel><Button x:Name="StationMarkFailedButton" Content="Unklaren Lauf als Fehler abschließen (F9)" Click="MarkStationFailed_Click" IsEnabled="False" ToolTip="Nur nach bewusster Beurteilung. Der Datensatz wird nicht als erfolgreich gewertet."/><Button x:Name="StationExportButton" Content="Sitzung abschließen und Bericht speichern" Click="ExportStation_Click" IsEnabled="False"/></WrapPanel>
+                  <TextBlock x:Name="StationCounts" Text="0 erfolgreich · 0 Fehler · 0 übersprungen" Foreground="#526B70" Margin="0,5"/>
+                  <Expander x:Name="StationFailureOptions" Header="Nach Fehler · erneut versuchen oder Nummer überspringen" IsExpanded="False" Margin="0,6,0,0">
+                    <WrapPanel Margin="8,4,0,4"><Button x:Name="StationRetryButton" Content="Fehlernummer erneut versuchen" Click="RetryStation_Click" IsEnabled="False"/><Button x:Name="StationSkipButton" Content="Fehlernummer überspringen" Click="SkipStation_Click" IsEnabled="False"/></WrapPanel>
+                  </Expander>
+                  <Expander Header="Technische Diagnose · Support" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Margin="0,6,0,0">
+                    <StackPanel Margin="8,4,0,4"><Button x:Name="StationDiagnosticButton" Content="Diagnosepaket speichern" Click="ExportDiagnostic_Click" IsEnabled="False" HorizontalAlignment="Left" ToolTip="Diagnose-ZIP ohne Schlüsselwerte; kann Kartendaten und Readbacks enthalten."/><TextBlock x:Name="StationDiagnosticInfo" Text="Diagnosepaket: noch nicht erzeugt · Shortcut Strg+Umschalt+D" Foreground="#607D86" TextWrapping="Wrap"/></StackPanel>
+                  </Expander>
+                  <DataGrid x:Name="StationHistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="190"><DataGrid.Columns><DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="90"/><DataGridTextColumn Header="Nummer" Binding="{Binding Number}" Width="150"/><DataGridTextColumn Header="Ergebnis" Binding="{Binding Result}" Width="120"/><DataGridTextColumn Header="Kategorie" Binding="{Binding FailureCategory}" Width="180"/><DataGridTextColumn Header="Details" Binding="{Binding Detail}" Width="*"/></DataGrid.Columns></DataGrid>
+                </StackPanel>
+              </Expander>
+              <GroupBox x:Name="StationTechnicalDetails" Header="Technische Laufdetails · für Fachanwender und Support"><StackPanel><Border x:Name="StationStateBorder" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="1" CornerRadius="4" Padding="14"><StackPanel><TextBlock x:Name="StationState" Text="KEIN PROJEKT" FontSize="18" FontWeight="Bold"/><TextBlock x:Name="StationStateDetail" Text="Wählen Sie zuerst ein Projekt aus." Margin="0,5,0,0" TextWrapping="Wrap"/></StackPanel></Border><TextBlock Text="Freigabe wird nur gemeldet, wenn der vollständige RFiDGear-Lauf korreliert abgeschlossen wurde und alle finalen Verification-Dateien frisch, vollständig und bytegleich sind." Foreground="#8A5A00" Margin="0,10,0,0" TextWrapping="Wrap"/><Expander Header="Keyfreie Task-Ergebnisse und Run-ID-Korrelation" Margin="0,8,0,0"><StackPanel Margin="10"><TextBlock x:Name="StationRunEvidenceInfo" Text="Noch keine strukturierten Task-Ergebnisse." Foreground="#526B70" TextWrapping="Wrap"/><DataGrid x:Name="StationTaskOutcomesGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="260" Margin="0,7,0,0"><DataGrid.Columns><DataGridTextColumn Header="Pos." Binding="{Binding Position}" Width="55"/><DataGridTextColumn Header="Task" Binding="{Binding Index}" Width="65"/><DataGridTextColumn Header="Typ" Binding="{Binding Type}" Width="180"/><DataGridTextColumn Header="Entscheidung" Binding="{Binding Decision}" Width="110"/><DataGridTextColumn Header="Ergebnis" Binding="{Binding Outcome}" Width="110"/><DataGridTextColumn Header="Fehlercode" Binding="{Binding ErrorCode}" Width="130"/><DataGridTextColumn Header="Skip-Grund" Binding="{Binding SkipReason}" Width="*"/></DataGrid.Columns></DataGrid></StackPanel></Expander></StackPanel></GroupBox>
+            </StackPanel>
+          </ScrollViewer>
         </Grid>
 
         <ScrollViewer x:Name="PageProfiles" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">

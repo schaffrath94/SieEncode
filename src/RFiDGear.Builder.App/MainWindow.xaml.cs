@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private bool operationFinalized;
     private bool operationStartInProgress;
     private string? operationWorkspaceDirectory;
+    private (RFiDGearLaunchResult Launch, bool Manual)? waitingForExit;
     private RFiDGearLaunchResult? codingLaunch;
     private RFiDGearHostRunV1? hostRun;
     private DateTimeOffset? codingTerminalPendingSince;
@@ -228,6 +229,11 @@ public partial class MainWindow : Window
             return;
         }
         Navigate(page);
+        if (sender == TestChooseProjectButton)
+        {
+            ProjectCompareHint.Visibility = Visibility.Visible;
+            ProjectsGrid.Focus();
+        }
         if (sender == HomeWorkplaceButton && page == "Settings") PageSettings.SelectedItem = WorkplaceTab;
     }
 
@@ -260,6 +266,7 @@ public partial class MainWindow : Window
         ProjectAdvancedActions.Visibility = visibility;
         StationProjectPath.Visibility = visibility;
         StationProjectFolderButton.Visibility = visibility;
+        StationOperationInfo.Visibility = visibility;
         EditorTransportSettings.Visibility = visibility;
         EditorAdvancedActions.Visibility = visibility;
         StationDetailedPreflight.Visibility = visibility;
@@ -282,6 +289,7 @@ public partial class MainWindow : Window
         if (editorProject is not null) RefreshProfileBindingStatus();
         else RefreshEditorWorkflow();
         RefreshWorkspaceNavigation();
+        RefreshOperationButtons();
     }
 
     internal static string NormalizeVisibleFieldLabel(string id, string label)
@@ -305,6 +313,8 @@ public partial class MainWindow : Window
         Breadcrumb.Text = "SieEncode / " + PageTitle.Text + (PageTitle.Text == title ? "" : " / " + title);
         BackButton.IsEnabled = navigation.CanGoBack;
         RefreshWorkspaceNavigation();
+        if (page != "Projects") ProjectCompareHint.Visibility = Visibility.Collapsed;
+        if (page is "Station" or "TestStation") RefreshOperationButtons();
         if (page == "Settings")
         {
             PageSettings.SelectedItem = PersonalAccessTab;
@@ -327,15 +337,26 @@ public partial class MainWindow : Window
                 report.Structure is "BELEGT" or "FREMD" or "ERWARTET_VOLLSTAENDIG" or "ERWARTET_TEILWEISE" or "GEMISCHT"));
         if (!complete)
             return ("KARTENZUSTAND UNGEKLÄRT",
-                "Die vollständige, nur lesende Inventur konnte nicht sicher bestätigt werden. Null gemeldete Applications bedeuten in diesem Fall nicht, dass die Karte leer ist. " + report.Summary,
-                "Reader und Karte prüfen, bei Bedarf erneut lesend untersuchen. Keine Formatierung, Vorbereitung oder Kodierung aus diesem Befund ableiten.", false);
+                "Die Inventur ist unvollständig oder widersprüchlich. Die Karte kann Anwendungen enthalten.",
+                "Reader und Karte prüfen und neu analysieren. Keine Formatierung, Vorbereitung oder Kodierung aus diesem Befund ableiten.", false);
         if (HasConfirmedEmptyInventory(report))
             return ("KEINE ANWENDUNGEN ERKANNT · VOLLSTÄNDIG GEPRÜFT",
-                report.Summary + " Der PICC-Schlüsselzustand und die Schreibberechtigung müssen für einen späteren Kartenlauf gesondert geprüft werden.",
-                report.Recommendation, true);
-        return ("ANWENDUNGEN ERKANNT · " + report.ApplicationIds.Count,
-            report.Summary + " Die aufgeführten Applications wurden erkannt; geschützte Dateiinhalte sind dadurch nicht automatisch gelesen.",
-            report.Recommendation, true);
+                "Die Inventur hat keine Anwendungen gefunden. Schlüsselzustand und Schreibberechtigung sind gesondert zu prüfen.",
+                report.ExpectedApplicationIds.Count == 0 && report.CardMode != CardOperationMode.ExtendExisting
+                    ? "Für eine Projektprüfung „Mit einem Projekt vergleichen“ öffnen. Dieser Befund erteilt keine Schreibfreigabe."
+                    : report.Recommendation, true);
+        var detail = report.Structure switch
+        {
+            "FREMD" => "Keine Anwendung passt zur Projektvorlage.",
+            "ERWARTET_TEILWEISE" => "Auf der Karte fehlen erwartete Anwendungen.",
+            "GEMISCHT" => "Auf der Karte liegen auch Anwendungen, die nicht zur Projektvorlage gehören.",
+            "ERWARTET_VOLLSTAENDIG" => "Alle erwarteten Anwendungen sind vorhanden. Dateiinhalte und Zugriffsrechte sind noch ungeprüft.",
+            _ => "Die Inventur zeigt die Anwendungen auf der Karte. Geschützte Dateiinhalte sind noch ungeprüft."
+        };
+        return ("ANWENDUNGEN ERKANNT · " + report.ApplicationIds.Count, detail,
+            report.Structure == "BELEGT" && report.CardMode != CardOperationMode.ExtendExisting
+                ? "Bei Bedarf die Kartendetails öffnen oder die Struktur mit einem Projekt vergleichen."
+                : report.Recommendation, true);
     }
 
     private static bool CanInspectApplicationFiles(CardRecognitionReport? report)
@@ -372,11 +393,12 @@ public partial class MainWindow : Window
             settings.Items.Add(new TreeViewItem { Header = $"Konfiguration änderbar: {FormatBoolean((flags & 8) != 0)}" });
             root.Items.Add(settings);
         }
-        foreach (var aid in report.ApplicationIds)
-            root.Items.Add(new TreeViewItem { Header = $"Application {aid} · für Fileanalyse auswählen", Tag = aid });
         if (HasConfirmedEmptyInventory(report))
             root.Items.Add(new TreeViewItem { Header = "0 Applications · vollständige AID-Inventur autoritativ erfolgreich" });
-        else if (report.State != "RECOGNIZED" || !report.ReadOnly)
+        else if (CanInspectApplicationFiles(report))
+            foreach (var aid in report.ApplicationIds)
+                root.Items.Add(new TreeViewItem { Header = $"Application {aid} · für Fileanalyse auswählen", Tag = aid });
+        else
             root.Items.Add(new TreeViewItem { Header = "AID-Inventur unvollständig oder unbestätigt · Kartenbelegung unbekannt" });
         TestAnalysisTree.Items.Add(root);
     }
@@ -485,7 +507,7 @@ public partial class MainWindow : Window
         if (selectedProject is not null)
         {
             var replacement = projects.FirstOrDefault(entry => string.Equals(entry.SourcePath, selectedProject.SourcePath, StringComparison.OrdinalIgnoreCase));
-            if (replacement is not null) { selectedProject = replacement; ProjectsGrid.SelectedItem = replacement; }
+            if (replacement is not null) { ProjectsGrid.SelectedItem = replacement; SelectProject(replacement); }
             else ClearProjectSelection();
         }
         UpdatePilotOverview();
@@ -499,7 +521,7 @@ public partial class MainWindow : Window
 
     private void SelectProject(ProjectCatalogEntry entry)
     {
-        selectedProject = entry;
+        selectedProject = entry == stationSource && stationProject is not null ? stationProject : entry;
         HomeVaultButton.IsEnabled = true;
         ProjectEditButton.IsEnabled = true;
         ProjectOpenStationButton.IsEnabled = entry.CanOpenStation;
@@ -512,7 +534,6 @@ public partial class MainWindow : Window
         DeleteProjectButton.IsEnabled = !entry.ArtifactOnly;
         ProjectValidationButton.IsEnabled = true;
         ProjectPreflightPanel.Visibility = Visibility.Collapsed;
-        HardwareAcceptancePlanButton.IsEnabled = !entry.ArtifactOnly;
         QuickStartCodingButton.IsEnabled = !entry.ArtifactOnly;
         CurrentProject.Text = entry.Name + " · " + entry.Kind;
         UpdateProjectSelectionInfo(entry);
@@ -520,12 +541,7 @@ public partial class MainWindow : Window
         AcceptancePath.Text = entry.ProjectDirectory;
         ResetAcceptanceView();
         AnalysisSelectedButton.IsEnabled = true;
-        TestProjectInfo.Text = $"Prüfvorlage: {entry.Name} · {entry.BaseProfile}";
-        TestProjectRecognitionButton.IsEnabled = entry.CanOpenStation;
-        TestProjectTransportButton.IsEnabled = entry.CanOpenStation;
-        TestProjectProductiveButton.IsEnabled = entry.CanOpenStation;
-        TestProjectAcceptanceButton.IsEnabled = entry.CanOpenStation;
-        TestHardwarePlanButton.IsEnabled = !entry.ArtifactOnly;
+        RefreshOperationButtons();
         UpdatePilotOverview();
     }
 
@@ -545,12 +561,7 @@ public partial class MainWindow : Window
         QuickStartCodingButton.IsEnabled = false;
         ProjectSelectionInfo.Text = "Projekt auswählen.";
         CurrentProject.Text = "Kein Projekt ausgewählt";
-        TestProjectInfo.Text = "Kein Projekt ausgewählt. Projektlose Analyse ist trotzdem möglich.";
-        TestProjectRecognitionButton.IsEnabled = false;
-        TestProjectTransportButton.IsEnabled = false;
-        TestProjectProductiveButton.IsEnabled = false;
-        TestProjectAcceptanceButton.IsEnabled = false;
-        TestHardwarePlanButton.IsEnabled = false;
+        RefreshOperationButtons();
     }
 
     private void UpdateProjectSelectionInfo(ProjectCatalogEntry entry)
@@ -620,27 +631,57 @@ public partial class MainWindow : Window
         LoadStation(selectedProject);
     }
 
-    private bool LoadStation(ProjectCatalogEntry entry)
+    private bool LoadStation(ProjectCatalogEntry entry, bool forComparison = false)
     {
+        var replacingStation = false;
         try
         {
+            if (operationStartInProgress || waitingForExit is not null)
+                throw new InvalidOperationException("Zuerst den aktuellen RFiDGear-Vorgang abschließen.");
             if (!entry.CanOpenStation)
                 throw new InvalidOperationException(entry.HasCoding
                     ? "Die Kodierstation ist noch nicht bereit. Vault bereitstellen und Projekt vollständig neu bauen."
                     : "Dieses Projekt enthält nur Mastering. Im Projekteditor unter ‚Technische Build-Einstellungen‘ zusätzlich ‚Kodierung‘ aktivieren und neu bauen.");
+            if (!forComparison && preparedSession is not null && StationIsCurrent &&
+                (entry == stationProject || entry == stationSource))
+            {
+                Navigate("Station");
+                return true;
+            }
             if (preparedSession is not null)
                 throw new InvalidOperationException("Eine Kodiersitzung ist noch aktiv. Bitte zuerst Readbacks prüfen oder den Datensatz ausdrücklich als fehlgeschlagen abschließen.");
             RequireNoRunningRFiDGear("Die Kodierstation kann nicht gewechselt werden.");
+            if (seriesService is { Records.Count: > 0 })
+            {
+                if (StationIsCurrent && (entry == stationProject || entry == stationSource))
+                {
+                    if (!forComparison) Navigate("Station");
+                    return true;
+                }
+                if (MessageBox.Show(this, "Beim Projektwechsel wird der aktuelle Sitzungsverlauf aus der Station entfernt. " +
+                        "Die einzelnen Ergebnisse bleiben protokolliert. Möchten Sie ohne zusammenfassenden Bericht wechseln?",
+                        "Offene Kodiersitzung", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    Navigate("Station");
+                    StationCompletionStep.IsExpanded = true;
+                    StationCompletionStep.BringIntoView();
+                    return false;
+                }
+            }
+            replacingStation = true;
+            if (entry == stationProject && stationSource is not null) entry = stationSource;
+            stationSource = stationProject = null;
             SelectProject(entry);
             sessionDefinition = null;
             operationCatalog = null;
             var stationEntry = MaterializeSecureStationEntry(entry);
-            selectedProject = stationEntry;
             var schemaPath = Path.Combine(stationEntry.ProjectDirectory, "coding.schema.json");
             if (!File.Exists(schemaPath)) throw new FileNotFoundException("coding.schema.json fehlt. Das Projekt wurde nicht für Kodierung gebaut.", schemaPath);
             using var schema = JsonDocument.Parse(File.ReadAllText(schemaPath));
             var root = schema.RootElement;
             sessionDefinition = sessionService.Load(stationEntry.ProjectDirectory);
+            stationSource = entry;
+            selectedProject = stationProject = stationEntry;
             string? operationWarning = null;
             try { operationCatalog = operationService.Inspect(stationEntry.ProjectDirectory); }
             catch (Exception exception)
@@ -652,22 +693,12 @@ public partial class MainWindow : Window
             operationFinalized = false;
             codingLaunch = null;
             operationTimer.Stop();
-            lastCardPreflightReport = null;
-            lastCardRecognitionReport = null;
-            // Switching the operational project also changes the expected card/key
-            // context. Do not display an earlier card result as current evidence.
-            lastTestReportPath = null;
-            TestOpenRecognitionResultButton.IsEnabled = false;
-            TestOpenRecognitionResultButton.Visibility = Visibility.Collapsed;
-            TestOpenInventoryPdfButton.IsEnabled = false;
-            TestExportInventoryComparisonButton.IsEnabled = false;
-            TestAnalysisTree.Items.Clear();
-            TestAnalysisTree.Items.Add(new TreeViewItem { Header = "Projekt gewechselt · Karte noch nicht mit diesem Projekt geprüft" });
-            SetTestInspectionPresentation("NEUES PROJEKT · KARTENBEFUND FEHLT",
-                "Die vorherige Kartenanalyse belegt den Status im neu gewählten Projektkontext nicht.",
-                "Transponder vor einer Änderung erneut nur lesend untersuchen und die Projektprüfung beachten.",
-                System.Windows.Media.Brushes.LemonChiffon);
-            StationOpenPreflightResultButton.IsEnabled = false;
+            ResetStationTaskEvidence();
+            ResetInspection("PROJEKT GELADEN · NOCH KEIN BEFUND", $"Prüfvorlage · {stationEntry.Name}. Noch keine Karte untersucht.");
+            StationScroll.ScrollToTop();
+            StationSeriesStep.IsExpanded = StationAdditionalReadOnlyActions.IsExpanded = false;
+            StationAdvancedCardActions.IsExpanded = false;
+            StationProjectMoreActions.IsExpanded = false;
             stationFields.Clear();
             foreach (var field in sessionDefinition.CardFields) stationFields.Add(new CodingFieldInput(field));
             StationSeriesField.ItemsSource = stationFields;
@@ -691,34 +722,27 @@ public partial class MainWindow : Window
             var payloadCount = sessionDefinition.PayloadCount;
             StationProjectName.Text = entry.Name;
             StationProjectPath.Text = stationEntry.ProjectDirectory;
+            StationProjectSummary.Text = (profilesCount == 1 ? "1 Profil" : $"{profilesCount} Profile") + " · " +
+                (stationEntry.SecureOnDemand
+                    ? libraryStationBasis is null ? "geschützte lokale Sitzung" : "Schlüsselbibliothek · geschützte Sitzung · Kartenvorbereitung und Recovery gesperrt"
+                    : entry.ArtifactOnly ? "nur gebautes Projekt" : "vorhandener Build");
             StationProjectInfo.Text = $"{profilesCount} Profil(e) · {payloadCount} Payload(s) · {Path.GetFileName(sessionDefinition.CodingProjectPath)}" +
                 (stationEntry.SecureOnDemand ? " · geschützte lokale Sitzung" : entry.ArtifactOnly ? " · nur gebautes Projekt" : entry.HasVault ? " · Neubau mit Vault möglich" : " · vorhandener Build nutzbar, Neubau ohne Vault gesperrt") +
                 (stationEntry.HasRecognition ? " · Transponder-Erkennung verfügbar" : " · Altbuild ohne Transponder-Erkennung") +
                 (libraryStationBasis is { } basis ? $" · Bibliotheksrevision {basis.Library.CatalogRevision} · Gruppenstand {basis.Library.Policy.Revision} · {basis.SyncStatus}" : "");
             StationRecognitionButton.Visibility = stationEntry.HasRecognition ? Visibility.Visible : Visibility.Collapsed;
             StationLegacyTransportButton.Visibility = stationEntry.HasRecognition ? Visibility.Collapsed : Visibility.Visible;
-            StationOpenRecognitionResultButton.Visibility = stationEntry.HasRecognition ? Visibility.Visible : Visibility.Collapsed;
             StationCardStepExplanation.Text = stationEntry.HasRecognition
-                ? "Zuerst den Transponder erkennen: SieEncode inventarisiert alle Applications und prüft bekannte PICC-Zugänge, ohne die Karte zu verändern. Nur 0 erfolgreich inventarisierte Applications gelten als leer."
-                : "Dieses Altprojekt besitzt noch keine vollständige Transponder-Erkennung. Die sichtbare Ersatzprüfung liest ausschließlich die sechs erwarteten Projektdateien mit Transportzugängen. Sie verändert die Karte nicht; einen vollständig leeren Transponder kann sie nur zusammen mit dem detaillierten Laufnachweis erkennen.";
-            StationProjectFolderButton.IsEnabled = true;
-            StationCardStep.Visibility = Visibility.Visible;
-            StationSeriesStep.Visibility = Visibility.Visible;
-            StationCodingStep.Visibility = Visibility.Visible;
+                ? "Eine Karte auflegen. Die Erkennung liest die Anwendungen und prüft bekannte Kartenzugänge."
+                : "Dieses Projekt kann nur die erwarteten Dateien lesen. Es kann keine leere Karte bestätigen.";
             StationCompletionStep.Visibility = Visibility.Visible;
             StationCompletionStep.IsExpanded = false;
             StationFailureOptions.IsExpanded = false;
             StationMasteringStep.IsExpanded = false;
-            StationPreflightButton.IsEnabled = true;
-            StationPrepareButton.IsEnabled = true;
-            StationOpenRFiDGearButton.IsEnabled = false;
-            StationStartAutoModeButton.IsEnabled = false;
             StationCheckReadbacksButton.IsEnabled = false;
-            RefreshOperationButtons();
             StationOperationInfo.Text = operationWarning ?? (operationCatalog.Operations.Count == 0
                 ? "Keine Mastering-, Kartenprüfungs- oder Recovery-Artefakte gefunden."
                 : $"{operationCatalog.Operations.Count} geprüfte Betriebsaktion(en) verfügbar · kein Lauf gestartet.");
-            StationPayloadInfo.Text = stationFields.Count == 0 ? "Keine kartenspezifischen Eingaben erforderlich." : $"{stationFields.Count} Kartenfeld(er) aus coding.schema.json geladen.";
             StationState.Text = "PROJEKT GELADEN";
             StationStateDetail.Text = entry.ArtifactOnly
                 ? "Sitzungswerte eingeben und Payloads vorbereiten. Das gebaute Altprojekt funktioniert ohne erneute Abfrage produktiver Schlüssel."
@@ -726,21 +750,19 @@ public partial class MainWindow : Window
                     ? "Kompatibler Altbuild: Kartenprüfung, Mastering und Kodierung bleiben verfügbar. Nur die neuere Funktion „Transponder erkennen“ fehlt."
                 : "Vor dem Start Projektprüfung ausführen, anschließend Sitzungswerte validieren und Payloads vorbereiten.";
             StationStateBorder.Background = System.Windows.Media.Brushes.Honeydew;
-            SetStationGuidance("PROJEKT GELADEN – ZUERST PRÜFEN",
-                $"Das Projekt „{entry.Name}“ ist ausgewählt. Noch wurde keine Karte für einen Kodierlauf freigegeben.",
-                "„Projekt prüfen“ wählen. Danach Kartendaten eingeben und mit Schritt 1 bereitstellen.",
-                $"{profilesCount} Profil(e) · {payloadCount} erwartete Payload(s)", System.Windows.Media.Brushes.LemonChiffon);
-            Navigate("Station");
+            SetStationGuidance("PROJEKT GELADEN",
+                "Die Projektprüfung benötigt keine Karte.",
+                "„Projekt prüfen“ wählen. Danach die Karte nur lesend prüfen.",
+                $"{profilesCount} Profil(e) · {payloadCount} erwartete Payload(s)", System.Windows.Media.Brushes.AliceBlue, StationPreflightButton);
+            if (forComparison) RefreshOperationButtons();
+            else Navigate("Station");
             SetStatus("Kodierstation geladen: " + entry.Name);
             UpdatePilotOverview();
             return true;
         }
         catch (Exception exception)
         {
-            projectSecretServer?.Dispose();
-            projectSecretServer = null;
-            secureOperationalSession?.Dispose();
-            secureOperationalSession = null;
+            if (replacingStation) ShowStationLoadFailure();
             ShowError(exception);
             return false;
         }
@@ -818,32 +840,33 @@ public partial class MainWindow : Window
 
     private void RefreshOperationButtons()
     {
-        bool Has(RFiDGearOperationKind kind) => operationCatalog?.Find(kind) is not null;
+        bool Has(RFiDGearOperationKind kind) => StationIsCurrent && operationCatalog?.Find(kind) is not null;
         var executable = File.Exists(settings.RFiDGear.ExecutablePath);
         var projectLaunch = executable && rfidgearCapabilities?.Has(RFiDGearCapabilityId.CustomProjectFile) == true;
         var autorun = executable && rfidgearCapabilities?.Has(RFiDGearCapabilityId.AutorunOnce) == true;
         var editable = selectedProject is { ArtifactOnly: false };
         var running = operationStartInProgress || operationSession is { Operation.Autorun: true } && !operationFinalized;
-        var trackedProcessRunning = CurrentTrackedLaunch() is not null;
+        var trackedProcessRunning = waitingForExit is not null || CurrentTrackedLaunch() is not null;
         var operationAvailable = !running && !trackedProcessRunning &&
             preparedSession is null && hostRun is null && codingLaunch is null;
-        // An unfinished or still-running host must never invite a fresh dataset.
-        StationPrepareButton.IsEnabled = sessionDefinition is not null && selectedProject is not null && operationAvailable;
-        StationMarkFailedButton.IsEnabled = CanOperatorMarkFailed(preparedSession is not null, trackedProcessRunning);
-        var extension = IsSelectedExtensionProject();
-        var productiveExpectationAvailable = selectedProject is not null &&
-            File.Exists(Path.Combine(selectedProject.ProjectDirectory, "card_preflight", "expected-card.json"));
-        StationMasteringManualButton.IsEnabled = libraryStationBasis is null && operationAvailable && projectLaunch && Has(RFiDGearOperationKind.MasteringManual) &&
-            (!extension || lastCardRecognitionReport?.Report.ExtensionEligible == true);
+        UpdateStationControls(operationAvailable, running, trackedProcessRunning, autorun);
+        var extension = StationIsCurrent && IsSelectedExtensionProject();
+        var productiveExpectationAvailable = HasProductiveExpectation();
+        var extensionAllowed = !extension || inspectionWithProject &&
+            lastCardRecognitionReport?.Report is { ExtensionEligible: true } extensionReport && DescribeCardInspection(extensionReport).Complete;
+        StationMasteringManualButton.IsEnabled = libraryStationBasis is null && operationAvailable && projectLaunch &&
+            Has(RFiDGearOperationKind.MasteringManual) && extensionAllowed;
         StationMasteringAutoButton.Content = extension ? "Neue Applications vorbereiten" : "Transponder vorbereiten";
         StationMasteringManualButton.Content = extension ? "Erweiterung manuell öffnen" : "Mastering manuell öffnen";
-        StationMasteringAutoButton.IsEnabled = libraryStationBasis is null && operationAvailable && autorun && editable && Has(RFiDGearOperationKind.MasteringAutorun) &&
-            (!extension || lastCardRecognitionReport?.Report.ExtensionEligible == true);
+        StationMasteringAutoButton.IsEnabled = libraryStationBasis is null && operationAvailable && autorun && editable &&
+            Has(RFiDGearOperationKind.MasteringAutorun) && extensionAllowed;
         StationPreflightTransportButton.IsEnabled = operationAvailable && autorun && Has(RFiDGearOperationKind.CardPreflightTransport);
         StationRecognitionButton.IsEnabled = operationAvailable && autorun && Has(RFiDGearOperationKind.CardRecognitionReadOnly);
-        StationReadProjectContentButton.IsEnabled = operationAvailable && autorun && selectedProject is not null &&
-            lastCardRecognitionReport?.Report is { State: "RECOGNIZED", ExpectedApplicationIds.Count: > 0 } &&
-            (Has(RFiDGearOperationKind.CardPreflightTransport) || Has(RFiDGearOperationKind.CardPreflightProductive));
+        StationReadProjectContentButton.IsEnabled = operationAvailable && autorun && inspectionWithProject &&
+            lastCardRecognitionReport?.Report is { ExpectedApplicationIds.Count: > 0 } recognition &&
+            DescribeCardInspection(recognition).Complete &&
+            (Has(RFiDGearOperationKind.CardPreflightTransport) || productiveExpectationAvailable && Has(RFiDGearOperationKind.CardPreflightProductive));
+        StationAdditionalReadOnlyActions.Visibility = ShowWhen(settings.ExpertMode || StationReadProjectContentButton.IsEnabled);
         StationLegacyTransportButton.IsEnabled = selectedProject is { HasRecognition: false } && StationPreflightTransportButton.IsEnabled;
         StationPreflightProductiveButton.IsEnabled = operationAvailable && autorun && productiveExpectationAvailable && Has(RFiDGearOperationKind.CardPreflightProductive);
         StationApplicationAcceptanceButton.IsEnabled = operationAvailable && autorun &&
@@ -856,9 +879,9 @@ public partial class MainWindow : Window
         StationRecoveryTransportButton.IsEnabled = libraryStationBasis is null && !extension && operationAvailable && autorun && editable && Has(RFiDGearOperationKind.RecoveryTransport);
         StationRecoveryProductiveButton.IsEnabled = libraryStationBasis is null && !extension && operationAvailable && autorun && editable && Has(RFiDGearOperationKind.RecoveryProductive);
         StationExtensionRollbackButton.IsEnabled = libraryStationBasis is null && extension && operationAvailable && autorun && editable && Has(RFiDGearOperationKind.ExtensionRollback);
-        StationRefreshOperationButton.IsEnabled = running;
-        StationCloseRFiDGearButton.IsEnabled = CurrentTrackedLaunch() is { } launch && processProbe.IsRunning(launch);
-        TestRefreshOperationButton.IsEnabled = running;
+        StationRefreshOperationButton.IsEnabled = !operationStartInProgress && running;
+        StationCloseRFiDGearButton.IsEnabled = !running && trackedProcessRunning;
+        TestRefreshOperationButton.IsEnabled = StationRefreshOperationButton.IsEnabled;
         TestCloseRFiDGearButton.IsEnabled = StationCloseRFiDGearButton.IsEnabled;
         TestAnalyzeCardButton.IsEnabled = operationAvailable && autorun;
         TestFormatCardButton.IsEnabled = operationAvailable && autorun;
@@ -871,10 +894,7 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         TestOpenInventoryPdfButton.IsEnabled = LatestInventoryPdfPath() is not null;
         TestExportInventoryComparisonButton.IsEnabled = TestOpenInventoryPdfButton.IsEnabled;
-        TestProjectRecognitionButton.IsEnabled = selectedProject is not null && operationAvailable && autorun && Has(RFiDGearOperationKind.CardRecognitionReadOnly);
-        TestProjectTransportButton.IsEnabled = selectedProject is not null && operationAvailable && autorun && Has(RFiDGearOperationKind.CardPreflightTransport);
-        TestProjectProductiveButton.IsEnabled = selectedProject is not null && operationAvailable && autorun && productiveExpectationAvailable && Has(RFiDGearOperationKind.CardPreflightProductive);
-        TestProjectAcceptanceButton.IsEnabled = selectedProject is not null && operationAvailable && autorun && Has(RFiDGearOperationKind.ApplicationAcceptanceProductive);
+        UpdateProjectComparison(operationAvailable, autorun, productiveExpectationAvailable);
         UpdateStationActionEmphasis();
     }
 
@@ -900,7 +920,8 @@ public partial class MainWindow : Window
     private async void CardRecognition_Click(object sender, RoutedEventArgs e) => await StartOperationAsync(RFiDGearOperationKind.CardRecognitionReadOnly);
     private async void ReadProjectCardContent_Click(object sender, RoutedEventArgs e)
     {
-        if (lastCardRecognitionReport?.Report is not { State: "RECOGNIZED" } report)
+        if (!inspectionWithProject || lastCardRecognitionReport?.Report is not { ExpectedApplicationIds.Count: > 0 } report ||
+            !DescribeCardInspection(report).Complete)
         {
             SetStatus("Bitte zuerst denselben Transponder erkennen.", true);
             return;
@@ -916,35 +937,45 @@ public partial class MainWindow : Window
 
     private async void TestProjectRecognition_Click(object sender, RoutedEventArgs e)
     {
-        if (!PrepareSelectedProjectForTest()) return;
+        if (!PrepareSelectedProjectForTest(TestProjectRecognitionButton)) return;
         await StartOperationAsync(RFiDGearOperationKind.CardRecognitionReadOnly);
     }
 
     private async void TestProjectTransport_Click(object sender, RoutedEventArgs e)
     {
-        if (!PrepareSelectedProjectForTest()) return;
+        if (!PrepareSelectedProjectForTest(TestProjectTransportButton)) return;
         await StartOperationAsync(RFiDGearOperationKind.CardPreflightTransport);
     }
 
     private async void TestProjectProductive_Click(object sender, RoutedEventArgs e)
     {
-        if (!PrepareSelectedProjectForTest()) return;
+        if (!PrepareSelectedProjectForTest(TestProjectProductiveButton)) return;
         await StartOperationAsync(RFiDGearOperationKind.CardPreflightProductive);
     }
 
     private async void TestProjectAcceptance_Click(object sender, RoutedEventArgs e)
     {
-        if (!PrepareSelectedProjectForTest()) return;
+        if (!PrepareSelectedProjectForTest(TestProjectAcceptanceButton)) return;
         await StartOperationAsync(RFiDGearOperationKind.ApplicationAcceptanceProductive);
     }
 
-    private bool PrepareSelectedProjectForTest()
+    private bool PrepareSelectedProjectForTest(Button requested)
     {
         var entry = selectedProject;
         if (entry is null) { SetStatus("Bitte zuerst ein Projekt als Prüfvorlage auswählen.", true); return false; }
-        if (!LoadStation(entry)) return false;
-        Navigate("TestStation");
-        return true;
+        if (operationStartInProgress || waitingForExit is not null || preparedSession is not null || CurrentTrackedLaunch() is not null ||
+            operationSession is { Operation.Autorun: true } && !operationFinalized)
+        {
+            SetStatus("Zuerst den laufenden Vorgang abschließen.", true);
+            return false;
+        }
+        // Rechecking the same template must not wipe the operator's fields, list or session history.
+        if (!StationIsCurrent && !LoadStation(entry, forComparison: true)) return false;
+        // A protected project exposes its actual operations only after materialization.
+        RefreshOperationButtons();
+        if (requested.IsEnabled) return true;
+        SetStatus("Diese Prüfung ist für den geladenen Projektstand nicht verfügbar. Bitte Prüfvorlage und RFiDGear prüfen.", true);
+        return false;
     }
 
     private async void DeepAnalyzeApplication_Click(object sender, RoutedEventArgs e)
@@ -960,7 +991,8 @@ public partial class MainWindow : Window
             var capabilities = new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath);
             if (!capabilities.Has(RFiDGearCapabilityId.ApplicationFileInventory))
                 throw new InvalidOperationException("Die konfigurierte Runtime besitzt keine ausführbare Application-/File-Inventur.");
-            var dialog = new ApplicationInspectionDialog(recognition.ApplicationIds) { Owner = this };
+            var selectedAid = (TestAnalysisTree.SelectedItem as TreeViewItem)?.Tag as string;
+            var dialog = new ApplicationInspectionDialog(recognition.ApplicationIds, selectedAid) { Owner = this };
             if (dialog.ShowDialog() != true || dialog.Request is null) return;
 
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SieEncode", "TestStation",
@@ -982,14 +1014,21 @@ public partial class MainWindow : Window
             operationWorkspaceDirectory = root;
             pending = hostContractService.Begin(root, projectPath, operation.Label, RFiDGearHostModeV1.Autorun,
                 operation.Tasks, capabilities, operation: HostOperation(operation.Kind));
+            // The chosen file read is an independent probe. Preserve the AID list
+            // for further inspection but never carry forward project write eligibility.
+            inspectionWithProject = false;
+            lastTestReportPath = null;
+            TestOpenRecognitionResultButton.Visibility = Visibility.Collapsed;
+            TestOpenInventoryPdfButton.IsEnabled = TestExportInventoryComparisonButton.IsEnabled = false;
+            TestInspectionContext.Visibility = TestInventoryOverview.Visibility = Visibility.Collapsed;
+            PopulateTestAnalysisTree(recognition);
+            SetTestInspectionPresentation("APPLICATION WIRD GELESEN", $"AID · {dialog.Request.Aid}",
+                "Karte bis zum Ergebnis liegen lassen.", System.Windows.Media.Brushes.LemonChiffon);
+            PageTestStation.ScrollToTop();
             operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation, secretServer: toolSecretServer);
             operationHostRun = pending;
             _ = hostContractService.MarkRunning(operationHostRun, operationSession.Launch);
             operationFinalized = false;
-            SetTestInspectionPresentation("APPLICATION WIRD GELESEN",
-                "Die ausgewählte Application wird nur lesend untersucht. Bis zur abgeschlossenen Auswertung sind die File-Eigenschaften und Inhalte dieses Vorgangs noch ungeklärt.",
-                "Karte liegen lassen. Bei nicht lesbaren Files den Zugriffsstatus prüfen, niemals leere Inhalte unterstellen.",
-                System.Windows.Media.Brushes.LemonChiffon);
             operationTimer.Start();
             TestAnalysisInfo.Text = $"AID {dialog.Request.Aid} wird nur lesend inventarisiert · Transponder liegen lassen.";
             SetStatus("Vertiefte Application-Inventur gestartet.");
@@ -998,6 +1037,7 @@ public partial class MainWindow : Window
         {
             if (pending is not null && operationHostRun is null)
                 try { _ = hostContractService.FailStart(pending, "RFiDGear-Prozessstart"); } catch { }
+            if (pending is not null) ShowUnconfirmedOperation();
             ShowError(exception);
         }
         finally { EndOperationStart(); }
@@ -1035,21 +1075,11 @@ public partial class MainWindow : Window
             operationWorkspaceDirectory = root;
             pending = hostContractService.Begin(root, projectPath, operation.Label, RFiDGearHostModeV1.Autorun,
                 operation.Tasks, capabilities, operation: HostOperation(operation.Kind));
+            ResetInspection("KARTENZUSTAND UNGEKLÄRT", "Formatierung wird gestartet. Eine neue Inventur ist erforderlich.");
             operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation, secretServer: toolSecretServer);
             operationHostRun = pending;
             _ = hostContractService.MarkRunning(operationHostRun, operationSession.Launch);
             operationFinalized = false;
-            // A destructive operation invalidates the previous visual card inspection.
-            // Do not keep a previous AID list or an old "empty" claim as current evidence.
-            lastCardRecognitionReport = null;
-            lastTestReportPath = null;
-            TestOpenRecognitionResultButton.IsEnabled = false;
-            TestOpenInventoryPdfButton.IsEnabled = false;
-            TestExportInventoryComparisonButton.IsEnabled = false;
-            TestDeepAnalyzeButton.IsEnabled = false;
-            TestDeepAnalyzeButton.Visibility = Visibility.Collapsed;
-            TestAnalysisTree.Items.Clear();
-            TestAnalysisTree.Items.Add(new TreeViewItem { Header = "Früherer Kartenbefund nicht mehr gültig · Formatierung läuft" });
             SetTestInspectionPresentation("KARTENZUSTAND UNGEKLÄRT · FORMATIERUNG LÄUFT",
                 "Die Wartungsaktion kann die Kartenstruktur verändern. Eine frühere Untersuchung beschreibt nicht mehr sicher den aktuellen Transponder.",
                 "Karte bis zum terminalen Ergebnis liegen lassen. Danach vor jeder weiteren Bewertung frisch nur lesend untersuchen.",
@@ -1062,7 +1092,8 @@ public partial class MainWindow : Window
         catch (Exception exception)
         {
             if (pending is not null && operationHostRun is null)
-                try { _ = hostContractService.FailStart(pending, "RFiDGear-Prozessstart"); } catch { }
+            if (pending is not null) ShowUnconfirmedOperation();
+            ShowError(exception);
             ShowError(exception);
         }
         finally { EndOperationStart(); }
@@ -1079,11 +1110,15 @@ public partial class MainWindow : Window
         RFiDGearHostRunV1? pendingOperationHostRun = null;
         try
         {
+            RequireStationContext();
             RequireNoRunningRFiDGear("Eine weitere RFiDGear-Aktion kann nicht gestartet werden.");
             var operation = operationCatalog?.Find(kind) ?? throw new InvalidOperationException("Diese Betriebsaktion ist für das geladene Projekt nicht verfügbar.");
+            if (kind == RFiDGearOperationKind.CardPreflightProductive && !HasProductiveExpectation())
+                throw new InvalidOperationException("Die Sollwerte für die Produktivprüfung fehlen. Bitte den Projektstand prüfen.");
             if (IsSelectedExtensionProject() &&
                 operation.Kind is (RFiDGearOperationKind.MasteringManual or RFiDGearOperationKind.MasteringAutorun) &&
-                lastCardRecognitionReport?.Report.ExtensionEligible != true)
+                (!inspectionWithProject || lastCardRecognitionReport?.Report is not { ExtensionEligible: true } extensionReport ||
+                    !DescribeCardInspection(extensionReport).Complete))
                 throw new InvalidOperationException("Erweiterung gesperrt. Zuerst denselben Transponder mit ‚Transponder erkennen‘ prüfen. Nur eine autoritative AID-Inventur mit erlaubtem Create/Delete ohne PICC-Masterkey gibt das Hinzufügen der neuen Applications frei.");
             RFiDGearCapabilityReport? operationCapabilities = null;
             if (operation.Autorun)
@@ -1140,11 +1175,20 @@ public partial class MainWindow : Window
             pendingOperationHostRun = hostContractService.Begin(selectedProject.ProjectDirectory, operation.ProjectPath,
                 selectedProject.Name, operation.Autorun ? RFiDGearHostModeV1.Autorun : RFiDGearHostModeV1.Open,
                 operation.Tasks, operationCapabilities, operation: HostOperation(operation.Kind));
+            if (operation.ReadOnly) BeginReading(operation.Label, project: true);
+            else
+            {
+                ResetInspection("KARTENZUSTAND UNGEKLÄRT", "Eine Kartenaktion kann den früheren Befund verändert haben.");
+                SetStationGuidance("KARTENAKTION GESTARTET", operation.Label,
+                    "Karte bis zum Abschluss liegen lassen. Der Start bestätigt noch kein Ergebnis.",
+                    "RFiDGear · Auswertung steht aus", System.Windows.Media.Brushes.LemonChiffon);
+            }
             operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation, secretServer: projectSecretServer);
             operationHostRun = pendingOperationHostRun;
             _ = hostContractService.MarkRunning(operationHostRun, operationSession.Launch);
             operationFinalized = !operation.Autorun;
-            if (operation.Autorun) operationTimer.Start(); else operationTimer.Stop();
+            if (operation.Autorun) operationTimer.Start();
+            else WaitForRuntimeExit(operationSession.Launch, manual: true);
             RefreshOperationButtons();
             StationState.Text = operation.Autorun ? "RFIDGEAR-LAUF GESTARTET" : "RFIDGEAR MANUELL GEÖFFNET";
             StationStateDetail.Text = operation.Autorun
@@ -1158,6 +1202,7 @@ public partial class MainWindow : Window
         {
             if (pendingOperationHostRun is not null && operationHostRun is null)
                 try { _ = hostContractService.FailStart(pendingOperationHostRun, "RFiDGear-Prozessstart"); } catch { }
+            if (pendingOperationHostRun is not null) ShowUnconfirmedOperation();
             ShowError(exception);
         }
         finally { EndOperationStart(); }
@@ -1191,46 +1236,31 @@ public partial class MainWindow : Window
             operationWorkspaceDirectory = root;
             pendingOperationHostRun = hostContractService.Begin(root, projectPath, "Projektlose Transponderanalyse",
                 RFiDGearHostModeV1.Autorun, operation.Tasks, capabilities, operation: HostOperation(operation.Kind));
+            BeginReading("Transponderanalyse", project: false);
             operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation);
             operationHostRun = pendingOperationHostRun;
             _ = hostContractService.MarkRunning(operationHostRun, operationSession.Launch);
             operationFinalized = false;
-            lastCardRecognitionReport = null;
-            lastTestReportPath = null;
-            TestOpenRecognitionResultButton.IsEnabled = false;
-            TestOpenRecognitionResultButton.Visibility = Visibility.Collapsed;
-            TestOpenInventoryPdfButton.IsEnabled = false;
-            TestExportInventoryComparisonButton.IsEnabled = false;
-            TestDeepAnalyzeButton.IsEnabled = false;
-            TestDeepAnalyzeButton.Visibility = Visibility.Collapsed;
-            TestAnalysisTree.Items.Clear();
-            TestAnalysisTree.Items.Add(new TreeViewItem { Header = "Analyse läuft · noch kein gültiger Kartenbefund" });
-            SetTestInspectionPresentation("LESEVORGANG LÄUFT",
-                "SieEncode inventarisiert die Karte nur lesend. Bisher gibt es für diesen Vorgang noch keinen bestätigten Kartenstatus.",
-                "Transponder bis zum Abschluss liegen lassen und nicht für eine andere Aktion verwenden.",
-                System.Windows.Media.Brushes.LemonChiffon);
             operationTimer.Start();
             Navigate("TestStation");
-            StationCardStep.Visibility = Visibility.Visible;
             StationState.Text = "TRANSPONDERANALYSE LÄUFT";
             StationStateDetail.Text = $"Prozess {operationSession.Launch.ProcessId} · strikt lesend · ohne Projekt";
             StationStateBorder.Background = System.Windows.Media.Brushes.LemonChiffon;
-            SetStationGuidance("TRANSPONDER LIEGEN LASSEN", "SieEncode inventarisiert die Karte und prüft die Standard-PICC-Zugänge.",
-                "Bis zum Ergebnis weder Karte noch Reader bewegen.", "Projektlose Nur-Lese-Analyse", System.Windows.Media.Brushes.LemonChiffon);
-            TestAnalysisInfo.Text = "Analyse läuft · Transponder bis zum Ergebnis liegen lassen.";
         }
         catch (Exception exception)
         {
             if (pendingOperationHostRun is not null && operationHostRun is null)
                 try { _ = hostContractService.FailStart(pendingOperationHostRun, "RFiDGear-Prozessstart"); } catch { }
+            if (pendingOperationHostRun is not null) ShowUnconfirmedOperation();
             ShowError(exception);
         }
         finally { EndOperationStart(); }
     }
 
-    private bool TryBeginOperationStart()
+    private bool TryBeginOperationStart(bool coding = false)
     {
-        if (operationStartInProgress) return false;
+        if (operationStartInProgress || waitingForExit is not null || (!coding && preparedSession is not null) ||
+            operationSession is { Operation.Autorun: true } && !operationFinalized) return false;
         operationStartInProgress = true;
         RefreshOperationButtons();
         return true;
@@ -1245,7 +1275,7 @@ public partial class MainWindow : Window
     private void RefreshOperation_Click(object sender, RoutedEventArgs e)
     {
         try { UpdateOperationStatus(); }
-        catch (Exception exception) { ShowError(exception); }
+        catch (Exception exception) { ShowUnconfirmedOperation(); ShowError(exception); }
     }
 
     private void CloseRFiDGear_Click(object sender, RoutedEventArgs e)
@@ -1264,16 +1294,13 @@ public partial class MainWindow : Window
             }
             if (result.Completed)
             {
-                ClearCompletedLaunch(launch);
-                if (operationHostRun is not null && operationSession?.Launch.ProcessId == launch.ProcessId)
+                if (waitingForExit is not null) FinishRuntimeExit(launch);
+                else
                 {
-                    _ = hostContractService.Cancel(operationHostRun, launch.ProcessId, "Manuell geöffnete RFiDGear-Operation wurde geschlossen.");
-                    operationHostRun = null;
+                    ClearCompletedLaunch(launch);
+                    RefreshOperationButtons();
+                    StationGuidanceEvidence.Text += " · Runtime beendet";
                 }
-                RefreshOperationButtons();
-                StationGuidanceExplanation.Text += " RFiDGear ist jetzt beendet.";
-                StationGuidanceNextAction.Text = "RFiDGear wurde nach Ihrer Bestätigung beendet. " + StationGuidanceNextAction.Text;
-                StationGuidanceEvidence.Text += " · Runtime beendet";
                 SetStatus(result.Message);
             }
         }
@@ -1292,12 +1319,39 @@ public partial class MainWindow : Window
         if (codingLaunch?.ProcessId == launch.ProcessId) codingLaunch = null;
     }
 
+    private void WaitForRuntimeExit(RFiDGearLaunchResult launch, bool manual)
+    {
+        waitingForExit = (launch, manual);
+        operationTimer.Start();
+        RefreshOperationButtons();
+    }
+
+    private void FinishRuntimeExit(RFiDGearLaunchResult launch)
+    {
+        if (waitingForExit is not { } pending || pending.Launch != launch) return;
+        operationTimer.Stop();
+        if (pending.Manual && operationHostRun is not null && operationSession?.Launch == launch)
+        {
+            _ = hostContractService.Cancel(operationHostRun, launch.ProcessId, "Manuell geöffnete RFiDGear-Operation wurde geschlossen.");
+            operationHostRun = null;
+        }
+        var quickStart = pending.Manual && codingLaunch == launch;
+        waitingForExit = null;
+        ClearCompletedLaunch(launch);
+        if (pending.Manual)
+        {
+            SetStationGuidance("RFIDGEAR GESCHLOSSEN", "Das Schließen eines manuellen Laufs bestätigt keinen Kartenstatus.",
+                "Vor dem nächsten Schritt die Karte nur lesend prüfen.", "Kein automatischer Erfolgsnachweis.",
+                System.Windows.Media.Brushes.LemonChiffon, StationRecognitionButton);
+        }
+        else StationGuidanceEvidence.Text += " · Runtime beendet";
+        RefreshOperationButtons();
+        if (quickStart && currentPage == "Station" && StationIsCurrent && StationPrepareButton.IsEnabled)
+            FocusPrimaryStationInput();
+    }
+
     private RFiDGearProcessCompletionResult CloseTerminalRFiDGearAutomatically(RFiDGearLaunchResult launch)
     {
-        var previousTitle = StationGuidanceTitle.Text;
-        var previousExplanation = StationGuidanceExplanation.Text;
-        var previousNextAction = StationGuidanceNextAction.Text;
-        var previousEvidence = StationGuidanceEvidence.Text;
         RFiDGearProcessCompletionResult result;
         try
         {
@@ -1311,17 +1365,12 @@ public partial class MainWindow : Window
         if (result.Completed)
         {
             ClearCompletedLaunch(launch);
-            StationGuidanceExplanation.Text = previousExplanation + " RFiDGear ist jetzt beendet.";
-            StationGuidanceNextAction.Text = "RFiDGear wurde nach der gesicherten Auswertung automatisch geschlossen. " + previousNextAction;
-            StationGuidanceEvidence.Text = previousEvidence + " · Runtime beendet";
+            StationGuidanceEvidence.Text += " · RFiDGear automatisch beendet";
         }
         else
         {
-            StationGuidanceTitle.Text = previousTitle + " · RFIDGEAR NOCH OFFEN";
-            StationGuidanceExplanation.Text = previousExplanation + " Der RFiDGear-Prozess konnte nicht regulär geschlossen werden.";
-            StationGuidanceNextAction.Text = "Karte und Datensatz nicht wechseln. RFiDGear regulär schließen oder „RFiDGear-Prozess abschließen“ wählen; erst danach: " + previousNextAction;
-            StationGuidanceEvidence.Text = previousEvidence + " · Runtime offen: " + result.Message;
-            StationGuidanceBorder.Background = System.Windows.Media.Brushes.LemonChiffon;
+            StationGuidanceEvidence.Text += " · Automatisches Schließen fehlgeschlagen · " + result.Message;
+            WaitForRuntimeExit(launch, manual: false);
         }
         RefreshOperationButtons();
         return result;
@@ -1331,6 +1380,11 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (waitingForExit is { } pending)
+            {
+                if (!processProbe.IsRunning(pending.Launch)) FinishRuntimeExit(pending.Launch);
+                return;
+            }
             if (operationSession is { Operation.Autorun: true } && !operationFinalized)
                 UpdateOperationStatus();
             else if (preparedSession is not null && codingLaunch is not null)
@@ -1341,12 +1395,7 @@ public partial class MainWindow : Window
         catch (Exception exception)
         {
             operationTimer.Stop();
-            if (operationSession?.Operation.Kind is RFiDGearOperationKind.CardRecognitionReadOnly or
-                RFiDGearOperationKind.ApplicationInventoryReadOnly or RFiDGearOperationKind.CardFormatStandalone)
-                SetTestInspectionPresentation("UNTERSUCHUNGSERGEBNIS NICHT AUSWERTBAR",
-                    "Der laufende Vorgang konnte von SieEncode nicht sicher zu Ende ausgewertet werden. Ein früherer Bericht belegt nicht den aktuellen Kartenzustand.",
-                    "Transponder nicht verändern. Zuerst prüfen, ob RFiDGear noch läuft, und den technischen Laufstatus klären. Erst danach bei Bedarf neu lesend untersuchen.",
-                    System.Windows.Media.Brushes.MistyRose);
+            if (operationSession is not null && preparedSession is null) ShowUnconfirmedOperation();
             ShowError(exception);
         }
     }
@@ -1377,67 +1426,43 @@ public partial class MainWindow : Window
                 operationTimer.Stop();
                 if (operationHostRun is null) throw new InvalidOperationException("Korrelierter Host-Vertragslauf für die RFiDGear-Operation fehlt.");
                 var hostResult = hostContractService.CompleteOperation(operationHostRun, operationSession, evaluation);
-                if (selectedProject is not null && TryCardPreflightMode(operationSession.Operation.Kind, out var mode))
-                {
-                    lastCardPreflightReport = cardPreflightService.CompleteAndEvaluate(selectedProject.ProjectDirectory, mode, evaluation);
-                    StationOpenPreflightResultButton.IsEnabled = true;
-                    var report = lastCardPreflightReport.Report;
-                    StationState.Text = "KARTENSTATUS · " + report.Classification.Code;
-                    StationStateDetail.Text = report.Classification.Title + "\n" + report.Classification.Detail + "\nEmpfehlung: " + report.Recommendation.Title;
-                    StationOperationInfo.Text = $"Transport {report.Transport.ReadableCount}/{report.Transport.ExpectedCount} lesbar · Produktiv {report.Productive.ReadableCount}/{report.Productive.ExpectedCount} lesbar · Bericht: {lastCardPreflightReport.TextPath}";
-                    StationStateBorder.Background = report.Classification.Level switch
-                    {
-                        "success" => System.Windows.Media.Brushes.Honeydew,
-                        "error" => System.Windows.Media.Brushes.MistyRose,
-                        _ => System.Windows.Media.Brushes.LemonChiffon
-                    };
-                    SetStationGuidance("KARTENPRÜFUNG · " + report.Classification.Title.ToUpperInvariant(),
-                        report.Classification.Detail, report.Recommendation.Detail,
-                        $"Transport {report.Transport.ReadableCount}/{report.Transport.ExpectedCount} · Produktiv {report.Productive.ReadableCount}/{report.Productive.ExpectedCount} · Payloads {report.Productive.PayloadMatchCount}/{report.Productive.PayloadComparedCount}",
-                        StationStateBorder.Background);
+                if (TryCardPreflightMode(operationSession.Operation.Kind, out var mode))
+            {
+                    var directory = operationWorkspaceDirectory ?? throw new InvalidOperationException("Arbeitsordner der Kartenprüfung fehlt.");
+                    lastCardPreflightReport = cardPreflightService.CompleteAndEvaluate(directory, mode, evaluation);
+                    var verified = evaluation.State == RFiDGearOperationState.Successful &&
+                        hostResult.State == "successful" && hostResult.FailedOutcomes == 0 && hostResult.SkippedOutcomes == 0 &&
+                        hostResult.TaskOutcomes.Count > 0 && hostResult.TaskOutcomes.Count == operationSession.Operation.Tasks.Count &&
+                        hostResult.TaskOutcomes.All(item => item.Outcome == "Successful");
+                    var accepted = PresentFileProbe(lastCardPreflightReport, mode, verified);
                     hostResult = hostContractService.CompleteOperation(operationHostRun, operationSession, evaluation,
-                        report.Classification.Level == "success" ? "successful" : "failed");
+                        accepted ? "successful" : "failed");
                 }
-                else if (selectedProject is not null && operationSession.Operation.Kind == RFiDGearOperationKind.ApplicationAcceptanceProductive)
+                else if (operationSession.Operation.Kind == RFiDGearOperationKind.ApplicationAcceptanceProductive)
                 {
                     var acceptanceState = hostResult.State == "successful" && hostResult.TaskOutcomes.Count == operationSession.Operation.Tasks.Count &&
                         hostResult.TaskOutcomes.All(item => item.Outcome == "Successful") ? "successful" : "failed";
                     hostResult = hostContractService.CompleteOperation(operationHostRun, operationSession, evaluation, acceptanceState);
-                    var evidence = new ApplicationAcceptanceEvidenceService().Create(selectedProject.ProjectDirectory, operationSession.Operation,
+                    var directory = operationWorkspaceDirectory ?? throw new InvalidOperationException("Arbeitsordner der Anwendungsprüfung fehlt.");
+                    var evidence = new ApplicationAcceptanceEvidenceService().Create(directory, operationSession.Operation,
                         operationHostRun, hostResult);
                     StationOperationInfo.Text = $"Kartenstruktur-Abnahmeevidenz: {evidence.State} · {evidence.Tasks.Count}/{operationSession.Operation.Tasks.Count} autoritative Taskresultate · acceptance/application-settings.result.json";
                     SetStationGuidance(evidence.State == "successful" ? "ANWENDUNGSPRÜFUNG ERFOLGREICH" : "ANWENDUNGSPRÜFUNG FEHLGESCHLAGEN",
                         evidence.State == "successful" ? "Alle erwarteten Application- und KeySettings-Prüfungen wurden autoritativ bestätigt." : "Die Kartenstruktur konnte nicht vollständig bestätigt werden.",
-                        evidence.State == "successful" ? "Keine Änderung erforderlich. Für einen Kodierlauf mit Schritt 1 fortfahren." : "Karte nicht verändern; Diagnose und technischen Ergebnisbericht prüfen lassen.",
+                        evidence.State == "successful" ? "Die geprüften Einstellungen stimmen. Dateiinhalte und Schreibberechtigungen separat prüfen." : "Karte nicht verändern. Diagnose und technischen Ergebnisbericht prüfen.",
                         $"Autoritative Taskresultate: {evidence.Tasks.Count}/{operationSession.Operation.Tasks.Count}",
                         evidence.State == "successful" ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.MistyRose);
+                    ShowProjectReadResult();
                 }
                 else if (operationSession.Operation.Kind == RFiDGearOperationKind.CardRecognitionReadOnly)
                 {
-                    var reportRoot = operationWorkspaceDirectory ?? selectedProject?.ProjectDirectory
-                        ?? throw new InvalidOperationException("Arbeitsordner der Transponderanalyse fehlt.");
-                    lastCardRecognitionReport = new CardRecognitionService().Create(reportRoot,
-                        operationSession.Operation, evaluation);
-                    lastTestReportPath = lastCardRecognitionReport.TextPath;
-                    TestOpenInventoryPdfButton.IsEnabled = false;
-                    TestExportInventoryComparisonButton.IsEnabled = false;
-                    StationOpenRecognitionResultButton.IsEnabled = true;
-                    var report = lastCardRecognitionReport.Report;
-                    StationState.Text = "TRANSPONDER · " + report.Structure;
-                    StationStateDetail.Text = report.Summary + "\nEmpfehlung: " + report.Recommendation;
-                    StationOperationInfo.Text = $"Applications {report.ApplicationIds.Count} · PICC {report.PiccState} · Bericht: {lastCardRecognitionReport.TextPath}";
-                    TestAnalysisInfo.Text = report.Summary + " PICC: " + report.PiccState;
-                    PopulateTestAnalysisTree(report);
-                    var inspection = DescribeCardInspection(report);
-                    SetTestInspectionPresentation(inspection.Title, inspection.Detail, inspection.NextAction,
-                        inspection.Complete ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.MistyRose);
-                    var recognized = inspection.Complete;
-                    StationStateBorder.Background = recognized ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.MistyRose;
-                    SetStationGuidance("TRANSPONDER-ERKENNUNG · " + report.Structure,
-                        report.Summary, report.Recommendation,
-                        $"AIDs: {(report.ApplicationIds.Count == 0 ? "keine" : string.Join(", ", report.ApplicationIds))} · PICC: {report.PiccState}",
-                        StationStateBorder.Background);
-                    RefreshOperationButtons();
+                    var reportRoot = operationWorkspaceDirectory ?? throw new InvalidOperationException("Arbeitsordner der Transponderanalyse fehlt.");
+                    ShowRecognition(new CardRecognitionService().Create(reportRoot, operationSession.Operation, evaluation));
+                }
+                else if (operationSession.Operation.Kind == RFiDGearOperationKind.ApplicationInventoryReadOnly &&
+                         (evaluation.State != RFiDGearOperationState.Successful || hostResult.State != "successful"))
+            {
+                    ShowUnconfirmedOperation();
                 }
                 else if (operationSession.Operation.Kind == RFiDGearOperationKind.ApplicationInventoryReadOnly)
                 {
@@ -1449,7 +1474,7 @@ public partial class MainWindow : Window
                     TestExportInventoryComparisonButton.IsEnabled = TestOpenInventoryPdfButton.IsEnabled;
                     TestAnalysisInfo.Text = report.Summary;
                     AppendApplicationInventoryTree(report.JsonPath);
-                    TestOpenRecognitionResultButton.IsEnabled = true;
+                    ShowInspectionContext();
                     SetTestInspectionPresentation("APPLICATION-LESEBERICHT ERSTELLT",
                         report.Summary,
                         "Kartendetails für Authentisierung, Metadaten und einzelne Lesenachweise öffnen. Nicht lesbare Files niemals als leer oder freigegeben behandeln.",
@@ -1493,9 +1518,9 @@ public partial class MainWindow : Window
                 else if (operationSession.Operation.Kind is RFiDGearOperationKind.RecoveryTransport or RFiDGearOperationKind.RecoveryProductive)
                 {
                     var successful = evaluation.State == RFiDGearOperationState.Successful;
-                    SetStationGuidance(successful ? "TRANSPONDER FORMATIERT · LEER" : "FORMATIERUNG NICHT ABGESCHLOSSEN",
-                        successful ? "Die vorherige Kartenstruktur wurde entfernt. Der Transponder befindet sich jetzt im leeren Ausgangszustand." : "Der Kartenstatus ist nach dem fehlgeschlagenen Recovery-Lauf nicht eindeutig.",
-                        successful ? "Jetzt den Transponder vorbereiten. Anschließend Transportprüfung und Endkodierung durchführen." : "Karte liegen lassen und den technischen Laufbericht prüfen.",
+                    SetStationGuidance(successful ? "FORMATIERUNG GEMELDET · NEU PRÜFEN" : "FORMATIERUNG NICHT ABGESCHLOSSEN",
+                        "Der aktuelle Karteninhalt muss durch eine neue Inventur bestätigt werden.",
+                        "Karte vor weiteren Schritten erneut nur lesend untersuchen.",
                         evaluation.Summary, successful ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.MistyRose);
                 }
                 operationHostRun = null;
@@ -1588,7 +1613,11 @@ public partial class MainWindow : Window
 
     private string SeriesFieldId() => StationSeriesField.SelectedValue?.ToString() ?? stationFields.FirstOrDefault()?.Id ?? "";
 
-    private void StationMode_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSeriesUi();
+    private void StationMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateSeriesUi();
+        if (IsLoaded && StationIsCurrent) RefreshOperationButtons();
+    }
 
     private void UpdateSeriesUi()
     {
@@ -1596,7 +1625,6 @@ public partial class MainWindow : Window
         var mode = CurrentSeriesMode();
         StationSequencePanel.Visibility = mode == CodingSeriesMode.Sequential ? Visibility.Visible : Visibility.Collapsed;
         StationListPanel.Visibility = mode == CodingSeriesMode.List ? Visibility.Visible : Visibility.Collapsed;
-        StationSkipButton.IsEnabled = lastFailedValues is not null && mode != CodingSeriesMode.Single;
     }
 
     private void LoadStationList_Click(object sender, RoutedEventArgs e)
@@ -1612,6 +1640,7 @@ public partial class MainWindow : Window
             stationQueueIndex = 0;
             ApplyQueueItem();
             StationQueueInfo.Text = $"{stationQueue.Count} Datensätze geladen · aktuell 1/{stationQueue.Count}";
+            RefreshOperationButtons();
             SetStatus("Kodierliste geladen: " + dialog.FileName);
         }
         catch (Exception exception) { ShowError(exception); }
@@ -1663,55 +1692,38 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (preparedSession is not null) throw new InvalidOperationException("Der vorbereitete Datensatz ist noch nicht abgeschlossen. Payloads dürfen bis zur Readback-Prüfung nicht ersetzt werden.");
-            if (sessionDefinition is null) throw new InvalidOperationException("Kein Kodierprojekt geladen.");
-            if (preparedSession is not null) throw new InvalidOperationException("Ein Datensatz ist bereits bereitgestellt. Zuerst F8 prüfen oder F9 als Fehler markieren.");
+            RequireStationContext();
+            if (operationStartInProgress || waitingForExit is not null || preparedSession is not null || sessionDefinition is null ||
+                codingLaunch is not null || hostRun is not null || sender != StationRetryButton && !StationPrepareButton.IsEnabled)
+                throw new InvalidOperationException("Der aktuelle Vorgang muss zuerst abgeschlossen werden.");
             RequireNoRunningRFiDGear("Neue Kartendaten dürfen nicht vorbereitet werden, solange ein von SieEncode gestarteter Kartenprozess läuft.");
-            ApplySeriesInput();
+            if (sender != StationRetryButton) ApplySeriesInput();
             var preflight = RunSelectedPreflight();
             if (preflight.Status != "OK") throw new InvalidOperationException("Sitzung wird nicht vorbereitet.\n\n" + DescribePreflightFailure(preflight));
             var values = stationFields.ToDictionary(field => field.Id, field => field.Value ?? "", StringComparer.OrdinalIgnoreCase);
-            var series = EnsureSeriesService();
             var number = string.IsNullOrWhiteSpace(SeriesFieldId()) ? "" : values.GetValueOrDefault(SeriesFieldId(), "");
+            var series = EnsureSeriesService();
             if (series.IsKnownSuccessful(number) && MessageBox.Show(this, $"Die Nummer '{number}' wurde bereits erfolgreich protokolliert. Trotzdem bewusst erneut bereitstellen?", "Doppelte Nummer", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            preparedSession = sessionService.Prepare(sessionDefinition, values);
-            // A prepared dataset is immutable until its run is resolved. Hide the
-            // duplicate prepare action instead of relying on a rejected second click.
-            StationPrepareButton.IsEnabled = false;
-            RefreshOperationButtons();
-            StationPayloadInfo.Text = $"{preparedSession.Payloads.Count} vollständig validierte Payload(s) sicher geschrieben · Baseline für {preparedSession.Expectations.Count} finale Readback(s) und RFiDGear-Log erfasst · {preparedSession.PreparedAt:dd.MM.yyyy HH:mm:ss}";
-            var executableAvailable = File.Exists(settings.RFiDGear.ExecutablePath);
-            var reader = RFiDGearSettingsInspection.Inspect();
-            var capabilities = executableAvailable ? new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath) : null;
-            var keyChangeSafety = capabilities is null
-                ? new RFiDGearKeyChangeSafetyResult(false, preparedSession.TaskMap.Any(task => task.Type.Contains("Key", StringComparison.Ordinal)), "RFiDGear ist nicht verfügbar.")
-                : RFiDGearKeyChangeSafety.Evaluate(capabilities, preparedSession.TaskMap);
-            StationOpenRFiDGearButton.IsEnabled = executableAvailable && keyChangeSafety.Allowed;
-            var autoModeAvailable = executableAvailable && keyChangeSafety.Allowed && capabilities!.Has(RFiDGearCapabilityId.ContinuousAutoMode);
-            StationStartAutoModeButton.IsEnabled = autoModeAvailable && reader.IsConfigured;
-            // Preparing a payload is not a run. A readback check before launch can only
-            // produce a misleading waiting/failure signal and is not an operator step.
+            preparedSession = sessionService.Prepare(sessionDefinition, values, seriesLogSnapshot?.LogDirectory);
+            preparedValues = values;
+            ResetStationTaskEvidence();
+            StationSeriesStep.IsExpanded = false;
+            StationMasteringStep.IsExpanded = false;
+            rfidgearCapabilities = File.Exists(settings.RFiDGear.ExecutablePath)
+                ? new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath) : null;
+            stationReader = rfidgearCapabilities is null ? null : RFiDGearSettingsInspection.Inspect();
             StationCheckReadbacksButton.IsEnabled = false;
-            StationMarkFailedButton.IsEnabled = true;
-            StationRetryButton.IsEnabled = false;
-            StationState.Text = "SITZUNG BEREIT";
-            StationStateDetail.Text = !keyChangeSafety.Allowed
-                ? keyChangeSafety.Message
-                : StationStartAutoModeButton.IsEnabled
-                ? "Payloads sind vollständig validiert. RFiDGear kann nur geöffnet oder mit dem expliziten Serienmodus AUTOMODE=1 gestartet werden; AUTORUN bleibt deaktiviert."
-                : "Payloads sind vollständig validiert. Serienmodus nicht freigegeben: AUTOMODE muss binär nachgewiesen und ein Reader-Provider in RFiDGear ausgewählt sein.";
-            StationStateBorder.Background = System.Windows.Media.Brushes.Honeydew;
-            SetStationGuidance("BEREIT ZUR KODIERUNG",
-                "Die eingegebenen Daten wurden validiert und die Soll-Payloads sicher für genau diesen Datensatz vorbereitet.",
-                StationStartAutoModeButton.IsEnabled ? "Karte auf dem Leser liegen lassen und „2 · Kodierung starten“ wählen." : "Reader-Einstellung prüfen oder den Expertenmodus verwenden; noch wurde nichts auf die Karte geschrieben.",
-                $"{preparedSession.Payloads.Count}/{preparedSession.Payloads.Count} Payloads vorbereitet · {preparedSession.Expectations.Count} finale Rücklesungen erwartet",
-                System.Windows.Media.Brushes.LemonChiffon);
             SetStatus("Kodiersitzung vorbereitet: " + sessionDefinition.ProjectName);
         }
         catch (Exception exception)
         {
-            RefreshOperationButtons();
             ShowError(exception);
+        }
+        finally
+        {
+            // A cancelled duplicate check or rejected input has not started a series.
+            if (preparedSession is null && seriesService is { Records.Count: 0 }) seriesService = null;
+            RefreshOperationButtons();
         }
     }
 
@@ -1732,6 +1744,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (sender == StationPreflightButton) RequireStationContext();
             var report = RunSelectedPreflight();
             DisplayProjectPreflight(report);
             var legacyLimited = IsLegacyCompatibilityReport(report);
@@ -1740,6 +1753,8 @@ public partial class MainWindow : Window
                   (report.Limitations.Count == 0 ? "" : "\nHinweis: " + string.Join(" ", report.Limitations))
                 : DescribePreflightFailure(report);
             AcceptanceResult.Text = details;
+            SetStatus("Projektprüfung " + report.Status + " · " + selectedProject!.Name, report.Status != "OK");
+            if (!StationIsCurrent || !StationPreflightButton.IsEnabled) return;
             StationState.Text = report.Status == "OK" ? "PROJEKT OK" : "PROJEKTFEHLER";
             StationStateDetail.Text = details;
             StationStateBorder.Background = report.Status == "OK" ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.MistyRose;
@@ -1750,13 +1765,13 @@ public partial class MainWindow : Window
             else if (legacyLimited)
                 SetStationGuidance("ALTPROJEKT VERWENDBAR",
                     "Die vorhandenen Betriebsartefakte sind strukturell gültig. Das Projekt kann mit seinem bisherigen Schlüsselstand weiter genutzt werden.",
-                    "Für eine unbekannte Karte zuerst „Mit Transportdaten prüfen“. Mastering oder Kodierung anschließend nur mit dem passenden Projektstand starten.",
-                    "Eingeschränkt: „Transponder erkennen“ fehlt · Neubau benötigt den ursprünglichen Vault", System.Windows.Media.Brushes.LemonChiffon);
+                    "Karte auflegen und „Altprojekt · Kartenstand prüfen“ wählen. Diese Prüfung liest nur die erwarteten Dateien.",
+                    "Eingeschränkte Inventur · Neubau benötigt den ursprünglichen Vault", System.Windows.Media.Brushes.LemonChiffon, StationLegacyTransportButton);
             else
-                SetStationGuidance("PROJEKT BEREIT", "Alle für diesen Projektstand erforderlichen Betriebsartefakte wurden geprüft.",
-                    "Transponder erkennen oder Kartendaten eingeben und bereitstellen.",
-                    $"{report.Projects.Count} RFiDGear-Projekt(e) · keine Befunde", System.Windows.Media.Brushes.Honeydew);
-            SetStatus("Projektprüfung " + report.Status + ": " + selectedProject!.Name, report.Status != "OK");
+                SetStationGuidance("PROJEKT BEREIT", "Die Projektdateien sind geprüft. Der Kartenstatus ist noch offen.",
+                    StationRecognitionButton.IsEnabled ? "Karte auflegen und „Transponder erkennen“ wählen."
+                        : "Für die Erkennung die Reader- und Runtime-Einstellungen sowie den Projektstand prüfen.",
+                    $"{report.Projects.Count} RFiDGear-Projekt(e) · keine Befunde", System.Windows.Media.Brushes.Honeydew, StationRecognitionButton);
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -1850,13 +1865,17 @@ public partial class MainWindow : Window
 
     private async Task LaunchRFiDGearAsync(bool autoMode)
     {
+        if (!TryBeginOperationStart(coding: true)) return;
         RFiDGearHostRunV1? pendingHostRun = null;
         try
         {
             RequireNoRunningRFiDGear("RFiDGear kann nicht erneut gestartet werden.");
-            if (selectedProject is null) throw new InvalidOperationException("Kein Kodierprojekt geladen.");
+            RequireStationContext();
             if (preparedSession is null || sessionDefinition is null) throw new InvalidOperationException("Bitte zuerst Sitzungswerte und Payloads vorbereiten.");
-            if (hostRun is not null) throw new InvalidOperationException("Für diesen Datensatz existiert bereits ein Host-Vertragslauf. Zuerst finale Readbacks prüfen oder den Datensatz als fehlgeschlagen abschließen.");
+            if (preparedValues is null || stationFields.Any(field =>
+                    !preparedValues.TryGetValue(field.Id, out var value) || value != (field.Value ?? "")))
+                throw new InvalidOperationException("Die Kartendaten passen nicht mehr zum bereitgestellten Datensatz. Den Datensatz als Fehler abschließen.");
+            if (hostRun is not null || codingLaunch is not null) throw new InvalidOperationException("Für diesen Datensatz existiert bereits ein Host-Vertragslauf. Zuerst finale Readbacks prüfen oder den Datensatz als fehlgeschlagen abschließen.");
             var capabilities = new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath);
             RFiDGearKeyChangeSafety.RequireAllowed(capabilities, preparedSession.TaskMap);
             var preflight = RunSelectedPreflight();
@@ -1872,6 +1891,7 @@ public partial class MainWindow : Window
             pendingHostRun = hostContractService.Begin(sessionDefinition.ProjectDirectory, sessionDefinition.CodingProjectPath,
                 sessionDefinition.ProjectName, autoMode ? RFiDGearHostModeV1.Automode : RFiDGearHostModeV1.Open,
                 preparedSession.TaskMap, capabilities);
+            ResetInspection("NEUE PRÜFUNG ERFORDERLICH", "Ein Kodierlauf kann die Karte verändert haben.");
             var result = await new RFiDGearLauncher().LaunchAsync(new RFiDGearLaunchRequest(settings.RFiDGear.ExecutablePath, sessionDefinition.CodingProjectPath, Autorun: false, AutoMode: autoMode, SecretServer: projectSecretServer));
             codingLaunch = result;
             hostRun = pendingHostRun;
@@ -1902,6 +1922,7 @@ public partial class MainWindow : Window
                 try { _ = hostContractService.FailStart(pendingHostRun, "RFiDGear-Prozessstart"); } catch { }
             ShowError(exception);
         }
+        finally { EndOperationStart(); }
     }
 
     private void CheckReadbacks_Click(object sender, RoutedEventArgs e)
@@ -1974,13 +1995,16 @@ public partial class MainWindow : Window
               (string.IsNullOrWhiteSpace(structured.RunIdHash) ? "" : $" · Run-ID-Fingerprint {structured.RunIdHash[..12]}");
     }
 
-    private void SetStationGuidance(string title, string explanation, string nextAction, string evidence, System.Windows.Media.Brush background)
+    private void SetStationGuidance(string title, string explanation, string nextAction, string evidence,
+        System.Windows.Media.Brush background, Button? suggestedAction = null)
     {
         StationGuidanceTitle.Text = title;
         StationGuidanceExplanation.Text = explanation;
         StationGuidanceNextAction.Text = nextAction;
         StationGuidanceEvidence.Text = evidence;
         StationGuidanceBorder.Background = background;
+        suggestedStationAction = suggestedAction;
+        StationGuidanceScroll.ScrollToTop();
         UpdateStationActionEmphasis();
     }
 
@@ -1995,42 +2019,16 @@ public partial class MainWindow : Window
         var primaryStyle = (Style)FindResource("PrimaryButton");
         var actions = new[]
         {
-            StationPreflightButton, StationRecognitionButton, StationLegacyTransportButton,
+            StationChooseProjectButton, StationPreflightButton, StationRecognitionButton, StationLegacyTransportButton,
             StationMasteringAutoButton, StationPrepareButton, StationStartAutoModeButton,
             StationCheckReadbacksButton, StationExportButton
         };
         foreach (var action in actions) action.Style = normalStyle;
 
-        Button? next = null;
-        var headline = StationGuidanceTitle.Text;
-        var operationRunning = operationStartInProgress ||
-            (operationSession is { Operation.Autorun: true } && !operationFinalized);
-        if (selectedProject is not null && !operationRunning)
-        {
-            if (preparedSession is not null)
-            {
-                // Preparing a dataset does not authorize an implicit write. A coding start
-                // is highlighted only while that dataset is ready and no host run has begun.
-                if (headline == "BEREIT ZUR KODIERUNG" && hostRun is null && codingLaunch is null &&
-                    StationStartAutoModeButton.IsEnabled)
-                    next = StationStartAutoModeButton;
-            }
-            else if (headline.StartsWith("PROJEKT GELADEN", StringComparison.Ordinal) &&
-                     StationPreflightButton.IsEnabled)
-            {
-                next = StationPreflightButton;
-            }
-            else if (headline is "PROJEKT BEREIT" or "ALTPROJEKT VERWENDBAR")
-            {
-                if (StationRecognitionButton.IsEnabled && StationRecognitionButton.Visibility == Visibility.Visible)
-                    next = StationRecognitionButton;
-                else if (StationLegacyTransportButton.IsEnabled &&
-                         StationLegacyTransportButton.Visibility == Visibility.Visible)
-                    next = StationLegacyTransportButton;
-                else if (StationPrepareButton.IsEnabled)
-                    next = StationPrepareButton;
-            }
-        }
+        var next = stationProject is null || !StationIsCurrent && preparedSession is null
+            ? StationChooseProjectButton : StationIsCurrent ? suggestedStationAction : null;
+        if (operationStartInProgress || waitingForExit is not null || operationSession is { Operation.Autorun: true } && !operationFinalized ||
+            CurrentTrackedLaunch() is not null || codingLaunch is not null || hostRun is not null) return;
         if (next is { IsEnabled: true, Visibility: Visibility.Visible })
             next.Style = primaryStyle;
     }
@@ -2044,7 +2042,7 @@ public partial class MainWindow : Window
             _ = hostContractService.Complete(hostRun, codingLaunch, evaluation);
             hostRun = null;
         }
-        var values = stationFields.ToDictionary(field => field.Id, field => field.Value ?? "", StringComparer.OrdinalIgnoreCase);
+        var values = preparedValues ?? throw new InvalidOperationException("Die bereitgestellten Kartendaten fehlen.");
         var number = string.IsNullOrWhiteSpace(SeriesFieldId()) ? "" : values.GetValueOrDefault(SeriesFieldId(), "");
         var result = evaluation.State == CodingRunState.Successful ? CodingSeriesResult.Successful : CodingSeriesResult.Failed;
         operatorAnalysis ??= CodingRunOperatorAnalyzer.Analyze(evaluation, preparedSession.TaskMap.Count);
@@ -2058,6 +2056,7 @@ public partial class MainWindow : Window
         stationHistory.Insert(0, CodingSeriesHistoryRow.From(record));
         preparedSession.Dispose();
         preparedSession = null;
+        preparedValues = null;
         StationCheckReadbacksButton.IsEnabled = false;
         StationMarkFailedButton.IsEnabled = false;
         StationOpenRFiDGearButton.IsEnabled = false;
@@ -2085,6 +2084,7 @@ public partial class MainWindow : Window
         UpdateSeriesUi();
         UpdateSeriesCounts();
         RefreshOperationButtons();
+        StationCompletionStep.BringIntoView();
     }
 
     // A completed host process may be recorded as failed; a running host must retain
@@ -2097,7 +2097,7 @@ public partial class MainWindow : Window
         try
         {
             if (preparedSession is null) throw new InvalidOperationException("Kein laufender Datensatz vorhanden.");
-            if (!CanOperatorMarkFailed(true, CurrentTrackedLaunch() is not null))
+            if (operationStartInProgress || !CanOperatorMarkFailed(true, CurrentTrackedLaunch() is not null))
                 throw new InvalidOperationException("RFiDGear verarbeitet möglicherweise noch diese Karte. F9 darf den Datensatz nicht vorzeitig freigeben. Karte liegen lassen, den Laufstatus prüfen und erst nach beendetem Prozess ausdrücklich als Fehler abschließen.");
             var completedLaunch = codingLaunch;
             var signal = new RFiDGearDiagnosticSignal(true, true, "Bediener", "sicher", "Vom Bediener als fehlgeschlagen markiert.", null, "Operator", "");
@@ -2113,8 +2113,10 @@ public partial class MainWindow : Window
             StationStateDetail.Text = "Kein Kartenerfolg bestätigt. Der vorbereitete Datensatz wurde gesperrt und als Fehler protokolliert.";
             StationStateBorder.Background = System.Windows.Media.Brushes.MistyRose;
             SetStationGuidance("DATENSATZ ALS FEHLER ABGESCHLOSSEN",
-                "Der Bediener hat diesen Datensatz ausdrücklich als fehlgeschlagen bewertet. Ein bereits möglicherweise veränderter Transponder darf nicht ungeprüft erneut kodiert werden.",
-                "Kartenstatus bei Unsicherheit zuerst nur lesend prüfen. Erst danach die Fehlernummer bewusst erneut versuchen oder überspringen.",
+                "Der Datensatz wurde als Fehler protokolliert. Eine bereits veränderte Karte zuerst erneut prüfen.",
+                CurrentSeriesMode() == CodingSeriesMode.Single
+                    ? "Eingaben korrigieren oder die Sitzung abschließen. Für einen erneuten Versuch den Kartenstatus prüfen."
+                    : "Kartenstatus prüfen. Dann die Fehlernummer erneut versuchen, überspringen oder die Sitzung abschließen.",
                 "Manueller F9-Abschluss · kein Erfolgs- oder Kartenfreigabenachweis", System.Windows.Media.Brushes.MistyRose);
             SetStatus("Kodierdatensatz als Fehler abgeschlossen · keine Kartenfreigabe bestätigt.", true);
         }
@@ -2125,7 +2127,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (lastFailedValues is null) throw new InvalidOperationException("Keine fehlgeschlagene Nummer zum Wiederholen.");
+            if (lastFailedValues is null || !StationRetryButton.IsEnabled) throw new InvalidOperationException("Wiederholung ist aktuell nicht möglich.");
             foreach (var pair in lastFailedValues)
             {
                 var field = stationFields.FirstOrDefault(candidate => string.Equals(candidate.Id, pair.Key, StringComparison.OrdinalIgnoreCase));
@@ -2140,7 +2142,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (lastFailedValues is null) throw new InvalidOperationException("Keine fehlgeschlagene Nummer zum Überspringen.");
+            if (lastFailedValues is null || !StationSkipButton.IsEnabled) throw new InvalidOperationException("Überspringen ist aktuell nicht möglich.");
             if (CurrentSeriesMode() == CodingSeriesMode.Single) throw new InvalidOperationException("Überspringen ist nur in Fortlaufend/Liste vorgesehen.");
             var number = lastFailedValues.GetValueOrDefault(SeriesFieldId(), "");
             if (MessageBox.Show(this, $"Fehlernummer '{number}' wirklich überspringen? Sie wird nicht als erfolgreich markiert.", "Fehlernummer überspringen", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -2154,6 +2156,7 @@ public partial class MainWindow : Window
             UpdateSeriesUi();
             UpdateSeriesCounts();
             StationFailureOptions.IsExpanded = false;
+            RefreshOperationButtons();
             SetStationGuidance("FEHLERNUMMER BEWUSST ÜBERSPRUNGEN",
                 "Die betreffende Nummer wurde als übersprungen dokumentiert – ausdrücklich nicht als erfolgreich kodiert.",
                 "Nächste Karte zuerst prüfen. Neue Kartendaten erst nach dem sicheren Abschluss der vorherigen Aktion bereitstellen.",
@@ -2205,7 +2208,6 @@ public partial class MainWindow : Window
         var failed = stationHistory.Count(row => row.Result == "Fehler");
         var skipped = stationHistory.Count(row => row.Result == "Übersprungen");
         StationCounts.Text = $"{successful} erfolgreich · {failed} Fehler · {skipped} übersprungen" + (seriesService is null ? "" : $" · {seriesService.KnownSuccessfulNumbers.Count} bekannte erfolgreiche Nummern");
-        StationExportButton.IsEnabled = stationHistory.Count > 0 && preparedSession is null;
     }
 
     private void ExportStation_Click(object sender, RoutedEventArgs e)
@@ -2227,6 +2229,7 @@ public partial class MainWindow : Window
                 "Für eine weitere Sitzung ein geeignetes Projekt wählen und den Kartenstatus erneut prüfen.",
                 $"{files.Successful} erfolgreich · {files.Failed} fehlgeschlagen · {files.Skipped} übersprungen",
                 files.Failed == 0 && files.Skipped == 0 ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.LemonChiffon);
+            RefreshOperationButtons();
             SetStatus($"Kodiersitzung geschlossen · {files.Successful} erfolgreich · {files.Failed} Fehler · {files.Skipped} übersprungen.");
         }
         catch (Exception exception) { ShowError(exception); }
@@ -2433,8 +2436,7 @@ public partial class MainWindow : Window
             RFiDGearCapabilitiesGrid.ItemsSource = null;
             rfidgearCapabilities = null;
             HomeRFiDGearState.Text = "Nicht konfiguriert";
-            StationOpenRFiDGearButton.IsEnabled = false;
-            StationStartAutoModeButton.IsEnabled = false;
+            stationReader = null;
             RefreshOperationButtons();
             UpdatePilotOverview();
             return;
@@ -2455,11 +2457,7 @@ public partial class MainWindow : Window
             : "Leserkonfiguration fehlt oder ist nicht lesbar: " + (reader.Error ?? "Bitte in RFiDGear auswählen und speichern.");
         var availableCount = rfidgearCapabilities.Capabilities.Count(capability => capability.State == RFiDGearCapabilityState.Available);
         HomeRFiDGearState.Text = $"{version.Version?.ToString() ?? "Version unbekannt"} · {availableCount}/{rfidgearCapabilities.Capabilities.Count}";
-        // Refreshing reader settings must never re-enable a second start while
-        // a coding host is active or has not been safely closed.
-        var mayLaunch = preparedSession is not null && hostRun is null && codingLaunch is null;
-        StationOpenRFiDGearButton.IsEnabled = mayLaunch && rfidgearCapabilities.Has(RFiDGearCapabilityId.CustomProjectFile);
-        StationStartAutoModeButton.IsEnabled = mayLaunch && rfidgearCapabilities.Has(RFiDGearCapabilityId.ContinuousAutoMode) && reader.IsConfigured;
+        stationReader = reader;
         RefreshOperationButtons();
         UpdatePilotOverview();
     }

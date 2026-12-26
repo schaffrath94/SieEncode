@@ -1457,6 +1457,12 @@ public partial class MainWindow
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (operationStartInProgress)
+        {
+            SetStatus("RFiDGear wird gestartet. Vor dem Schließen den Start abwarten.", true);
+            e.Cancel = true;
+            return;
+        }
         var runSafety = CurrentRunSafety();
         if (!runSafety.IsSafe)
         {

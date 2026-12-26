@@ -12,9 +12,10 @@ public partial class MainWindow
     {
         if (selectedProject is null) { SetStatus("Bitte zuerst ein Projekt auswählen.", true); return; }
         var entry = selectedProject;
-        if (!LoadStation(entry)) return;
+        if (!LoadStation(entry) || !TryBeginOperationStart()) return;
         try
         {
+            RequireStationContext();
             if (sessionDefinition is null) throw new InvalidOperationException("Kodierschema wurde nicht geladen.");
             var preflight = RunSelectedPreflight();
             if (preflight.Status != "OK")
@@ -26,13 +27,15 @@ public partial class MainWindow
             var result = await new CodingStationQuickStartService().StartAsync(new CodingStationQuickStartRequest(
                 settings.RFiDGear.ExecutablePath, sessionDefinition, preflight.Status, entry.ArtifactOnly));
             codingLaunch = result.Launch;
-            StationState.Text = "KODIERSESSION BEREIT";
-            StationStateDetail.Text = result.SafetyState + " Kartendaten eingeben und mit Enter bewusst bereitstellen; erst danach RFiDGear-Tasks ausführen.";
+            ResetInspection("MANUELLER START", "Eine manuell geöffnete Sitzung bestätigt keinen Kartenstatus.");
+            StationState.Text = "RFIDGEAR MANUELL GEÖFFNET";
+            StationStateDetail.Text = result.SafetyState;
             StationStateBorder.Background = System.Windows.Media.Brushes.LemonChiffon;
-            FocusPrimaryStationInput();
+            WaitForRuntimeExit(result.Launch, manual: true);
             SetStatus($"Kodierstation und RFiDGear-Projekt geöffnet · Prozess {result.Launch.ProcessId} · ohne AUTORUN/AUTOMODE.");
         }
         catch (Exception exception) { ShowError(exception); }
+        finally { EndOperationStart(); }
     }
 
     private void FocusPrimaryStationInput()

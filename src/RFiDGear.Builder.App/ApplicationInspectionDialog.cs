@@ -15,7 +15,7 @@ public sealed class ApplicationInspectionDialog : Window
     private readonly CheckBox readContent = new() { Content = "Inhalte von Standard-/Backup-Files lesen, soweit dieser Schlüssel berechtigt", IsChecked = true };
     private readonly TextBlock validation = new() { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
 
-    public ApplicationInspectionDialog(IEnumerable<string> applicationIds)
+    public ApplicationInspectionDialog(IEnumerable<string> applicationIds, string? selectedAid = null)
     {
         Title = "Application genauer untersuchen";
         Width = 660;
@@ -24,7 +24,8 @@ public sealed class ApplicationInspectionDialog : Window
         MinHeight = 390;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         foreach (var value in applicationIds.Distinct(StringComparer.Ordinal)) aid.Items.Add(value);
-        aid.SelectedIndex = aid.Items.Count > 0 ? 0 : -1;
+        if (selectedAid is not null && aid.Items.Contains(selectedAid)) aid.SelectedItem = selectedAid;
+        else aid.SelectedIndex = aid.Items.Count > 0 ? 0 : -1;
         foreach (var value in new[] { "DF_KEY_DES", "DF_KEY_AES", "DF_KEY_3K3DES" }) keyType.Items.Add(value);
         keyType.SelectedIndex = 0;
         for (var index = 0; index <= 13; index++) keyNumber.Items.Add(index);

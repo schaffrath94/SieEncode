@@ -140,6 +140,7 @@ public partial class MainWindow
         VerifyIsolatedProjectFlows(checks);
         VerifyProfileRefreshDirtyState(checks);
         VerifyProfileVariants(Path.Combine(startupRoot, "profile-variants"), checks);
+        VerifyStationWorkflow(Path.Combine(startupRoot, "station-workflow"), checks);
         VerifyMissingVaultGuidance(checks);
         VerifyEditorVaultButtons(checks);
 
