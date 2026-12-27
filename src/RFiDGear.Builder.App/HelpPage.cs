@@ -16,7 +16,8 @@ public partial class MainWindow
         {
             if (CurrentTrackedLaunch() is not null)
                 throw new InvalidOperationException("Bitte zuerst den laufenden Kartenvorgang beenden.");
-            new OfficialBridgeWindow { Owner = this }.ShowDialog();
+            var saved = selectedProject is not null && selectedProject == stationProject ? stationSource : selectedProject;
+            new OfficialBridgeWindow(saved, projectsDirectory, profileStore) { Owner = this }.ShowDialog();
         }
         catch (Exception ex) { ShowError(ex); }
     }

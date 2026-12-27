@@ -21,6 +21,14 @@
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="6,4,8,2">
+        <Expander x:Name="ProjectScope" Header="Lokale Projektvorschau" Expanded="ProjectScope_Expanded"
+                  Margin="0,0,0,16" HorizontalContentAlignment="Stretch">
+          <StackPanel Margin="6,8,2,0">
+            <TextBlock x:Name="ScopeInfo" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0"
+                       Text="Nur bekannte Einstellungen im gespeicherten Projekt. Studio öffnet keinen Vault und prüft keine Karte. Der Statustest verwendet das Projekt nicht."/>
+          </StackPanel>
+        </Expander>
         <TextBlock Text="Optionaler Statustest" FontWeight="SemiBold" FontSize="15"/>
         <TextBlock TextWrapping="Wrap" Margin="0,6,0,10"
                    Text="Studio öffnet RFiDGear sichtbar und fragt den Status ab. Die externe Steuerung bleibt bis zum Schließen von RFiDGear aktiv."/>

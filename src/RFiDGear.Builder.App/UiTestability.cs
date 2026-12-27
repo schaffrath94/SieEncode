@@ -352,7 +352,7 @@ public partial class MainWindow
         var idle = new OfficialBridgeObservation(true, true, false, false, false, [], []);
         foreach (string scenario in new[] { "missing", "ready", "busy", "failure" })
         {
-            int starts = 0, inspections = 0;
+            int starts = 0, inspections = 0, previews = 0;
             var dialog = new OfficialBridgeWindow(_ =>
             {
                 inspections++;
@@ -364,6 +364,11 @@ public partial class MainWindow
                 if (!confirmed) throw new InvalidOperationException("Fehlende Bestätigung.");
                 return scenario == "failure" ? Task.FromException<OfficialBridgeStartup>(new IOException("hidden-host-path")) :
                     Task.FromResult(new OfficialBridgeStartup(files, idle with { Busy = scenario == "busy" }));
+            }, _ =>
+            {
+                previews++;
+                return scenario == "failure" ? Task.FromException<string>(new IOException("hidden-project-path"))
+                    : Task.FromResult("Vorschau im Test");
             });
             try
             {
@@ -376,6 +381,18 @@ public partial class MainWindow
                 if (inspections != 1 || starts != 0 || dialog.RunProbe.IsEnabled ||
                     dialog.Prepared.IsEnabled != (scenario != "missing"))
                     throw new InvalidOperationException("Unzulässiger Programmstart oder fehlende Installationsprüfung.");
+                if (previews != 0 || dialog.ProjectScope.IsExpanded)
+                    throw new InvalidOperationException("Vorschau ohne ausdrückliche Auswahl geladen.");
+                var before = dialog.Outcome.Text;
+                dialog.ProjectScope.IsExpanded = true;
+                if (previews != 1 || starts != 0 || inspections != 1 || dialog.RunProbe.IsEnabled ||
+                    before != dialog.Outcome.Text || dialog.ScopeInfo.Text.Contains("hidden-", StringComparison.Ordinal) ||
+                    (scenario == "failure" ? !dialog.ScopeInfo.Text.Contains("Projekt im Editor", StringComparison.Ordinal)
+                        : dialog.ScopeInfo.Text != "Vorschau im Test"))
+                    throw new InvalidOperationException("Die lokale Vorschau muss unabhängig vom Host und ohne Start funktionieren.");
+                dialog.ProjectScope.IsExpanded = false;
+                dialog.ProjectScope.IsExpanded = true;
+                if (previews != 2 || starts != 0) throw new InvalidOperationException("Die Vorschau aktualisiert den Projektstand nicht.");
                 dialog.Prepared.IsChecked = true;
                 if (scenario == "missing")
                 {
@@ -398,6 +415,7 @@ public partial class MainWindow
             }
             finally { dialog.Close(); }
         }
+        checks.Add("Lokale Projektvorschau · erst beim Aufklappen, auch ohne Installation, ohne Start und ohne Pfade im Fehlerfall.");
         checks.Add("Separates RFiDGear · Expertenwerkzeug, Dateiprüfung, Bestätigung, Einzelstart, Leerlauf und Ablehnungen mit simulierten Antworten.");
     }
 
@@ -808,6 +826,21 @@ public partial class MainWindow
             if (editable.HasVault || !editable.HasOperationalBuild || !editable.HasRecognition || editable.Kind != "Einsatzbereit" || editable.KeyState != "Neubau gesperrt")
                 throw new InvalidOperationException("Projekt mit nutzbarem Build, aber ohne Vault wird in Nutzung und Neubaufähigkeit nicht korrekt getrennt.");
             SelectProject(editable);
+            var definitionBefore = ConcurrentFileWriter.Capture(editable.SourcePath);
+            var preview = OfficialBridgeWindow.Preview(editable, libraryRoot, profileStore);
+            var storedProject = ProjectJson.Load(editable.SourcePath);
+            var composition = library.Compose(storedProject.Profiles.Base, storedProject.Profiles.Customers);
+            int appCount = composition.Applications.Count;
+            int fileCount = composition.Applications.Sum(app => app.Files.Count);
+            if (!preview.Contains($"Anwendungen {appCount} · Dateien {fileCount} · Prüfaufgaben {1 + 2 * appCount + fileCount} ", StringComparison.Ordinal) ||
+                preview.Contains(editable.Name, StringComparison.Ordinal) || preview.Contains(editable.SourcePath, StringComparison.Ordinal) ||
+                ConcurrentFileWriter.Capture(editable.SourcePath) != definitionBefore ||
+                !OfficialBridgeWindow.Preview(null, libraryRoot, profileStore).Contains("Projekte", StringComparison.Ordinal) ||
+                !OfficialBridgeWindow.Preview(projects.Single(e => e.ArtifactOnly), libraryRoot, profileStore).Contains("bearbeitbares", StringComparison.Ordinal) ||
+                !OfficialBridgeWindow.Preview(editable with { Modified = DateTime.MinValue }, libraryRoot, profileStore).Contains("aktualisieren", StringComparison.Ordinal) ||
+                !OfficialBridgeWindow.Preview(editable, externalSources, profileStore).Contains("aktualisieren", StringComparison.Ordinal))
+                throw new InvalidOperationException("Die Projektvorschau bestätigt einen falschen Stand oder verändert das Projekt.");
+            checks.Add("Lokale Projektvorschau · Umfang aus gesicherter Projektdatei, unveränderte Quelle, alte Auswahl und fremder Ordner abgewiesen.");
             var editableReport = RunSelectedPreflight();
             if (editableReport.Status != "OK" || editableReport.Scope != ProjectPreflightScope.Operational)
                 throw new InvalidOperationException("Schlüsselfreie Prüfung des bearbeitbaren Projekts ist fehlgeschlagen.");
