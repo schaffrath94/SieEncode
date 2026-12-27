@@ -191,7 +191,8 @@ public partial class MainWindow
         TestProjectInfo.Text = entry is null
             ? "„Projekt wählen“, eine Zeile in der Bibliothek markieren und mit „← Zurück“ hierher zurückkehren."
             : $"Prüfvorlage · {entry.Name} · {entry.BaseProfile}\n" +
-              (!autorun && rfidgearCapabilities is null ? "Der Prüfumfang lässt sich lokal anzeigen. Für den Kartenvergleich fehlen noch die vollständigen Inventuren in RFiDGear."
+              (SeparateStation && entry.ArtifactOnly ? "Für die lokale Vorschau das gespeicherte Projekt mit seinen Profilen wählen."
+              : !autorun && rfidgearCapabilities is null ? "Der Prüfumfang lässt sich lokal anzeigen. Für den Kartenvergleich fehlen noch die vollständigen Inventuren in RFiDGear."
               : !entry.CanOpenStation ? "Für diese Prüfung wird ein einsatzbereites Kodierprojekt benötigt."
               : !available ? "Zuerst den laufenden Vorgang in SieEncode abschließen."
               : !autorun ? "RFiDGear unter „Einstellungen“ → „Ordner und Leser“ prüfen."

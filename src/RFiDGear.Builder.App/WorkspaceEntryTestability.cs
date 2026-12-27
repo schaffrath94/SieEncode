@@ -308,6 +308,11 @@ public partial class MainWindow
             Check(TestPreviewPlanButton.IsEnabled && !TestProjectRecognitionButton.IsEnabled && !TestFormatCardButton.IsEnabled &&
                 !TestProjectProductiveButton.IsEnabled && !TestDeepAnalyzeButton.IsEnabled,
                 "Projektvorschau und Kartenrechte nicht getrennt.");
+            Check(TestProjectRecognitionButton.Visibility == Visibility.Collapsed &&
+                TestProjectComparisonActions.Header.ToString() == "Prüfumfang im Projekt ansehen" &&
+                QuickStartCodingButton.Visibility == Visibility.Collapsed &&
+                TestMaintenanceActions.Visibility == Visibility.Collapsed &&
+                TestCloseRFiDGearButton.Visibility == Visibility.Collapsed, "Unverfügbare Kartenaktionen eingeblendet.");
             Click(TestAnalyzeCardButton);
             Check(TestInspectionState.Text == "KEINE KARTE GEMELDET" &&
                 !TestInspectionSummary.Text.Contains("5000") && !TestOpenInventoryPdfButton.IsEnabled &&

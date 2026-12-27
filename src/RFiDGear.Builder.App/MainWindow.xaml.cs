@@ -1000,6 +1000,7 @@ public partial class MainWindow : Window
         TestOpenInventoryPdfButton.IsEnabled = LatestInventoryPdfPath() is not null;
         TestExportInventoryComparisonButton.IsEnabled = TestOpenInventoryPdfButton.IsEnabled;
         UpdateProjectComparison(operationAvailable, autorun, productiveExpectationAvailable);
+        PresentOriginalActions();
         ProjectReloadStationButton.Visibility = ShowWhen(StationIsCurrent);
         ProjectReloadStationButton.IsEnabled = StationIsCurrent && operationAvailable && seriesService is not { Records.Count: > 0 };
         UpdateProjectCheck();
@@ -1808,7 +1809,7 @@ public partial class MainWindow : Window
         using var libraryLease = RequireCurrentLibraryStation();
         if (secureOperationalSession is not null && selectedProject.SecureOnDemand &&
             string.Equals(Path.GetFullPath(selectedProject.ProjectDirectory), Path.GetFullPath(secureOperationalSession.ProjectDirectory), StringComparison.OrdinalIgnoreCase))
-            return secureOperationalSession.Build.Preflight;
+            return secureOperationalSession.CheckCurrent();
         if (selectedProject.ArtifactOnly) return ProjectPreflight.InspectArtifacts(selectedProject.ProjectDirectory);
         var library = LoadProfileLibrary();
         var project = ProjectJson.Load(selectedProject.SourcePath);
@@ -2476,6 +2477,7 @@ public partial class MainWindow : Window
         HomePilotStationState.Text = preparedSession is not null ? "Offener Datensatz · Zum Abschluss in die Kodierstation zurückkehren." :
             stationProject is not null && !StationIsCurrent ? "Die Auswahl weicht vom geladenen Projekt ab. Bitte in der Station prüfen." :
             stationProject is not null ? $"Geladen · {stationProject.Name}. Vor dem Start den nächsten Schritt in der Station prüfen." :
+            canLoad && SeparateStation ? "Das ausgewählte Projekt laden und die Kartendaten lokal prüfen. Schreiben ist gesperrt." :
             canLoad ? "Das ausgewählte Projekt laden. Die Kartenprüfung starten Sie anschließend in der Station." :
             "In der Projektbibliothek einen Kodierauftrag auswählen und in die Station laden.";
 

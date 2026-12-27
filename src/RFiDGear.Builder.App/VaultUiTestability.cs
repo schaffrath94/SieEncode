@@ -486,6 +486,16 @@ public partial class MainWindow
                             throw new InvalidOperationException("Unbekannte oder doppelte Bindung im Passphrasen-Projekt.");
                 }
                 if (refs.Count != 0) throw new InvalidOperationException("Nicht alle erwarteten Bindungen im Passphrasen-Projekt.");
+                var previousProject = selectedProject;
+                try
+                {
+                    selectedProject = materialized;
+                    if (RunSelectedPreflight().Status != "OK") throw new InvalidOperationException("Gültige Sitzung nicht erkannt.");
+                    File.AppendAllText(Path.Combine(materialized.ProjectDirectory, "card-recognition.plan.json"), " ");
+                    if (!RunSelectedPreflight().Issues.Any(issue => issue.Code == "SESSION_CHANGED"))
+                        throw new InvalidOperationException("Geänderte temporäre Sitzung verwendete die alte Projektprüfung.");
+                }
+                finally { selectedProject = previousProject; }
                 try { MaterializeSecureStationEntry(stationEntry, () => "Incorrect-Synthetic-Passphrase!"); throw new InvalidOperationException("Falsche Passphrase akzeptiert."); }
                 catch (CryptographicException) { }
                 if (secureOperationalSession is not null)

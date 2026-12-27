@@ -60,14 +60,15 @@ public static class ProjectPreflight
         if (scope == ProjectPreflightScope.Operational)
             report.Limitations.Add("Grundkeys (Transport) und Produktivschlüssel werden im Betriebscheck absichtlich nicht aus dem Vault geladen. Fehlende Werte in der schlüsselfreien Projektdefinition sind kein Schlüsselfehler. Vollständigkeit und Format müssen mit entsperrtem Vault beim Projektbuild geprüft werden; der Betriebscheck bestätigt keine Authentisierung an einer Karte.");
 
-        try { _ = library.Compose(project.Profiles.Base, project.Profiles.Customers); }
+        ComposedProfiles? composed = null;
+        try { composed = library.Compose(project.Profiles.Base, project.Profiles.Customers); }
         catch (Exception exception) { report.Issues.Add(new InspectionIssue("PROFILE_COMPOSITION", exception.Message)); }
 
         var expectedContracts = ContractFiles.ToList();
         if (project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase)) expectedContracts.Add("coding.schema.json");
         foreach (var name in expectedContracts) InspectContract(project, configPath, root, name, report);
 
-        var bindings = InspectHostLayout(root, report, project);
+        var bindings = InspectHostLayout(root, report, project, composed, out _);
         foreach (var name in ExpectedProjects(project, bindings is not null)) InspectRfPrj(root, name, report, bindings);
         if (scope == ProjectPreflightScope.Operational && bindings is null)
         {
@@ -76,7 +77,7 @@ public static class ProjectPreflight
                 .ToArray();
             foreach (var issue in additiveRecognitionFiles) report.Issues.Remove(issue);
             if (additiveRecognitionFiles.Length > 0)
-                report.Limitations.Add("Kompatibler Altbuild: Das strikt lesende RC15-Erkennungsmodul fehlt. Vorhandene Kartenprüf-, Mastering- und Kodierartefakte bleiben verwendbar; 'Transponder erkennen' ist für dieses Projekt nicht verfügbar.");
+                report.Limitations.Add("Kompatibler Altbuild: Das frühere RC15-Erkennungsmodul fehlt. Die lokale Prüfung ersetzt keine Kartenfreigabe. Für die neue Schnittstelle das Projekt neu bauen.");
         }
         return report;
     }
@@ -98,7 +99,7 @@ public static class ProjectPreflight
                     project.TryGetProperty("name", out var name) && !string.IsNullOrWhiteSpace(name.GetString()))
                     projectName = name.GetString()!;
             }
-            catch (JsonException) { }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
         }
 
         var report = new ProjectPreflightReport
@@ -113,16 +114,18 @@ public static class ProjectPreflight
             }
         };
 
-        foreach (var name in new[] { "project.definition.json", "builder.manifest.json", "recovery.plan.json", "card-preflight.plan.json", "acceptance.plan.json", "coding.schema.json" })
+        var bindings = InspectHostLayout(root, report, null, null, out var coding);
+        foreach (var name in new[] { "project.definition.json", "builder.manifest.json", "recovery.plan.json", "card-preflight.plan.json", "acceptance.plan.json" })
             InspectArtifactContract(root, projectName, name, required: true, report);
-        InspectArtifactContract(root, projectName, "card-recognition.plan.json", required: false, report);
-        InspectArtifactContract(root, projectName, "rfidgear.host-contract.json", required: false, report);
+        if (bindings is null || coding)
+            InspectArtifactContract(root, projectName, "coding.schema.json", required: true, report);
+        InspectArtifactContract(root, projectName, "card-recognition.plan.json", required: bindings is not null, report);
+        InspectArtifactContract(root, projectName, "rfidgear.host-contract.json", required: bindings is not null, report);
 
         var rfPrjFiles = Directory.EnumerateFiles(root, "*.rfPrj", SearchOption.TopDirectoryOnly)
             .Order(StringComparer.OrdinalIgnoreCase).ToArray();
         if (rfPrjFiles.Length == 0)
             report.Issues.Add(new InspectionIssue("RFPRJ_MISSING", "Der Projektordner enthält kein RFiDGear-Projekt."));
-        var bindings = InspectHostLayout(root, report, null);
         foreach (var path in rfPrjFiles) InspectRfPrj(root, Path.GetFileName(path), report, bindings);
         return report;
     }
@@ -148,7 +151,7 @@ public static class ProjectPreflight
             if (name == "builder.manifest.json" && node["rfPrjManifestVersion"]?.GetValue<string>() != "2.0.6")
                 report.Issues.Add(new InspectionIssue("RFPRJ_VERSION", "Erwartete rfPrj-Manifestversion 2.0.6 fehlt.", name));
         }
-        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException)
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             report.Issues.Add(new InspectionIssue("JSON_INVALID", exception.Message, name));
         }
@@ -188,8 +191,10 @@ public static class ProjectPreflight
 
     // Older operational builds can lack the optional recognition pair. A partial new
     // build must not inherit that compatibility exception or claim a full inventory.
-    private static HashSet<string>? InspectHostLayout(string root, ProjectPreflightReport report, ProjectDefinition? project)
+    private static HashSet<string>? InspectHostLayout(string root, ProjectPreflightReport report, ProjectDefinition? project,
+        ComposedProfiles? profiles, out bool coding)
     {
+        coding = true;
         JsonObject? Read(string file)
         {
             var path = Path.Combine(root, file);
@@ -202,11 +207,9 @@ public static class ProjectPreflight
             var recognition = Read("card-recognition.plan.json");
             if (manifest?["hostContract"] is null && manifest?["schemaVersion"]?.GetValue<string>() != "2.0" &&
                 host?["schemaVersion"]?.GetValue<string>() != "2.0" && recognition?["schemaVersion"]?.GetValue<string>() != "2.0") return null;
-            if (manifest?["hostContract"]?.GetValue<string>() != OfficialHostContract.Id ||
-                manifest["schemaVersion"]?.GetValue<string>() != "2.0" || manifest["bundledRuntime"]?.GetValue<bool>() != false ||
-                host is null || !OfficialHostContract.IsHostPlan(host, report.ProjectName) ||
-                project is not null && !OfficialHostContract.MatchesProject(host, project) ||
-                recognition is null || !OfficialHostContract.IsReaderPlan(recognition, report.ProjectName) ||
+            if (manifest is null || host is null || recognition is null ||
+                !OfficialHostContract.MatchesLayout(manifest, host, recognition, report.ProjectName, project, profiles, out coding) ||
+                File.Exists(Path.Combine(root, "coding.schema.json")) != coding ||
                 File.Exists(Path.Combine(root, report.ProjectName + "_CardRecognition_ReadOnly.rfPrj")))
                 throw new InvalidDataException();
             if (host["preparedProjects"] is not JsonArray list) throw new InvalidDataException();

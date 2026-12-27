@@ -146,7 +146,7 @@
                   <Button x:Name="HomeAnalyzeCardButton" Content="Transponderanalyse öffnen" DockPanel.Dock="Bottom" Margin="0,14,0,0"
                           HorizontalAlignment="Left" Tag="TestStation" Click="Navigate_Click"/>
                   <TextBlock Text="Karten untersuchen" DockPanel.Dock="Top" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                  <TextBlock Text="Eine Karte ohne Projekt auslesen oder ihre Struktur mit einem Projekt vergleichen."
+                  <TextBlock Text="Eine Testkarte erkennen oder den Prüfumfang eines Projekts ansehen."
                              Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" LineHeight="19"/>
                 </DockPanel>
               </Border>
@@ -222,7 +222,7 @@
                     <TreeViewItem Header="Noch kein Transponder analysiert" IsExpanded="True"/>
                   </TreeView>
                 </Border>
-                <TextBlock Text="Nicht lesbar bedeutet niemals leer. Schlüssel werden nur für den ausgewählten Lesevorgang verwendet, nicht in der Projektdefinition gespeichert." Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="Nicht lesbar bedeutet niemals leer. Die einmalige Readerabfrage überträgt keine Schlüssel." Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </Expander>
             <Expander x:Name="TestAdditionalAnalysis" Header="Berichte und weitere Auswertungen" Margin="0,4" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}">
@@ -289,7 +289,7 @@
               </StackPanel>
             </Expander>
             <Expander x:Name="ProjectAdvancedActions" Header="Technische Projektaktionen · Experten" Margin="4,6,4,0">
-              <WrapPanel Margin="0,6,0,0"><Button Content="Details" Click="ProjectDetails_Click"/><Button x:Name="ImportLegacyButton" Content="Technischer Testimport · nicht Bestandteil von 1.0" Click="ImportLegacyProject_Click" Visibility="Collapsed"/><Button Content="Analyse / Dry-Run" Click="AnalyzeSelectedProject_Click"/><Button x:Name="QuickStartCodingButton" Content="Kodierstation und RFiDGear öffnen" Click="QuickStartCoding_Click" IsEnabled="False" ToolTip="Öffnet das konkrete RFiDGear-Projekt ohne AUTORUN/AUTOMODE. Noch kein Kartenlauf."/></WrapPanel>
+              <WrapPanel Margin="0,6,0,0"><Button Content="Details" Click="ProjectDetails_Click"/><Button x:Name="ImportLegacyButton" Content="Technischer Testimport · nicht Bestandteil von 1.0" Click="ImportLegacyProject_Click" Visibility="Collapsed"/><Button Content="Analyse / Dry-Run" Click="AnalyzeSelectedProject_Click"/><Button x:Name="QuickStartCodingButton" Content="Kodierstation und RFiDGear öffnen" Click="QuickStartCoding_Click" IsEnabled="False" ToolTip="Direkter Projektstart mit dem separaten RFiDGear ist gesperrt."/></WrapPanel>
             </Expander>
             <Border x:Name="ProjectPreflightPanel" Visibility="Collapsed" Background="#F7F9FA" BorderBrush="#C9D1D4" BorderThickness="2" CornerRadius="5" Padding="12" Margin="4,10,4,0">
               <StackPanel>
@@ -914,7 +914,7 @@
                 <DockPanel>
                   <WrapPanel DockPanel.Dock="Right">
                     <Button x:Name="WorkplaceRevertButton" Content="Eingaben zurücksetzen" Click="RevertWorkplace_Click"
-                            ToolTip="Ungespeicherte Eingaben für Ordner und RFiDGear verwerfen. Dateien bleiben erhalten."/>
+                            ToolTip="Ungespeicherte Ordnerangaben verwerfen. Dateien bleiben erhalten."/>
                     <Button x:Name="WorkplaceSaveButton" Content="Einstellungen speichern" Click="SaveSettings_Click" Style="{StaticResource PrimaryButton}"/>
                   </WrapPanel>
                   <TextBlock x:Name="WorkplaceChangeState" TextWrapping="Wrap" Margin="4,0,10,0" VerticalAlignment="Center"
@@ -958,7 +958,7 @@
                     <StackPanel>
                       <TextBlock x:Name="RFiDGearReaderText" Foreground="{StaticResource TextBrush}" Margin="4,0,4,4" TextWrapping="Wrap" FontWeight="SemiBold"/>
                       <StackPanel x:Name="WorkplaceReaderSteps">
-                        <TextBlock Style="{StaticResource SetupNote}" Text="In RFiDGear den Reader einrichten, speichern und das Programm schließen. Den Verbindungstest unter „Transponder untersuchen“ starten."/>
+                        <TextBlock Style="{StaticResource SetupNote}" Text="Ohne Karte in RFiDGear den Reader einrichten, speichern und das Programm schließen. Am Testplatz unter „Karten untersuchen“ auf „Transponder erkennen“ klicken."/>
                         <WrapPanel>
                           <Button x:Name="OpenRFiDGearSettingsButton" Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/>
                           <Button x:Name="WorkplaceReaderCheckButton" Content="Installation prüfen" Click="RefreshReaderSetup_Click"

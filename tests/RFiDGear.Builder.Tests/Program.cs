@@ -100,6 +100,7 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge reader scan is explicit, key-free, single-shot and never a card inventory", OfficialBridgeTests.ReaderContract),
     ("Official bridge native bindings cover every generated project and reject misplaced keys", OfficialTaskBindingTests.Verify),
+    ("Official bridge sessions reject changed files and clean only abandoned owned sessions", OfficialTaskBindingTests.SessionRevalidation),
     ("Official bridge launched lab peer matches process, session, start time and image before any request", OfficialBridgeTests.PeerIdentity),
     ("Official bridge startup waits for idle status and rejects a different release, project, card or reader", OfficialBridgeTests.StartupContract),
     ("Official bridge startup checks only the launched host and requires operator confirmation", OfficialBridgeTests.StartupProcess),

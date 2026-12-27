@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
+using RFiDGear.Builder.Runtime;
 
 internal static class OfficialTaskBindingTests
 {
@@ -16,6 +17,72 @@ internal static class OfficialTaskBindingTests
         try { action(); }
         catch (InvalidDataException) { return; }
         throw new InvalidOperationException("Malformed original task or credential accepted.");
+    }
+
+    internal static void SessionRevalidation()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, "DF_KEY_AES", false);
+        var service = new SecureOperationalSessionService();
+        var root = Path.Combine(Path.GetDirectoryName(sample.Source)!, "sessions");
+        SecureOperationalSession Open() => service.Materialize(sample.Definition, sample.Profiles, shells,
+            sample.Source, "synthetic", root);
+        void Changed(SecureOperationalSession session) =>
+            Check(session.CheckCurrent().Issues.Single().Code == "SESSION_CHANGED");
+
+        var other = Directory.CreateDirectory(Path.Combine(root, "other")).FullName;
+        var keep = Path.Combine(other, "keep.txt");
+        File.WriteAllText(keep, "synthetic");
+        string LabFolder() => Directory.CreateDirectory(Path.Combine(root, $"A-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}")).FullName;
+        var unmarked = LabFolder();
+        var wrong = LabFolder();
+        File.WriteAllText(Path.Combine(wrong, ".active.lock"), "");
+        File.WriteAllText(Path.Combine(wrong, ".sieencode-session"), "temporary=false");
+        var incomplete = LabFolder();
+        var abandoned = LabFolder();
+        var active = LabFolder();
+        using var held = new FileStream(Path.Combine(active, ".active.lock"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        foreach (var dir in new[] { active, incomplete, abandoned })
+            File.WriteAllText(Path.Combine(dir, ".sieencode-session"), $"temporary=true\ncreatedUtc={DateTimeOffset.UtcNow:O}\n");
+        File.WriteAllText(Path.Combine(abandoned, ".active.lock"), "");
+        Check(service.RemoveAbandonedSessions(root) == 1 && !Directory.Exists(abandoned));
+        using var first = Open();
+        var second = Open();
+        var secondPath = second.SessionDirectory;
+        using (second)
+        {
+            Check(service.RemoveAbandonedSessions(root) == 0 && File.ReadAllText(keep) == "synthetic" &&
+                !File.Exists(Path.Combine(other, ".active.lock")) && Directory.Exists(unmarked) &&
+                Directory.Exists(wrong) && Directory.Exists(active) && Directory.Exists(incomplete));
+            Check(first.CheckCurrent().Status == "OK" && second.CheckCurrent().Status == "OK");
+            var path = Path.Combine(second.ProjectDirectory, "rfidgear.host-contract.json");
+            var saved = File.ReadAllBytes(path);
+            File.AppendAllText(path, " ");
+            Changed(second);
+            File.WriteAllBytes(path, saved);
+            Changed(second);
+        }
+        Check(!Directory.Exists(secondPath) && first.CheckCurrent().Status == "OK");
+        Changed(second);
+        using (var removed = Open())
+        {
+            File.Delete(Path.Combine(removed.ProjectDirectory, "card-recognition.plan.json"));
+            Changed(removed);
+        }
+        using (var mixed = Open())
+        {
+            const string coding = "Synthetic_Kodierung.rfPrj";
+            File.Copy(Path.Combine(first.ProjectDirectory, coding), Path.Combine(mixed.ProjectDirectory, coding), true);
+            Changed(mixed);
+        }
+        using (var extra = Open())
+        {
+            File.WriteAllText(Path.Combine(extra.ProjectDirectory, "unexpected.rfPrj"), "synthetic");
+            Changed(extra);
+        }
+        Check(first.CheckCurrent().Status == "OK");
+        File.AppendAllText(sample.Source, " ");
+        Changed(first);
     }
 
     internal static void Verify()
@@ -57,7 +124,49 @@ internal static class OfficialTaskBindingTests
             }
             Check(expected.Count == 0 && result.Bindings.Any(b => b.Slot == "desfire.app.old") == !extension &&
                 result.Bindings.Any(b => b.Slot == "desfire.picc.new") == !extension);
-            if (extension || algorithm != "DF_KEY_AES") continue;
+            if (algorithm != "DF_KEY_AES") continue;
+            const string host = "rfidgear.host-contract.json";
+            const string recognition = "card-recognition.plan.json";
+            const string manifest = "builder.manifest.json";
+            void Inconsistent(string file, Action<JsonNode> edit, bool sourceOnly = false)
+            {
+                var path = Path.Combine(directory, file);
+                var content = File.ReadAllText(path);
+                try
+                {
+                    var node = JsonNode.Parse(content)!;
+                    edit(node);
+                    File.WriteAllText(path, node.ToJsonString());
+                    if (!sourceOnly && !ProjectPreflight.InspectArtifacts(directory).Issues.Any(i => i.Code == "HOST_LAYOUT"))
+                        throw new InvalidOperationException("Inconsistent standalone " + file + " accepted.");
+                    Check(ProjectPreflight.Inspect(ProjectJson.Load(fixture.Source), fixture.Profiles, fixture.Source,
+                        directory, ProjectPreflightScope.Operational).Issues.Any(i => i.Code == "HOST_LAYOUT"));
+                }
+                finally { File.WriteAllText(path, content); }
+            }
+            if (extension)
+            {
+                Inconsistent(recognition, n => n["extensionTargetAids"] = new JsonArray());
+                Inconsistent(recognition, n => n["extensionTargetAids"]![0] = "FEDCBA", sourceOnly: true);
+                Inconsistent(recognition, n => n["extensionTargetAids"]!.AsArray().Add(n["extensionTargetAids"]![0]!.DeepClone()));
+                Inconsistent(manifest, n => n["features"]!["extensionExistingCard"] = false);
+                continue;
+            }
+            Inconsistent(host, n => n["safety"]!["requireKeyContext"] = false);
+            Inconsistent(host, n => n["safety"]!["requireProjectRevision"] = false);
+            Inconsistent(host, n => n["privacy"]!["requestContainsKeys"] = true);
+            Inconsistent(host, n => n["resultSemantics"]!["unconfirmedIsSuccess"] = true);
+            Inconsistent(host, n => n["resultSemantics"]!["terminalEngineResultImmutable"] = false);
+            Inconsistent(host, n => n["generatedAt"] = "2024-01-01T00:00:00");
+            Inconsistent(host, n => n["preparedProjects"]![0]!["kind"] = "coding");
+            Inconsistent(host, n => n["fallback"] = "bundled");
+            Inconsistent(recognition, n => n["additionalProject"] = "another.rfPrj");
+            Inconsistent(recognition, n => n["classificationRule"] = "allowed");
+            Inconsistent(recognition, n => n["generatedAt"] = "2024-01-01T00:00:00");
+            Inconsistent(manifest, n => n["buildModes"] = new JsonArray("Coding"));
+            Inconsistent(manifest, n => n["features"]!["cardRecognitionReadOnly"] = false);
+            Inconsistent(manifest, n => n["features"]!["finalVerification"] = false);
+            Inconsistent(manifest, n => n["features"]!["extensionExistingCard"] = true);
             var coding = Path.Combine(directory, "Synthetic_Kodierung.rfPrj");
             void Mutate(Action<XElement> change)
             {
@@ -94,5 +203,6 @@ internal static class OfficialTaskBindingTests
         }
         using var master = new OfficialProjectFixture(shells, "DF_KEY_AES", false, coding: false);
         Check(master.Build.Preflight.Projects.Count == 3 && !master.Build.Bindings.Any(b => b.Slot == "desfire.picc.new"));
+        Check(ProjectPreflight.InspectArtifacts(master.Build.ProjectDirectory).Status == "OK");
     }
 }

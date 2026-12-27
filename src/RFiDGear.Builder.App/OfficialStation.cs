@@ -14,6 +14,19 @@ public partial class MainWindow
     private bool SeparateStation => detectInstalledHost || syntheticReaderScan is not null;
     private const string LocalPreviewTitle = "DATEN LOKAL GEPRÜFT";
 
+    private void PresentOriginalActions()
+    {
+        var legacy = ShowWhen(!SeparateStation);
+        QuickStartCodingButton.Visibility = TestProjectRecognitionButton.Visibility =
+            TestProjectProductiveButton.Visibility = TestProjectTransportButton.Visibility =
+            TestProjectAcceptanceButton.Visibility = TestRefreshOperationButton.Visibility =
+            TestCloseRFiDGearButton.Visibility = legacy;
+        TestMaintenanceActions.Visibility = ShowWhen(!SeparateStation && settings.ExpertMode);
+        TestProjectComparisonActions.Header = SeparateStation ? "Prüfumfang im Projekt ansehen" : "Mit einem Projekt vergleichen";
+        TestProjectFileActions.Header = SeparateStation ? "Hardware-Abnahmeplan" : "Dateien, Einstellungen und Abnahmeplan";
+        TestReaderDiagnostics.Header = SeparateStation ? "Reader einrichten" : "Reader-Einstellungen und Laufdiagnose";
+    }
+
     private void ClearLocalDataPreview()
     {
         if (StationState.Text != LocalPreviewTitle) return;

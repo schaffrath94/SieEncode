@@ -75,22 +75,28 @@ public static class ContractArtifactFactory
 
     private static JsonObject BuildCardRecognitionPlan(ContractArtifactContext context)
     {
-        var extension = CardOperationMode.IsExtension(context.Project);
+        var aids = CardOperationMode.IsExtension(context.Project)
+            ? CardOperationMode.SelectApplications(context.Profiles, context.Project)
+                .Select(application => ProfileValidator.NormalizeAid(application.Id)).ToArray()
+            : null;
+        return BuildReaderPlan(context.Project.Project.Name, Timestamp(context), aids);
+    }
+
+    internal static JsonObject BuildReaderPlan(string projectName, string generatedAt, string[]? extensionAids)
+    {
         var plan = new JsonObject
         {
             ["schemaVersion"] = "2.0",
-            ["projectName"] = context.Project.Project.Name,
-            ["generatedAt"] = Timestamp(context),
+            ["projectName"] = projectName,
+            ["generatedAt"] = generatedAt,
             ["readOnly"] = true,
             ["readerMethod"] = "scanReader",
             ["inventory"] = "unavailable",
             ["piccCredentialProbes"] = new JsonArray(),
             ["classificationRule"] = "A reader observation does not classify the card contents or authorize an operation."
         };
-        if (extension)
+        if (extensionAids is not null)
         {
-            var extensionAids = CardOperationMode.SelectApplications(context.Profiles, context.Project)
-                .Select(application => ProfileValidator.NormalizeAid(application.Id)).ToArray();
             plan["cardMode"] = CardOperationMode.ExtendExisting;
             plan["extensionTargetAids"] = new JsonArray(extensionAids.Select(value => JsonValue.Create(value)).ToArray());
         }
