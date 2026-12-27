@@ -89,6 +89,8 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge presentation requires fresh project, presence, card and authorization", OfficialBridgeRunTests.Presentation),
     ("Official bridge card keys require both acknowledgements on the approving session", OfficialBridgeRunTests.CardKeys),
     ("Official bridge automatic result must match presentation, task evidence and contiguous result log", OfficialBridgeRunTests.CardEvidence),
+    ("Official bridge recheck requires a successful first read and a separate empty reader scan", OfficialBridgeRunTests.FreshReader),
+    ("Official bridge recheck rejects reused results, presentations, runs and key callbacks", OfficialBridgeRunTests.FreshApproval),
     ("Administrator activation survives terminated child processes and restart", GroupActivationInterruptionTests.Verify),
     ("Explicit dual-signed administrator transition and unchanged-rights verification", GroupAdministratorTransitionTests.Verify),
     ("Portable private group backups, purpose isolation and current-policy restoration", GroupPrivateKeyBackupTests.Verify),

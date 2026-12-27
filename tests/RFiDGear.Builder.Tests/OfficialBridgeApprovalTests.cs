@@ -217,27 +217,28 @@ internal static partial class OfficialBridgeRunTests
         Require(!declined.TryConfirmRequest(CardSession, Digest, Json(KeyForCard(declined)), _ => true));
     }
 
+    private static (OfficialBridgeCheckRun Job, JsonObject Log) FinishCard(Action<JsonObject>? alter = null)
+    {
+        var job = AdmittedCard(true);
+        for (int i = 0; i < job.Checks.Count; i++)
+            Require(job.TryConfirmRequest(CardSession, Digest, Json(KeyForCard(job, i)), _ => true));
+        var result = Lookup(job)["result"]!.AsObject();
+        result.Remove("requestId");
+        result["source"] = "autoMode";
+        result["presenceId"] = Presence;
+        alter?.Invoke(result);
+        job.Card!.Observe(Json(Notice(4, "autoRunCompleted", Object(new { result }))));
+        Require(!job.Card.CanSupply);
+        return (job, Object(new { instanceId = Instance, gap = false, lastResultSeq = 1, results = new[] { result } }));
+    }
+
     internal static void CardEvidence()
     {
-        static (OfficialBridgeCheckRun Job, JsonObject Log) Finish(Action<JsonObject>? alter = null)
-        {
-            var job = AdmittedCard(true);
-            for (int i = 0; i < job.Checks.Count; i++)
-                Require(job.TryConfirmRequest(CardSession, Digest, Json(KeyForCard(job, i)), _ => true));
-            var result = Lookup(job)["result"]!.AsObject();
-            result.Remove("requestId");
-            result["source"] = "autoMode";
-            result["presenceId"] = Presence;
-            alter?.Invoke(result);
-            job.Card!.Observe(Json(Notice(4, "autoRunCompleted", Object(new { result }))));
-            Require(!job.Card.CanSupply);
-            return (job, Object(new { instanceId = Instance, gap = false, lastResultSeq = 1, results = new[] { result } }));
-        }
-        var (valid, log) = Finish();
+        var (valid, log) = FinishCard();
         Require(OfficialBridgeReadback.EvaluateCard(valid, CardSession, Digest, Json(log)) == BridgeCheckVerdict.Matched);
         Require(OfficialBridgeReadback.EvaluateCard(valid, CardSession, Digest, Json(log)) == BridgeCheckVerdict.Unconfirmed);
         foreach (var field in new[] { "source", "requestId", "presenceId", "projectRevision", "runId", "resultSeq" })
-            Reject(() => Finish(result => result[field] = "other"));
+            Reject(() => FinishCard(result => result[field] = "other"));
         foreach (var change in new Action<JsonObject>[]
         {
             x => x["instanceId"] = "other", x => x["lastResultSeq"] = 2, x => x["gap"] = true,
@@ -246,19 +247,19 @@ internal static partial class OfficialBridgeRunTests
             x => x["results"]![0]!["status"] = "failure"
         })
         {
-            var (job, list) = Finish();
+            var (job, list) = FinishCard();
             change(list);
             Require(OfficialBridgeReadback.EvaluateCard(job, CardSession, Digest, Json(list)) == BridgeCheckVerdict.Unconfirmed);
         }
         // Even a seemingly successful payload accompanied by an explicit abort is not usable.
-        var (stopped, priorLog) = Finish();
+        var (stopped, priorLog) = FinishCard();
         stopped.Card!.Observe(Json(Notice(5, "autoModeChanged",
             Object(new { enabled = false, lastStopReason = "runAborted", lastResultSeq = 1 }))));
         Require(stopped.Card.Aborted && OfficialBridgeReadback.EvaluateCard(stopped, CardSession, Digest, Json(priorLog)) ==
             BridgeCheckVerdict.Unconfirmed);
-        var (wrong, consistent) = Finish(x => x["cardUid"] = "01020304050608");
+        var (wrong, consistent) = FinishCard(x => x["cardUid"] = "01020304050608");
         Require(OfficialBridgeReadback.EvaluateCard(wrong, CardSession, Digest, Json(consistent)) == BridgeCheckVerdict.Unconfirmed);
-        var (prior, previous) = Finish();
+        var (prior, previous) = FinishCard();
         Require(OfficialBridgeReadback.EvaluateCard(prior, CardSession with { ConnectionId = "other" }, Digest, Json(previous)) ==
             BridgeCheckVerdict.Unconfirmed);
     }

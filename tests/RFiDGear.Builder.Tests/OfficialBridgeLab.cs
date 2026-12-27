@@ -32,7 +32,8 @@ internal static partial class OfficialBridgeLab
     [SupportedOSPlatform("windows")]
     internal static async Task<int> RunAsync(string suffix, string peer, string scenario)
     {
-        bool automatic = scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
+        bool recheck = scenario is "recheck-match" or "recheck-different" or "recheck-held" or "recheck-other" or "recheck-revoked";
+        bool automatic = recheck || scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
             !automatic && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
@@ -73,6 +74,7 @@ internal static partial class OfficialBridgeLab
 
             // The local receipt precedes startRun. Only opaque correlation fields, no key, UID, or path.
             var digest = Digest();
+            OfficialBridgeRecheck? next = null;
             var run = await OfficialBridgeInspector.WithPeerAsync(pipe, peer, async (channel, token) =>
             {
                 current = "hello";
@@ -88,16 +90,18 @@ internal static partial class OfficialBridgeLab
                 var provider = await rpc.CallAsync("registerKeyProvider", new { ownRunsOnly = true });
                 current = "correlate";
                 var job = new OfficialBridgeCheckRun(session, plan, digest, path, Card, CardType, loaded, scan, provider);
-                using (var file = new FileStream(receipt, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    JsonSerializer.Serialize(file, new Receipt(job.RequestId, job.Instance, job.Revision, job.ArchiveSha256));
-                    file.Flush(flushToDisk: true);
-                }
+                SaveReceipt(receipt, job);
 
                 Require(Digest() == digest);
                 if (automatic)
                 {
-                    await rpc.CheckCardAsync(job, scenario, Digest, receipt, vault!, key, stage => current = stage);
+                    next = await rpc.CheckCardAsync(job, recheck ? "first-read" : scenario,
+                        Digest, receipt, vault!, key, stage => current = stage);
+                    if (recheck)
+                    {
+                        current = "first-reader-tick";
+                        WaitForFixture(pipe, token);
+                    }
                     return job;
                 }
                 current = "admit";
@@ -164,6 +168,12 @@ internal static partial class OfficialBridgeLab
                 return job;
             }, limit.Token);
 
+            if (recheck)
+            {
+                current = "removal";
+                await RecheckAsync(next ?? throw new InvalidDataException(), pipe, peer, scenario, path,
+                    Digest, receipt + ".second", vault!, key, stage => current = stage, limit.Token);
+            }
             if (scenario == "reconnect")
             {
                 current = "resume";
@@ -196,6 +206,13 @@ internal static partial class OfficialBridgeLab
     }
 
     private sealed record Receipt(string RequestId, string Instance, string Revision, string ArchiveSha256);
+
+    private static void SaveReceipt(string path, OfficialBridgeCheckRun job)
+    {
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        JsonSerializer.Serialize(file, new Receipt(job.RequestId, job.Instance, job.Revision, job.ArchiveSha256));
+        file.Flush(flushToDisk: true);
+    }
 
     // A new .NET 8 client has only the prior receipt. It cannot grant keys, reload
     // the project, repeat the run or establish a successful outcome.

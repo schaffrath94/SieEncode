@@ -19,6 +19,14 @@ internal sealed class OfficialBridgeCardApproval(OfficialBridgeCheckRun run, str
     private long sequence, baseline;
     private DateTimeOffset presented, expires;
     private JsonElement completion;
+    private OfficialBridgeCardApproval? prior;
+
+    internal void Follow(OfficialBridgeCardApproval first) => Apply(() =>
+    {
+        if (prior is not null || started || enabled || !first.Completed || first.Aborted ||
+            first.PresenceId is null || first.RunId is null) throw Invalid();
+        prior = first;
+    });
 
     // Notifications can precede their associated RPC replies. Both are mandatory.
     internal void ConfirmStart(JsonElement answer) => Apply(() =>
@@ -57,7 +65,8 @@ internal sealed class OfficialBridgeCardApproval(OfficialBridgeCheckRun run, str
             case "autoModeChanged":
                 if (enabled || !Yes(item, "enabled") || Text(item, "startedBy") != "bridge") throw Invalid();
                 baseline = item.GetProperty("lastResultSeq").GetInt64();
-                if (baseline < 0 || baseline == long.MaxValue) throw Invalid();
+                if (baseline < 0 || baseline == long.MaxValue ||
+                    (prior is not null && baseline != prior.AfterResultSeq + 1)) throw Invalid();
                 enabled = true;
                 break;
             case "cardPresented":
@@ -67,6 +76,7 @@ internal sealed class OfficialBridgeCardApproval(OfficialBridgeCheckRun run, str
                 expires = item.GetProperty("expiresAt").GetDateTimeOffset();
                 if (expires <= presented || expires - presented > TimeSpan.FromMilliseconds(TimeoutMs)) throw Invalid();
                 PresenceId = RequiredId(item, "presenceId");
+                if (PresenceId == prior?.PresenceId) throw Invalid();
                 break;
             case "cardPresentationEnded":
                 if (PresenceId is null || EndReason is not null || Text(item, "presenceId") != PresenceId) throw Invalid();
@@ -75,6 +85,7 @@ internal sealed class OfficialBridgeCardApproval(OfficialBridgeCheckRun run, str
                 {
                     if (!DecisionSent) throw Invalid();
                     RunId = RequiredId(item, "runId");
+                    if (RunId == prior?.RunId) throw Invalid();
                 }
                 else if (EndReason is not ("cardChanged" or "projectChanged" or "declined" or "expired" or "stopped" or "clientLost" or "notAdmitted")
                     || Present(item, "runId")) throw Invalid();

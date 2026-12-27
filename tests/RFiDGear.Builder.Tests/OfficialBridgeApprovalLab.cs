@@ -8,7 +8,7 @@ internal static partial class OfficialBridgeLab
     // disconnects at the end of one presentation, never stops somebody else's mode.
     private sealed partial class Client
     {
-        internal async Task CheckCardAsync(OfficialBridgeCheckRun job, string scenario, Func<string> digest,
+        internal async Task<OfficialBridgeRecheck?> CheckCardAsync(OfficialBridgeCheckRun job, string scenario, Func<string> digest,
             string receipt, OfficialBridgeVaultLab vault, byte[] key, Action<string> stage)
         {
             var card = job.Card ?? throw new InvalidDataException();
@@ -68,12 +68,12 @@ internal static partial class OfficialBridgeLab
             var status = await RequestAsync("getStatus", new { });
             Require(status.GetProperty("autoMode").GetProperty("pendingPresenceId").GetString() == card.PresenceId &&
                 card.EndReason is null && !card.DecisionSent && callbacks.Count == 0);
-            if (scenario == "auto-disconnect") return; // Closing the owning pipe must stop this pending mode.
+            if (scenario == "auto-disconnect") return null; // Closing the owning pipe must stop this pending mode.
             if (scenario == "auto-expired")
             {
                 while (card.EndReason is null) await ReceiveAsync(null);
                 Require(card.EndReason == "expired" && !card.DecisionSent && !card.CanSupply && callbacks.Count == 0);
-                return;
+                return null;
             }
 
             bool CheckAuthority()
@@ -89,7 +89,7 @@ internal static partial class OfficialBridgeLab
             catch (InvalidDataException) when (scenario == "auto-revoked-before-approval" && vault.RefusedAfterUpdate)
             {
                 Require(!card.DecisionSent && !card.CanSupply && callbacks.Count == 0 && !File.Exists(receipt + ".presence"));
-                return;
+                return null;
             }
             Require(scenario != "auto-revoked-before-approval");
             stage("approval");
@@ -106,6 +106,8 @@ internal static partial class OfficialBridgeLab
                 while (!card.Aborted) await ReceiveAsync(null);
             stage("log");
             var log = await RequestAsync("listRunResults", new { afterResultSeq = card.AfterResultSeq, limit = 2 });
+            if (scenario == "first-read")
+                return OfficialBridgeRecheck.Begin(job, session, digest(), log);
             var verdict = OfficialBridgeReadback.EvaluateCard(job, session, digest(), log);
             stage("card-verdict");
             switch (scenario)
@@ -125,6 +127,7 @@ internal static partial class OfficialBridgeLab
                     break;
                 default: throw new InvalidDataException();
             }
+            return null;
         }
     }
 }

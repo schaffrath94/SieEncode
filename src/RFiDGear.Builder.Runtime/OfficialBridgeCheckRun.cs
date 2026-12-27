@@ -16,6 +16,9 @@ internal sealed class OfficialBridgeCheckRun
     internal string Revision { get; }
     internal string ArchiveSha256 { get; }
     internal string CardUid { get; }
+    internal int CardType { get; }
+    internal string ProjectPath { get; }
+    internal OfficialBridgeCheckPlan Plan { get; }
     private string? singleRunId;
     internal string? RunId => Card?.RunId ?? singleRunId;
     internal OfficialBridgeCardApproval? Card { get; }
@@ -56,6 +59,9 @@ internal sealed class OfficialBridgeCheckRun
         ConnectionId = host.ConnectionId;
         ArchiveSha256 = archiveSha256;
         CardUid = uid;
+        CardType = typeCode;
+        ProjectPath = path;
+        Plan = plan;
         TaskCount = plan.TaskCount;
         Checks = Array.AsReadOnly(plan.Checks.ToArray());
         if (host.CardApproval)

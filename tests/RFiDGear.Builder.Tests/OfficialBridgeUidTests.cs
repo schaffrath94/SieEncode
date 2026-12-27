@@ -80,16 +80,7 @@ internal static partial class OfficialBridgeRunTests
             change(lookup["result"]!["taskOutcomes"]!.AsArray());
             Require(OfficialBridgeReadback.Evaluate(single, Instance, Digest, Json(lookup)) == BridgeCheckVerdict.Unconfirmed);
 
-            var auto = AdmittedCard();
-            for (int i = 0; i < auto.Checks.Count; i++)
-                Require(auto.TryConfirmRequest(CardSession, Digest, Json(KeyForCard(auto, i)), _ => true));
-            var result = Lookup(auto)["result"]!.AsObject();
-            result.Remove("requestId");
-            result["source"] = "autoMode";
-            result["presenceId"] = Presence;
-            change(result["taskOutcomes"]!.AsArray());
-            auto.Card!.Observe(Json(Notice(4, "autoRunCompleted", Object(new { result }))));
-            var log = Object(new { instanceId = Instance, gap = false, lastResultSeq = 1, results = new[] { result } });
+            var (auto, log) = FinishCard(result => change(result["taskOutcomes"]!.AsArray()));
             Require(OfficialBridgeReadback.EvaluateCard(auto, CardSession, Digest, Json(log)) == BridgeCheckVerdict.Unconfirmed);
         }
     }

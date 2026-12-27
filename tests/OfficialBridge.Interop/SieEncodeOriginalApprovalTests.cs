@@ -9,6 +9,7 @@ using RFiDGear.Contracts;
 using RFiDGear.ExtensionSdk;
 using RFiDGear.Infrastructure;
 using RFiDGear.Infrastructure.ReaderProviders;
+using RFiDGear.Models;
 using RFiDGear.Services.ExternalControl;
 using RFiDGear.Services.SecureKeys;
 using RFiDGear.Services.TaskExecution;
@@ -28,10 +29,16 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("auto-disconnect")]
     [InlineData("auto-uid-missing")]
     [InlineData("auto-uid-wrong")]
+    [InlineData("recheck-match")]
+    [InlineData("recheck-different")]
+    [InlineData("recheck-held")]
+    [InlineData("recheck-other")]
+    [InlineData("recheck-revoked")]
     public Task EndToEndCardApproval(string scenario) =>
         AutoMode.AutoModeMainWindowTests.WithViewModel(async (view, _, window, _) =>
         {
             var root = Directory.CreateTempSubdirectory("SieEncode-Original-Card-");
+            Task child = Task.CompletedTask;
             var gate = new TaskCompletionSource<TaskExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             try
             {
@@ -60,7 +67,10 @@ public sealed partial class SieEncodeOriginalTests
                 service.MarkStartupComplete();
 
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-                var client = RunStudioClientAsync(suffix, scenario, root.FullName);
+                using var ready = scenario.StartsWith("recheck-", StringComparison.Ordinal)
+                    ? new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SieEncode.OriginalLab." + suffix + ".fixture")
+                    : null;
+                var client = child = RunStudioClientAsync(suffix, scenario, root.FullName);
                 while (!view.AutoMode.IsEnabled && !client.IsCompleted)
                     await Task.Delay(20, deadline.Token);
                 if (client.IsCompleted) await client;
@@ -92,6 +102,65 @@ public sealed partial class SieEncodeOriginalTests
                 }
                 else gate.SetResult(await loop.ExecuteOnceAsync(request));
                 await tick.WaitAsync(deadline.Token);
+                if (ready is not null)
+                {
+                    Assert.Single(reader.CallsOf("GetMifareDesfireFileSettings"));
+                    Assert.Equal(1, loop.Starts);
+                    // Stopping and restarting automatic mode does not clear a held card.
+                    // Give its real controller one tick before the first connection closes.
+                    var card = reader.Card;
+                    if (scenario != "recheck-held") reader.Card = new GenericChipModel();
+                    int afterRun = reader.ReadChipCalls;
+                    await view.AutoMode.TickAsync().WaitAsync(deadline.Token);
+                    Assert.True(reader.ReadChipCalls > afterRun);
+                    Assert.Single(window.Requests);
+                    ready.Set();
+                    while (view.AutoMode.IsEnabled && !client.IsCompleted) await Task.Delay(10, deadline.Token);
+                    if (client.IsCompleted) await client;
+
+                    int before = reader.ReadChipCalls;
+                    ready.Set();
+                    while (reader.ReadChipCalls == before && !client.IsCompleted) await Task.Delay(10, deadline.Token);
+                    if (client.IsCompleted) await client;
+                    Assert.True(reader.ReadChipCalls > before);
+                    if (scenario != "recheck-held")
+                    {
+                        reader.Card = scenario == "recheck-other"
+                            ? new MifareDesfireChipModel("01020304050608", CARD_TYPE.DESFireEV1) : card;
+                        if (scenario == "recheck-different") reader.FileSettings = TestCard(true).FileSettings;
+                        gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        window.Gate = gate.Task;
+                        ready.Set();
+                        if (scenario != "recheck-other")
+                        {
+                            while (!view.AutoMode.IsEnabled && !client.IsCompleted) await Task.Delay(10, deadline.Token);
+                            if (client.IsCompleted) await client;
+                            Assert.True(view.AutoMode.IsEnabled);
+                            var secondTick = view.AutoMode.TickAsync();
+                            if (scenario != "recheck-revoked")
+                            {
+                                while (window.Requests.Count == 1 && !client.IsCompleted && !secondTick.IsCompleted)
+                                    await Task.Delay(10, deadline.Token);
+                                if (client.IsCompleted) await client;
+                                Assert.Equal(2, window.Requests.Count);
+                                var second = window.Requests[1];
+                                Assert.NotEqual(request.RunId, second.RunId);
+                                Assert.Equal(request.ExpectedCardUid, second.ExpectedCardUid);
+                                var verification = new ReadOnlyExecution(reader, scenario, registry);
+                                gate.SetResult(await verification.ExecuteOnceAsync(second));
+                                Assert.Equal(1, verification.Starts);
+                            }
+                            await secondTick.WaitAsync(deadline.Token);
+                        }
+                    }
+                    await client.WaitAsync(deadline.Token);
+                    while (view.AutoMode.IsEnabled) await Task.Delay(10, deadline.Token);
+                    int expected = scenario is "recheck-match" or "recheck-different" ? 2 : 1;
+                    Assert.Equal(expected, window.Requests.Count);
+                    Assert.Equal(expected, reader.CallsOf("GetMiFareDESFireChipAppIDs").Count);
+                    Assert.Equal(expected, reader.CallsOf("GetMifareDesfireFileSettings").Count);
+                    return;
+                }
                 await client;
                 while (view.AutoMode.IsEnabled) await Task.Delay(10, deadline.Token);
                 Assert.Equal(1, loop.Starts);
@@ -109,6 +178,9 @@ public sealed partial class SieEncodeOriginalTests
             finally
             {
                 gate.TrySetCanceled();
+                // Preserve an earlier assertion and wait for the bounded client to
+                // release its open archive before deleting our own temporary lab.
+                await child.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 root.Delete(recursive: true);
             }
         });
