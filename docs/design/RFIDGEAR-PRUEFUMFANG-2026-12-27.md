@@ -115,10 +115,15 @@ Releasehinweise. [#484](https://github.com/c3rebro/RFiDGear/pull/484/files)
 ändert Versionsangaben in Projekt, Updatebeschreibung und Setup.
 Keiner der vier geprüften Dateistände fügt die angefragten Aufgaben hinzu.
 
-[Entwurf und Reihenfolge](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108471158)
-und [unsere Antworten](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108553762)
-liegen vor. Beim nächsten Quellstand zuerst die Änderungen und die
-tatsächlich gemeldeten Fähigkeiten prüfen.
+[Der Entwickler hat die Reihenfolge bestätigt](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8119804824).
+Zuerst sollen Store-Edition und Setup 2.3.0 mit den Lizenz- und
+Herkunftskorrekturen erscheinen. Danach folgt die Anwendungsliste
+zusammen mit #427 auf `master`. Der vorgeschlagene eigene Status der
+Auflistung (`listingCompleteness`) wird in den
+[Entwurf](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108471158)
+aufgenommen. [Unsere Beispiele](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108553762)
+sind Prüfvorgaben. Der genaue Vertrag muss am implementierten Quellstand
+überprüft werden.
 
 1. Zunächst auf `master` die vollständige Liste der Anwendungen, die Bindung
    an dieselbe Karte und den [Speicherbefund](https://github.com/c3rebro/RFiDGear/issues/427)

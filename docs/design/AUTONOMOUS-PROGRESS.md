@@ -4,6 +4,10 @@
 
 [Prüfergebnisse und Prüfsummen](RFIDGEAR-PRUEFUMFANG-2026-12-27.md) · [Lokale Projektvorschau](../STARTSEITE-UND-EINSTELLUNGEN.md#lokale-projektvorschau)
 
+- [Bestätigte Reihenfolge im Original](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8119804824)
+  vom 27.12.2026 um 13:01 MEZ. Nach den Herkunfts- und Lizenzkorrekturen
+  für 2.3.0 folgt die Anwendungsliste mit #427 auf `master`.
+  `listingCompleteness` kommt in den Entwurf. Die Implementierung steht aus.
 - Die Vorschau zählt Aufgaben anhand der gespeicherten Profilstände. Sie
   funktioniert ohne das Originalprogramm und ohne Entsperren eines Vaults.
 - Mit dem Originalquellstand von 2.1.1 und `master` bei `f70eaa9` liefen
