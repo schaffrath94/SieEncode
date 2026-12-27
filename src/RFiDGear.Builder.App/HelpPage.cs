@@ -9,6 +9,18 @@ namespace RFiDGear.Builder.App;
 
 public partial class MainWindow
 {
+    private void CheckOfficialBridge_Click(object sender, RoutedEventArgs e)
+    {
+        if (!settings.ExpertMode) return;
+        try
+        {
+            if (CurrentTrackedLaunch() is not null)
+                throw new InvalidOperationException("Bitte zuerst den laufenden Kartenvorgang beenden.");
+            new OfficialBridgeWindow { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
     private void RunEnvironmentCheck_Click(object sender, RoutedEventArgs e)
     {
         try

@@ -139,6 +139,7 @@ public partial class MainWindow
         VerifyOperatingModeContract(checks);
         VerifyPreflightPresentationContract(checks);
         VerifyNavigationContract(checks);
+        VerifyOfficialBridgeDialog(checks);
         VerifyDynamicCardDialogs(checks);
         VerifyVaultDialogContract(checks);
         VerifyKeyLibraryMergeReview(checks);
@@ -338,6 +339,66 @@ public partial class MainWindow
     {
         var count = VerifyAutomationContract(this);
         checks.Add($"Automation-Vertrag: {count} interaktive Elemente vollständig und eindeutig adressierbar");
+    }
+
+    private void VerifyOfficialBridgeDialog(List<string> checks)
+    {
+        if (!DescendantsAndSelf(HelpExpertTools).Contains(OfficialBridgeButton))
+            throw new InvalidOperationException("Der optionale RFiDGear-Test gehört in die Expertenwerkzeuge.");
+
+        // Use the real dialog controls, a synthetic inventory and a status-only
+        // response. Smoke tests must never inspect or launch an installation.
+        var files = new OfficialBridgeFiles("2.1.1", 281, 22, "synthetic-program", "synthetic-extensions");
+        var idle = new OfficialBridgeObservation(true, true, false, false, false, [], []);
+        foreach (string scenario in new[] { "missing", "ready", "busy", "failure" })
+        {
+            int starts = 0, inspections = 0;
+            var dialog = new OfficialBridgeWindow(_ =>
+            {
+                inspections++;
+                return scenario == "missing" ? Task.FromException<OfficialBridgeFiles>(new InvalidOperationException("Dateien fehlen.")) :
+                    Task.FromResult(files);
+            }, (confirmed, _) =>
+            {
+                starts++;
+                if (!confirmed) throw new InvalidOperationException("Fehlende Bestätigung.");
+                return scenario == "failure" ? Task.FromException<OfficialBridgeStartup>(new IOException("hidden-host-path")) :
+                    Task.FromResult(new OfficialBridgeStartup(files, idle with { Busy = scenario == "busy" }));
+            });
+            try
+            {
+                VerifyAutomationContract(dialog);
+                void Click() => dialog.RunProbe.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Click();
+                dialog.RaiseEvent(new RoutedEventArgs(LoadedEvent));
+                dialog.RaiseEvent(new RoutedEventArgs(LoadedEvent));
+                Click();
+                if (inspections != 1 || starts != 0 || dialog.RunProbe.IsEnabled ||
+                    dialog.Prepared.IsEnabled != (scenario != "missing"))
+                    throw new InvalidOperationException("Unzulässiger Programmstart oder fehlende Installationsprüfung.");
+                dialog.Prepared.IsChecked = true;
+                if (scenario == "missing")
+                {
+                    Click();
+                    if (dialog.RunProbe.IsEnabled || starts != 0 || dialog.Outcome.Text != "Installation nicht bestätigt")
+                        throw new InvalidOperationException("Start trotz fehlender Installation.");
+                    continue;
+                }
+                if (!dialog.RunProbe.IsEnabled) throw new InvalidOperationException("Statustest bleibt nach Freigabe gesperrt.");
+                dialog.Prepared.IsChecked = false;
+                Click();
+                if (starts != 0 || dialog.RunProbe.IsEnabled) throw new InvalidOperationException("Abgewählte Bestätigung blieb wirksam.");
+                dialog.Prepared.IsChecked = true;
+                Click();
+                Click();
+                if (starts != 1 || dialog.RunProbe.IsEnabled || dialog.Prepared.IsEnabled ||
+                    dialog.Outcome.Text.StartsWith("Statustest bestanden", StringComparison.Ordinal) != (scenario == "ready") ||
+                    dialog.Detail.Text.Contains("hidden-", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Statustest erlaubt Doppelstart oder zeigt einen unzutreffenden Befund.");
+            }
+            finally { dialog.Close(); }
+        }
+        checks.Add("Separates RFiDGear · Expertenwerkzeug, Dateiprüfung, Bestätigung, Einzelstart, Leerlauf und Ablehnungen mit simulierten Antworten.");
     }
 
     private static void VerifyDynamicCardDialogs(List<string> checks)
