@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using RFiDGear.Builder.App;
 using RFiDGear.Builder.Core;
+using RFiDGear.Builder.RfPrj;
 
 // Development-only console probe. One operation per process, no settings,
 // certificate store, installed Studio, card, clipboard or network access.
@@ -18,6 +19,7 @@ internal sealed class LibraryLab
     private readonly CentralKeyLibraryStore center;
     private string Vault => Path.Combine(local, "catalog.json");
     private string Project => Path.Combine(local, "project.json");
+    private string PersonalProject => Path.Combine(local, "personal.project.json");
     private static DateTimeOffset Now => DateTimeOffset.UtcNow;
 
     private LibraryLab(Guid run, bool member, bool separate)
@@ -264,7 +266,26 @@ internal sealed class LibraryLab
     }
 
     private static ProfileLibrary Profiles() => ProfileLibrary.FromProfiles(
-        [new ProfileDefinition { Profile = new ProfileMetadata { Id = "lab", Kind = "base", Name = "Synthetic" } }]);
+    [
+        new ProfileDefinition
+        {
+            Profile = new ProfileMetadata { Id = "lab", Code = "LAB", Kind = "base", Name = "Synthetic", Version = "1" },
+            Applications =
+            [
+                new ApplicationDefinition
+                {
+                    Id = "A1B2C3", Name = "Lab", KeyCount = 1, KeyType = "DF_KEY_AES",
+                    TransportKeySettings = "0F", ProductiveKeySettings = "05", ChangeKeyMode = "ChangeKeyUsingMK",
+                    Files = [new()
+                    {
+                        Id = 3, Name = "Test", Type = "BackupFile", Size = 79, Communication = "CM_MAC",
+                        Access = new() { Read = 0, Write = 0, ReadWrite = 0, Change = 0 },
+                        CreationSettings = new() { Communication = "CM_PLAIN", Access = new() }
+                    }]
+                }
+            ]
+        }
+    ]);
 
     private void Install()
     {
@@ -297,14 +318,59 @@ internal sealed class LibraryLab
         ProjectKeyLibraryResolution.EnsureSafeStoredProject(bound);
         ProjectJson.Save(Project, bound, FileRevision.Missing);
         Check(!File.ReadAllText(Project).Contains(value.HexValue, StringComparison.OrdinalIgnoreCase));
+
+        // This local project has its own recipient, independent of the team identity.
+        using var personal = NewIdentity("personal");
+        var draftPersonal = ProjectDraftFactory.Create(profiles, "Personal");
+        draftPersonal.Productive.PiccKey.Value = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        draftPersonal.Productive.ApplicationKeys["A1B2C3"] = [Convert.ToHexString(RandomNumberGenerator.GetBytes(16))];
+        ProjectJson.Save(PersonalProject, ProjectJson.WithoutAllSecrets(draftPersonal), FileRevision.Missing);
+        var text = File.ReadAllText(PersonalProject);
+        Check(!text.Contains(draftPersonal.Productive.PiccKey.Value, StringComparison.OrdinalIgnoreCase) &&
+            !text.Contains(draftPersonal.Productive.ApplicationKeys["A1B2C3"].Single(), StringComparison.OrdinalIgnoreCase));
+        ProjectKeyVault.SaveForRecipients(ProjectKeyVault.GetPath(PersonalProject), ProjectKeyVault.FromProject(draftPersonal),
+            Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)), [(personal, "Synthetic")], FileRevision.Missing);
+    }
+
+    private void CheckPreviews()
+    {
+        // Even a read from either vault would fail. A preview must not grant build access.
+        using var teamLock = File.Open(Vault, FileMode.Open, FileAccess.Read, FileShare.None);
+        using var personalLock = File.Open(ProjectKeyVault.GetPath(PersonalProject), FileMode.Open, FileAccess.Read, FileShare.None);
+        foreach (var path in new[] { Project, PersonalProject })
+        {
+            var saved = ProjectJson.Load(path);
+            Check((saved.Project.KeyLibrary is not null) == (path == Project));
+            var profiles = Profiles();
+            var plan = OfficialBridgeCheckPlan.CreateForBoundProject(profiles, saved);
+            var expected = path == Project ? "KEY_LIBRARY_UNRESOLVED" : "PRODUCTIVE_PICC";
+            Check(ProjectContractValidator.Validate(saved, profiles, requireProductiveSecrets: true)
+                .Any(issue => issue.Code == expected));
+            Check(plan.RequiresUid && plan.TaskCount == 4 && plan.Checks.All(check => check.ApplicationId == "A1B2C3") &&
+                plan.Checks.Single(check => check.FileNumber is not null).FileNumber == 3 &&
+                RfPrjSecretProtection.FindPlaintextSecretElements(plan.Project).Count == 0);
+        }
     }
 
     private void Offline()
     {
+        CheckPreviews();
         using var member = Identity("member");
+        using var personal = Identity("personal");
+        var personalVault = ProjectKeyVault.GetPath(PersonalProject);
+        Denied(() => ProjectKeyVault.LoadWithCertificates(personalVault, [member]));
+        var personalKeys = ProjectKeyVault.LoadWithCertificates(personalVault, [personal]);
+        var standalone = ProjectKeyVault.Apply(ProjectJson.Load(PersonalProject), personalKeys);
+        Check(ProjectContractValidator.Validate(standalone, Profiles(), requireProductiveSecrets: true).Count == 0);
+
         var library = KeyLibraryVaultStore.Load(Vault, trust, Group, [member]);
-        var project = ProjectKeyLibraryResolution.ResolveForBuild(ProjectJson.Load(Project), Profiles(), library);
-        Check(project.Productive.PiccKey.Value == library.Secrets.Single().HexValue);
+        var source = ProjectJson.Load(Project);
+        Denied(() => ProjectKeyLibrarySession.Resolve(source, Profiles(), Vault, trust, Group, personal, Now));
+        var (project, basis) = ProjectKeyLibrarySession.Resolve(source, Profiles(), Vault, trust, Group, member, Now);
+        ProjectKeyLibrarySession.RequireCurrent(basis, Vault, trust, member, Now);
+        Check(ProjectContractValidator.Validate(project, Profiles(), requireProductiveSecrets: true).Count == 0);
+        Check(project.Productive.PiccKey.Value == library.Secrets.Single().HexValue &&
+            project.Productive.ApplicationKeys["A1B2C3"].Single() == library.Secrets.Single().HexValue);
         var audit = KeyLibraryDisclosureAudit.ReadLocal(local, new WindowsGroupTrustProtection(id, disclosureAudit: true), trust.LoadOffline());
         Check(audit.InvalidCount == 0 && audit.Records.Single().SignatureVerified && audit.Records.Single().Entry.Operation == "view-requested");
         Send("request2", KeyLibraryDownloadAuthorization.Sign(Head(2), member, Now));
@@ -333,6 +399,9 @@ internal sealed class LibraryLab
         Check(library.Catalog.Customers.Single().Name == "South" && library.Secrets.Length == 1);
         Denied(() => KeyLibraryDisclosure.ReadSelected(Vault, trust, Group, member, head.Policy, head.CatalogRevision,
             ConcurrentFileWriter.Capture(Vault), library.Catalog.Keys.Single(), false, Now));
+        // The metadata preview still works after losing North. It must not authorize its keys.
+        CheckPreviews();
+        Denied(() => ProjectKeyLibrarySession.Resolve(ProjectJson.Load(Project), Profiles(), Vault, trust, Group, member, Now));
         try { ProjectKeyLibraryResolution.ResolveForBuild(ProjectJson.Load(Project), Profiles(), library); }
         catch (InvalidDataException) { return; }
         throw new InvalidOperationException("Obsolete binding accepted");
