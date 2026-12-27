@@ -1,5 +1,29 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Getrennte Prüfpläne und verlässliche Inventurbefunde
+
+[Prüfergebnisse und Prüfsummen](RFIDGEAR-PRUEFUMFANG-2026-12-27.md) · [Lokale Projektvorschau](../STARTSEITE-UND-EINSTELLUNGEN.md#lokale-projektvorschau)
+
+- Die Vorschau zählt Aufgaben anhand der gespeicherten Profilstände. Sie
+  funktioniert ohne das Originalprogramm und ohne Entsperren eines Vaults.
+- Mit dem Originalquellstand von 2.1.1 und `master` bei `f70eaa9` liefen
+  jeweils 70 von 70 Prüfungen mit simuliertem Reader erfolgreich.
+  Geprüft sind unter anderem einzelne Zugriffsrechte, die Zuordnung bei
+  vier Anwendungen und das Verhalten bei verlorener Startantwort.
+- In der bisherigen Studio-Auswertung zwei Fehler behoben. Eine fehlende
+  AID-Liste kann keine Erweiterung mehr begründen. Eine verweigerte
+  Dateiliste mit unbekannter Anzahl lässt sich auswerten. Anmeldung,
+  Umfang der Liste und gelesene Inhalte werden getrennt beurteilt.
+- 109 von 109 Studio-Tests, 129 Bedienprüfpunkte, 13 Bibliotheksphasen
+  unter einem Windows-Profil und lokales HTTPS-Labor bestanden. Nach
+  Korrektur der Startreihenfolge im Pipe-Test 20 von 20 Wiederholungen
+  bestanden.
+- Die Stationen bleiben bei SieEncode.Runtime. Den [Entwurf der beiden
+  Inventuren](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108471158)
+  erst mit konkreten Ergebnissen des Originals prüfen. Keine Installation,
+  Kartenaktion, Runtime-Migration, Paketfreigabe oder Veröffentlichung
+  eines Releases.
+
 ## 27.12.2026 · Getrennte RFiDGear-Installation geprüft und einmal gestartet
 
 [Prüfbericht und Reproduktion](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md) · [Anleitung](../STARTSEITE-UND-EINSTELLUNGEN.md#separates-rfidgear-prüfen)

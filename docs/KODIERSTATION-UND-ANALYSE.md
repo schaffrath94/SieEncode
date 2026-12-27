@@ -31,6 +31,12 @@ Falls noch kein Projekt vorhanden ist, zuerst [ein Testprojekt anlegen und prüf
 5. Für den Vergleich „Mit einem Projekt vergleichen“ öffnen und die Prüfvorlage prüfen. „Struktur mit Projekt vergleichen“ startet nach Bestätigung einen **neuen** Lesevorgang. Vergleichen Sie die Zahl gefundener und zusätzlicher Anwendungen. Gleiche Kennungen belegen weder gleiche Inhalte noch passende Schlüssel.
 6. Weitere Einzelprüfungen stehen unter „Dateien, Einstellungen und Abnahmeplan“. Den passenden Schlüsselstand fachlich klären. Der technische Gesamtbericht kann eine frühere Prüfung mit dem jeweils anderen Schlüsselstand enthalten. Für die aktuelle Prüfung zählen Prüfart, Zeitpunkt und Ergebnis des gerade gestarteten Laufs. Der letzte Bericht ist über „Letzten Lesebericht öffnen“ erreichbar, wenn der aktuelle Vorgang einen Bericht erstellt hat. „Berichte und weitere Auswertungen“ enthält die vorhandenen PDF-Funktionen.
 
+### Was das Ergebnis belegt
+
+- **KARTENZUSTAND UNGEKLÄRT** kann auch bei fehlender Liste, widersprüchlicher Anzahl oder doppelter Anwendungskennung erscheinen. Ein erfolgreich beendeter Prozess allein reicht für eine Erkennung nicht aus. Bei diesem Befund keine Erweiterung ausführen.
+- **DATEILISTE VOLLSTÄNDIG** bestätigt die Dateinummern der gewählten Anwendung. Die Lesbarkeit steht bei jeder Datei. Eine Liste mit drei Einträgen kann beispielsweise eine gesperrte Datei und einen nur teilweise lesbaren Inhalt enthalten.
+- **DATEILISTE UNVOLLSTÄNDIG** bedeutet, dass weitere Dateien vorhanden sein können. Unter „Kartendetails und technischer Nachweis“ die einzelnen Rückmeldungen prüfen. Die Anzeige trennt die Anmeldung, die Auflistung und das Lesen der Einstellungen.
+
 ## Freigegebener Schreibauftrag
 
 Die folgenden Schritte sind **keine allgemeine Schreibfreigabe**. Für Testläufe gilt die [separate Hardwareabnahme](HARDWARE-ABNAHME.md). Im Betrieb dürfen nur freigegebene Abläufe ausgeführt werden. Keine unbekannte oder fremde Karte verwenden.

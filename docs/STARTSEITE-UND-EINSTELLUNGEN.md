@@ -45,6 +45,18 @@ Der optionale Test ist für die x64-Standardinstallation von RFiDGear 2.1.1 best
 
 Bei „Installation nicht bestätigt“ unterbleibt der Start. Lassen Sie vorhandene Dateien und Erweiterungen unverändert. Eine andere Version oder zusätzliche Erweiterungen müssen vor einem solchen Test geprüft werden. Bei „Statustest nicht bestanden“ das geöffnete RFiDGear schließen. Weitere Hinweise enthält der [Prüfbericht](design/RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md).
 
+### Lokale Projektvorschau
+
+Für diese Vorschau brauchen Sie weder ein installiertes RFiDGear noch einen Reader oder einen entsperrten Vault. Sie ist im Entwicklungsstand verfügbar.
+
+1. Unter „Projekte“ ein gespeichertes, bearbeitbares Projekt wählen. Änderungen im Editor zuerst speichern.
+2. „Erweiterte Ansicht“ einschalten. **Hilfe → Werkzeuge · Experten → Separates RFiDGear prüfen** öffnen.
+3. „Lokale Projektvorschau“ aufklappen. Das Bestätigungsfeld für den Statustest bleibt frei. Auch bei „Installation nicht bestätigt“ ist die Vorschau nutzbar.
+4. Die Anzahl der Anwendungen, Dateien und Prüfaufgaben prüfen. Bei einer Erweiterung zählt Studio nur neu hinzukommende Anwendungen. Eine Anwendung mit zwei Dateien ergibt fünf Aufgaben. Dazu gehören die UID-Prüfung, zwei Prüfungen der Anwendung und je eine Prüfung pro Datei.
+5. Den Dialog schließen. Weder der Inhalt der Karte noch eine Zugriffsberechtigung wurde geprüft.
+
+Bei einer veralteten Auswahl die Projektliste aktualisieren, das Projekt neu wählen und den Dialog erneut öffnen. Stimmen die Profilstände nicht überein, zuerst im Projekteditor die gebundenen Versionen prüfen. [Technische Grenzen und Prüfergebnisse](design/RFIDGEAR-PRUEFUMFANG-2026-12-27.md)
+
 ## Zugang und Zuständigkeit
 
 - **Teammitglied** – Unter „Mein Zugang“ den persönlichen Zugang einrichten oder den vorhandenen verwenden. Die [Anleitung für Offline-Gruppen](OFFLINE-GRUPPEN-SCHNELLSTART.md) beschreibt den sicheren Abgleich von Einladung und signiertem Gruppenstand.

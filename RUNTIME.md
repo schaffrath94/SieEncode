@@ -10,6 +10,14 @@ sichtbare Instanz mit `EXTERNALCONTROL=1`. Bis zum Schließen durch
 den Bediener bleibt die externe Steuerung für diesen Start aktiv.
 Die regulären Kartenstationen bleiben bei SieEncode.Runtime.
 
+Die [lokale Projektvorschau](docs/STARTSEITE-UND-EINSTELLUNGEN.md#lokale-projektvorschau)
+zählt Prüfaufgaben aus dem gespeicherten Projekt. Sie ist vom Starttest getrennt.
+Der [Prüfbericht](docs/design/RFIDGEAR-PRUEFUMFANG-2026-12-27.md) behandelt
+die Zuordnung der Rückmeldungen, das Verhalten nach einem unterbrochenen
+Auftrag und die Auswertung von Inventurdaten der bisherigen Runtime.
+Eine erfolgreiche Prozessmeldung ohne nachgewiesene Auflistung darf weder
+einen Leerbefund noch die Eignung für eine Erweiterung begründen.
+
 Die [passive Statusprüfung einer laufenden Originalinstanz](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
 ist getrennt vom Ausführungspfad. Sie sendet nur `hello` und `getStatus`
 an eine bereits laufende, ausdrücklich ausgewählte Installation. Keiner
