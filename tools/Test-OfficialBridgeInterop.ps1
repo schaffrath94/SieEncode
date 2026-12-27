@@ -56,7 +56,10 @@ try {
     $env:TEMP = $lab
     $env:TMP = $lab
     Set-Location -LiteralPath $original
+    # Compile referenced extensions for the tests. Their optional package target
+    # assumes a relative intermediate path and writes outside the isolated build.
     $options = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
+        '-p:PackExtension=false',
         '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target",
         '--filter', 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.',
         '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
