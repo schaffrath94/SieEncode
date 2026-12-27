@@ -1,0 +1,92 @@
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using RFiDGear.Builder.Runtime;
+
+internal static partial class OfficialBridgeTests
+{
+    internal static void Installation()
+    {
+        if (OperatingSystem.IsWindows()) CheckInstallation();
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void CheckInstallation()
+    {
+        using var cancel = new CancellationTokenSource();
+        var lab = Directory.CreateTempSubdirectory("SieEncode-ReferenceTest-");
+        try
+        {
+            var program = lab.CreateSubdirectory("program").FullName;
+            var shared = lab.CreateSubdirectory("extensions").FullName;
+            var user = Path.Combine(lab.FullName, "overrides");
+            string image = Path.Combine(program, "RFiDGear.exe");
+            string support = Path.Combine(program, "native", "support.dll");
+            string extension = Path.Combine(shared, "example.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(support)!);
+            File.WriteAllBytes(image, [1]);
+            File.WriteAllBytes(support, [2]);
+            File.WriteAllBytes(extension, [3]);
+
+            static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+            var app = new OfficialBridgeInstallation.Reference(2, 2,
+                Hash(Encoding.UTF8.GetBytes($"RFiDGear.exe\t{Hash([1])}\nnative/support.dll\t{Hash([2])}\n")));
+            var ext = new OfficialBridgeInstallation.Reference(1, 1,
+                Hash(Encoding.UTF8.GetBytes($"example.dll\t{Hash([3])}\n")));
+            OfficialBridgeInstallation Open() => OfficialBridgeInstallation.Open(program, shared, user, app, ext, cancel.Token);
+
+            void Refuse(Action action)
+            {
+                try { action(); }
+                catch (InvalidOperationException failure)
+                {
+                    Require(failure.InnerException is null && !failure.Message.Contains(lab.Name, StringComparison.OrdinalIgnoreCase)
+                        && !failure.Message.Contains("private", StringComparison.OrdinalIgnoreCase));
+                    return;
+                }
+                throw new Exception("Unreviewed installation passed the file check.");
+            }
+
+            void RejectOpen() => Refuse(() => { using var unexpected = Open(); });
+            using (var verified = Open())
+            {
+                Require(verified.Image == image && !verified.Report.ProductiveBridgeApproved &&
+                    !verified.Report.ProductiveWritingApproved && !JsonSerializer.Serialize(verified.Report).Contains(lab.Name));
+                foreach (string file in new[] { image, support, extension })
+                {
+                    try { using var writer = File.OpenWrite(file); throw new Exception("Installation lock missing."); }
+                    catch (IOException) { }
+                }
+                var extra = Path.Combine(shared, "private.dll");
+                File.WriteAllBytes(extra, [4]);
+                Refuse(() => verified.Verify(cancel.Token));
+                File.Delete(extra);
+            }
+
+            // Same size and count, modified bytes, swapped subpaths and partial upgrades.
+            File.WriteAllBytes(support, [9]);
+            RejectOpen();
+            File.WriteAllBytes(support, [2]);
+            File.Move(support, support + ".old");
+            RejectOpen();
+            File.Move(support + ".old", support);
+            File.WriteAllBytes(extension, [9]);
+            RejectOpen();
+            File.WriteAllBytes(extension, [3]);
+            File.Delete(image);
+            RejectOpen();
+            File.WriteAllBytes(image, [1]);
+
+            Directory.CreateDirectory(user);
+            File.WriteAllBytes(Path.Combine(user, ".lock"), []);
+            using (var valid = Open()) valid.Verify(cancel.Token);
+            Directory.CreateDirectory(Path.Combine(user, "private"));
+            RejectOpen();
+            cancel.Cancel();
+            try { using var unused = Open(); throw new Exception("Cancelled installation check accepted."); }
+            catch (OperationCanceledException) { }
+        }
+        finally { lab.Delete(recursive: true); }
+    }
+}

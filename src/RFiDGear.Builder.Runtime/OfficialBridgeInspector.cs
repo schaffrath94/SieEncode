@@ -19,9 +19,9 @@ public sealed record OfficialBridgeInspection(
 /// <summary>Identity taken from a known process outside the bridge, never from the wire.</summary>
 internal sealed record OfficialBridgePeer(string Image, int ProcessId, long StartedUtcTicks);
 
-/// <summary>Explicit diagnostic for an already running official installation. Does not launch or reconfigure either engine.</summary>
+/// <summary>Optional diagnostics for the separately installed host. Never switches the card engine.</summary>
 [SupportedOSPlatform("windows")]
-public static class OfficialBridgeInspector
+public static partial class OfficialBridgeInspector
 {
     public static async Task<OfficialBridgeInspection> InspectAsync(string executable,
         CancellationToken cancellationToken = default)

@@ -89,6 +89,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge launched lab peer matches process, session, start time and image before any request", OfficialBridgeTests.PeerIdentity),
+    ("Official bridge installation matches the complete MSI trees, denies modified content and user overrides", OfficialBridgeTests.Installation),
     ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
     ("Official bridge read-only admission and per-request correlation", OfficialBridgeRunTests.Binding),
     ("Official bridge UID check directly controls every task in the approved projection", OfficialBridgeRunTests.UidPlan),
