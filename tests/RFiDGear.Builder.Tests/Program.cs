@@ -191,6 +191,7 @@ var tests = new (string Name, Action Run)[]
     ("Read-only card preflight classification and reports", TestCardPreflight),
     ("Read-only card recognition and fail-closed empty classification", TestCardRecognition),
     ("AID inventory evidence must prove list and rights before a card extension", InventoryEvidenceTests.Verify),
+    ("Application listing evidence distinguishes denied, incomplete and empty lists", InventoryEvidenceTests.VerifyFileListing),
     ("Projectless teststation safety and application inventory reports", TestTestStationSafety),
     ("Safe additive coding of existing cards", TestExistingCardExtension),
     ("Coding run completion evidence", TestCodingRunEvaluation),
@@ -2105,7 +2106,7 @@ static void TestTestStationSafety()
                inventory.Secrets.Values.Contains(key, StringComparer.Ordinal), "Application-Inventur schützt den Sitzungsschlüssel nicht.");
 
         File.WriteAllText(runtimeOutput, """
-        {"schemaVersion":"1.0","readOnly":true,"applicationId":"F482D0","authentication":"NoError","keySettings":"0B","keyType":"DF_KEY_AES","maxNumberOfKeys":4,"fileCount":1,"readableContentCount":1,
+        {"schemaVersion":"1.0","readOnly":true,"applicationId":"F482D0","authentication":"NoError","listing":"NoError","applicationSettings":"NoError","keySettings":"0B","keyType":"DF_KEY_AES","maxNumberOfKeys":4,"fileCount":1,"readableContentCount":1,
          "files":[{"fileId":1,"fileType":"StdDataFile","communicationMode":"CM_ENCRYPT","declaredSize":4,"metadataResult":"NoError","contentResult":"NoError",
          "access":{"read":2,"write":3,"readWrite":2,"change":0},"hex":"414200FF","ascii":"AB.."}]}
         """);

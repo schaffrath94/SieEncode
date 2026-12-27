@@ -7,6 +7,8 @@ public enum InventoryReadState { Complete, Partial, NoAccess, NotChecked, Unsupp
 /// <summary>Read evidence only; never infers a comparison result or an empty file from missing bytes.</summary>
 public sealed record FileInventoryEvidence(InventoryReadState State, int? DeclaredSize, int? BytesRead, string RawResult)
 {
+    public bool MetadataRead { get; init; }
+
     public string Description => State switch
     {
         InventoryReadState.Complete => $"Vollständig gelesen · {BytesRead} Byte",
@@ -36,7 +38,10 @@ public sealed record FileInventoryEvidence(InventoryReadState State, int? Declar
             "NoError" => InventoryReadState.Complete,
             _ => InventoryReadState.Failed
         };
-        return new(state, declared, bytes, result ?? "unbekannt");
+        return new(state, declared, bytes, result ?? "unbekannt")
+        {
+            MetadataRead = Text(file, "metadataResult") == "NoError"
+        };
     }
 
     private static string? Text(JsonElement file, string name)

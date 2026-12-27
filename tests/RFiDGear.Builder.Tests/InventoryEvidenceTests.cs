@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Xml.Linq;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
@@ -5,6 +6,106 @@ using RFiDGear.Builder.Runtime;
 
 internal static class InventoryEvidenceTests
 {
+    internal static void VerifyFileListing()
+    {
+        var folder = Directory.CreateTempSubdirectory("SieEncode-Application-Evidence-");
+        try
+        {
+            var root = folder.FullName;
+            var path = Path.Combine(root, "application-inventory.runtime.json");
+            ApplicationInventoryReportFiles Read(string data)
+            {
+                File.WriteAllText(path, data);
+                return new ApplicationInventoryReportService().Create(root, path);
+            }
+
+            const string denied = """
+                {"schemaVersion":"1.0","readOnly":true,"applicationId":"000003","authentication":"AuthFailure","listing":"PermissionDenied","fileCount":null,"readableContentCount":null,"files":[]}
+                """;
+            var report = Read(denied);
+            if (!report.Summary.Contains("nicht vollständig", StringComparison.Ordinal))
+                throw new InvalidOperationException("Eine verweigerte Dateiliste wurde als vollständig bewertet.");
+            if (report.ListingComplete || !File.ReadAllText(report.TextPath).Contains("nicht vollständig", StringComparison.Ordinal))
+                throw new InvalidOperationException("Eine verweigerte Dateiliste wurde im Textbericht als leer bewertet.");
+
+            const string empty = """
+                {"schemaVersion":"1.0","readOnly":true,"applicationId":"000003","authentication":"AuthFailure","listing":"NoError","fileCount":0,"files":[]}
+                """;
+            static bool IsComplete(string input, int files)
+            {
+                using var document = JsonDocument.Parse(input);
+                var result = new InventoryCardReportFactory().Create(document.RootElement, "synthetic");
+                if (result.Applications.Single().Files.Count != files)
+                    throw new InvalidOperationException("Dateieinträge sind in der Auswertung verloren gegangen.");
+                return result.Findings.Any(f => f.Message.StartsWith("Dateiliste dieser Application vollständig", StringComparison.Ordinal));
+            }
+            if (!Read(empty).ListingComplete || !IsComplete(empty, 0) || IsComplete(denied, 0))
+                throw new InvalidOperationException("Status der Anmeldung hat die bestätigte Auflistung überschrieben.");
+
+            foreach (var partial in new[]
+            {
+                empty.Replace(",\"files\":[]", ""), empty.Replace("[]", "null"), empty.Replace("[]", "\"\""),
+                empty.Replace("Count\":0", "Count\":1"), empty.Replace("Count\":0", "Count\":-1"),
+                empty.Replace("Count\":0", "Count\":\"0\""), empty.Replace("Count\":0", "Count\":null"),
+                empty.Replace("NoError", "PermissionDenied"), empty.Replace("\"listing\"", "\"unrelated\"")
+            })
+                if (IsComplete(partial, 0)) throw new InvalidOperationException("Unvollständige Dateiliste als leer übernommen.");
+
+            const string three = """
+                {"schemaVersion":"1.0","readOnly":true,"applicationId":"000003","authentication":"NoError","listing":"NoError","fileCount":3,"readableContentCount":3,
+                "applicationSettings":"PermissionDenied","keySettings":"0F","maxNumberOfKeys":4,"keyType":"DF_KEY_AES",
+                "files":[{"fileId":1,"metadataResult":"NoError","contentResult":"NoError","declaredSize":1,"hex":"AA"},
+                {"fileId":2,"metadataResult":"PermissionDenied","contentResult":"NotAttempted","fileType":"ValueFile","declaredSize":38,"access":{"read":7}},
+                {"fileId":5,"metadataResult":"NoError","contentResult":"NoError","declaredSize":4,"hex":"BB","truncated":true}]}
+                """;
+            var details = Read(three);
+            if (!details.ListingComplete || !IsComplete(three, 3) ||
+                !details.Summary.Contains("Inhalte vollständig gelesen 1", StringComparison.Ordinal) ||
+                !File.ReadAllText(details.TextPath).Contains("PermissionDenied", StringComparison.Ordinal) ||
+                File.ReadAllText(details.JsonPath) != three)
+                throw new InvalidOperationException("Vollständige Dateiliste, gesperrte Metadaten und begrenzte Leseergebnisse vermischt.");
+            using (var document = JsonDocument.Parse(three))
+            {
+                var app = new InventoryCardReportFactory().Create(document.RootElement, "synthetic").Applications.Single();
+                var text = File.ReadAllText(details.TextPath);
+                if (app.KeyCount != null || app.Files[1].Size != null ||
+                    text.Contains("DF_KEY_AES", StringComparison.Ordinal) || text.Contains("ValueFile", StringComparison.Ordinal) ||
+                    text.Contains("Lesen Key 7", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Nicht lesbare Einstellungen als gesichert ausgewiesen.");
+            }
+            using (var document = JsonDocument.Parse(three.Replace("\"applicationSettings\":\"PermissionDenied\"", "\"applicationSettings\":\"NoError\"")
+                .Replace("\"authentication\":\"NoError\"", "\"authentication\":\"AuthFailure\"")))
+                if (ApplicationSettingsEvidence.FromRuntime(document.RootElement) != new ApplicationSettingsEvidence("0F", "DF_KEY_AES", 4))
+                    throw new InvalidOperationException("Gelesene Einstellungen trotz bestätigter Rückmeldung verworfen.");
+
+            var partialList = three.Replace("Count\":3,", "Count\":null,");
+            if (Read(partialList).ListingComplete || IsComplete(partialList, 3))
+                throw new InvalidOperationException("Unbestätigte Auflistung mit bekannten Dateien muss unvollständig bleiben.");
+
+            foreach (var invalid in new[]
+            {
+                three.Replace("\"fileId\":2", "\"fileId\":1"), three.Replace("\"fileId\":2", "\"fileId\":32"),
+                three.Replace("\"fileId\":2", "\"fileId\":-1"), three.Replace("\"fileId\":2", "\"fileId\":null"),
+                three.Replace("\"fileId\":2", "\"fileId\":1,\"fileId\":2"), empty.Replace("[]", "[null]"),
+                empty.Replace("true", "false"), empty.Replace("000003", "000000"), empty.Replace("1.0", "2.0"),
+                empty.Replace("\"listing\":", "\"listing\":\"PermissionDenied\",\"listing\":")
+            })
+            {
+                try { Read(invalid); }
+                catch (InvalidDataException) { continue; }
+                throw new InvalidOperationException("Ein mehrdeutiger oder fremder Dateinachweis wurde ausgewertet.");
+            }
+            File.WriteAllText(path, empty);
+            var service = new ApplicationInventoryReportService();
+            if (!service.Create(root, path, "0x000003").ListingComplete)
+                throw new InvalidOperationException("Korrekt ausgewählte AID abgewiesen.");
+            try { service.Create(root, path, "0x000004"); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Dateiliste einer anderen als der ausgewählten AID akzeptiert.");
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     internal static void Verify()
     {
         var folder = Directory.CreateTempSubdirectory("SieEncode-Inventory-Evidence-");

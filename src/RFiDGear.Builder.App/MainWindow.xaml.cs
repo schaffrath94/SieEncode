@@ -434,23 +434,26 @@ public partial class MainWindow : Window
             IsExpanded = true,
             Tag = aid
         };
-        application.Items.Add(new TreeViewItem { Header = $"KeySettings: {JsonValue(top, "keySettings", "nicht sicher gelesen")} · KeyType: {JsonValue(top, "keyType", "nicht sicher gelesen")} · MaxKeys: {JsonValue(top, "maxNumberOfKeys", "nicht sicher gelesen")}" });
+        var settings = ApplicationSettingsEvidence.FromRuntime(top);
+        application.Items.Add(new TreeViewItem { Header = $"KeySettings: {settings.Settings ?? "nicht sicher gelesen"} · KeyType: {settings.KeyType ?? "nicht sicher gelesen"} · MaxKeys: {settings.MaxKeys?.ToString() ?? "nicht sicher gelesen"}" });
         if (top.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
         {
             foreach (var file in files.EnumerateArray())
             {
+                var evidence = FileInventoryEvidence.FromRuntime(file);
+                string Meta(string name, string fallback) => evidence.MetadataRead ? JsonValue(file, name, fallback) : fallback;
                 var fileItem = new TreeViewItem
                 {
-                    Header = $"File {JsonValue(file, "fileId", "?")} · {JsonValue(file, "fileType", "Typ unbekannt")} · {JsonValue(file, "declaredSize", "?")} Byte",
+                    Header = $"File {JsonValue(file, "fileId", "?")} · {Meta("fileType", "Typ unbekannt")} · {Meta("declaredSize", "?")} Byte",
                     IsExpanded = true
                 };
-                fileItem.Items.Add(new TreeViewItem { Header = $"Kommunikation: {JsonValue(file, "communicationMode", "unbekannt")}" });
-                if (file.TryGetProperty("access", out var access))
+                fileItem.Items.Add(new TreeViewItem { Header = $"Kommunikation: {Meta("communicationMode", "unbekannt")}" });
+                if (evidence.MetadataRead && file.TryGetProperty("access", out var access) && access.ValueKind == JsonValueKind.Object)
                     fileItem.Items.Add(new TreeViewItem { Header = $"Rechte: R {JsonValue(access, "read", "?")} · W {JsonValue(access, "write", "?")} · RW {JsonValue(access, "readWrite", "?")} · Ändern {JsonValue(access, "change", "?")}" });
                 fileItem.Items.Add(new TreeViewItem { Header = $"Metadaten: {JsonValue(file, "metadataResult", "unbekannt")} · Inhalt: {JsonValue(file, "contentResult", "nicht angefordert")}" });
                 fileItem.Items.Add(new TreeViewItem { Header = new TextBlock
                 {
-                    Text = "Lesenachweis: " + FileInventoryEvidence.FromRuntime(file).Description,
+                    Text = "Lesenachweis: " + evidence.Description,
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 750
                 } });
                 if (file.TryGetProperty("hex", out var hex) && hex.ValueKind == JsonValueKind.String)
@@ -1581,7 +1584,7 @@ public partial class MainWindow : Window
                 {
                     var reportRoot = operationWorkspaceDirectory ?? throw new InvalidOperationException("Arbeitsordner der Application-Inventur fehlt.");
                     var report = new ApplicationInventoryReportService().Create(reportRoot,
-                        Path.Combine(reportRoot, "application-inventory.runtime.json"));
+                        Path.Combine(reportRoot, "application-inventory.runtime.json"), operationSession.Operation.Tasks.Single().Aid);
                     lastTestReportPath = report.TextPath;
                     TestOpenInventoryPdfButton.IsEnabled = LatestInventoryPdfPath() is not null;
                     TestExportInventoryComparisonButton.IsEnabled = TestOpenInventoryPdfButton.IsEnabled;
@@ -1592,9 +1595,10 @@ public partial class MainWindow : Window
                         report.Summary,
                         "Kartendetails für Authentisierung, Metadaten und einzelne Lesenachweise öffnen. Nicht lesbare Files niemals als leer oder freigegeben behandeln.",
                         System.Windows.Media.Brushes.LemonChiffon);
-                    SetStationGuidance("APPLICATION-INVENTUR ABGESCHLOSSEN", report.Summary,
-                        "Bericht öffnen. Ein nicht lesbarer Inhalt darf niemals als leer bewertet werden.",
-                        "Nur-Lese-Lauf autoritativ abgeschlossen", System.Windows.Media.Brushes.Honeydew);
+                    SetStationGuidance(report.ListingComplete ? "DATEILISTE VOLLSTÄNDIG" : "DATEILISTE UNVOLLSTÄNDIG",
+                        report.Summary, "Prüfe in den Kartendetails, welche Inhalte tatsächlich gelesen wurden.",
+                        report.ListingComplete ? "Die Liste bestätigt die Dateinummern." : "Aus fehlenden Einträgen lässt sich keine leere Anwendung ableiten.",
+                        report.ListingComplete ? System.Windows.Media.Brushes.Honeydew : System.Windows.Media.Brushes.LemonChiffon);
                 }
                 else if (operationSession.Operation.Kind == RFiDGearOperationKind.CardFormatStandalone)
                 {
