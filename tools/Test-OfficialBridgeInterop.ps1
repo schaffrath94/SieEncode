@@ -9,6 +9,8 @@
   pipes using only generated test material, including a temporary test vault.
   The card-approval cases also use the original window model with a test bootstrapper.
   No desktop executable, personal credential store or physical reader is used.
+  On the reviewed source including #481, a second process also exercises
+  upstream composition, extension discovery, WPF bindings and dialog selection.
   No tests are added to the upstream checkout or product packages.
 #>
 [CmdletBinding()]
@@ -27,10 +29,13 @@ $target = Join-Path $studio 'tests/OfficialBridge.Interop/SieEncode.Interop.targ
 $project = Join-Path $original 'RFiDGear.Tests/RFiDGear.Tests.csproj'
 $testDir = Join-Path $studio 'tests/RFiDGear.Builder.Tests'
 if ($OriginalNuGetConfig) { $OriginalNuGetConfig = (Resolve-Path -LiteralPath $OriginalNuGetConfig).Path }
+# This pin admits source-only lab tests, never a package or installed executable.
+$extensionRevision = 'eb690a475e074da03da4d668ac352ecebdac5749'
 $commit = git -C $original rev-parse HEAD
 if ($LASTEXITCODE -or $commit -notin @(
     '02ef5a22007a999e0512e774fa93c9def48bdc2c',
-    'f70eaa9439a17c8e334dd8fee47a07a032161605'
+    'f70eaa9439a17c8e334dd8fee47a07a032161605',
+    $extensionRevision
 )) { throw 'Review original host, fixture and scripted reader before testing a new source revision.' }
 $changed = git -C $original status --porcelain --untracked-files=normal
 if ($LASTEXITCODE -or $changed) { throw 'Use a clean upstream test checkout.' }
@@ -64,10 +69,10 @@ try {
     Set-Location -LiteralPath $original
     # Compile referenced extensions for the tests. Their optional package target
     # assumes a relative intermediate path and writes outside the isolated build.
-    $options = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
+    $test = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
         '-p:PackExtension=false', "-p:SieEncodeClientDirectory=$clientBin",
-        '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target",
-        '--filter', 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.',
+        '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target")
+    $options = $test + @('--filter', 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.',
         '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
     if ($OriginalNuGetConfig) { $options += "-p:RestoreConfigFile=$OriginalNuGetConfig" }
     & $sdk @options
@@ -99,8 +104,35 @@ try {
         @($cases.testName | Sort-Object -Unique).Count -ne 70 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
+    if ($commit -eq $extensionRevision) {
+        # Run the reviewed upstream tests in a fresh testhost. Their MEF catalogs
+        # and extensions are local fixtures, never the installed extension folders.
+        $classes = [ordered]@{
+            MefHelperTests = 5
+            MefHelperLoadingTests = 15
+            ViewModelLocatorTests = 10
+            DialogBehaviorGenericTypeTests = 15
+        }
+        $filter = ($classes.Keys | ForEach-Object { "FullyQualifiedName~RFiDGear.Tests.$_." }) -join '|'
+        $check = $test + @('--no-build', '--no-restore', '--filter', $filter,
+            '--logger', 'trx;LogFileName=extensions.trx', '--results-directory', $lab)
+        & $sdk @check
+        if ($LASTEXITCODE) { throw 'Original extension regression test failed.' }
+        [xml]$xml = Get-Content -LiteralPath (Join-Path $lab 'extensions.trx') -Raw
+        $results = @($xml.TestRun.Results.UnitTestResult)
+        if ($results.Count -ne 45 -or @($results.testName | Sort-Object -Unique).Count -ne 45 -or
+            @($results | Where-Object outcome -ne Passed).Count) { throw 'Missing, skipped or failed extension tests.' }
+        foreach ($class in $classes.Keys) {
+            if (@($results | Where-Object testName -CLike "RFiDGear.Tests.$class.*").Count -ne $classes[$class]) {
+                throw "Unexpected test coverage for $class."
+            }
+        }
+        "PASS 45/45 upstream extension and UI tests, upstream=$commit, installedExtensions=false, hardware=false"
+    }
     $changed = git -C $original status --porcelain --untracked-files=normal
-    if ($LASTEXITCODE -or $changed) { throw 'Unexpected changes in upstream checkout.' }
+    if ($LASTEXITCODE -or $changed -or (git -C $original rev-parse HEAD) -ne $commit) {
+        throw 'Unexpected changes in upstream checkout.'
+    }
     $hostBin = Join-Path $build 'bin/RFiDGear.Tests/release'
     foreach ($assembly in 'RFiDGear.Builder.Core.dll', 'RFiDGear.Builder.RfPrj.dll') {
         if ((Get-FileHash -LiteralPath (Join-Path $clientBin $assembly)).Hash -ne
@@ -109,7 +141,8 @@ try {
         }
     }
     $loaded = Join-Path $hostBin 'RFiDGear.dll'
-    "PASS 70/70, endToEnd=25, cardApproval=2, studioApproval=19, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+    $runtime = Join-Path $clientBin 'RFiDGear.Builder.Runtime.dll'
+    "PASS 70/70, endToEnd=25, cardApproval=2, studioApproval=19, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
 }
 finally {
     Pop-Location

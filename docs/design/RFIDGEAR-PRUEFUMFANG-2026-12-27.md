@@ -2,6 +2,8 @@
 
 Stand 27.12.2026 · [Bedienung](../STARTSEITE-UND-EINSTELLUNGEN.md#lokale-projektvorschau) · [Kartenanalyse](../KODIERSTATION-UND-ANALYSE.md#was-das-ergebnis-belegt)
 
+**Aktualisierung um 14:02 MEZ** · [Zusammengeführter Stand für 2.3.0.0](#ergänzung-zum-zusammengeführten-quellstand-2300) mit 70 Integrationsprüfungen und 45 Originaltests geprüft.
+
 ## Einsatzgrenze
 
 Die Stationen bleiben bei SieEncode.Runtime. Im Entwicklungsbuild kann man
@@ -105,7 +107,7 @@ Eine erfolgreiche Auflistung erteilt keine Freigabe für Kartenänderungen.
 ## Was als Nächstes vom Original gebraucht wird
 
 Beim Quellvergleich lag der letzte veröffentlichte Stand bei [Fassung 2.1.1](https://github.com/c3rebro/RFiDGear/releases/tag/v2.1.1).
-Der offene [Änderungsvorschlag zum Erweiterungssystem](https://github.com/c3rebro/RFiDGear/pull/481/files)
+Die [Änderung am Erweiterungssystem](https://github.com/c3rebro/RFiDGear/pull/481/files)
 betrifft auch das Laden von Erweiterungen und die Zuordnung von Ansichten.
 Für einen späteren Teststand daher den echten Start und das Laden der
 Erweiterungen neu prüfen. [#482](https://github.com/c3rebro/RFiDGear/pull/482/files)
@@ -188,8 +190,8 @@ Interop-Laufs.
 | Oberfläche | 129 Prüfpunkte, fünf synthetische Projekte. Die lokale Vorschau wurde mit gespeicherter, veralteter und außerhalb des Projektordners liegender Auswahl geprüft. |
 | Paketeingaben | Positiver Fall und acht Negativprüfungen der Hinweise sowie 25 negative Prüfungen der Eingaben bestanden. Kein Installer gebaut oder signiert. |
 
-Für die Wiederholung im Studio-Checkout je einen sauberen, abgetrennten
-Checkout des Originals mit einem der beiden oben verlinkten Stände angeben.
+Für die Wiederholung im Studio-Checkout je eine saubere, getrennte
+Arbeitskopie des Originals mit dem gewünschten Quellstand angeben.
 `dotnet` im Suchpfad muss für Studio geeignet sein. Falls beide SDKs
 getrennt installiert sind, das .NET-10-Programm über `-OriginalDotnet`
 angeben. Die Testdateien mit lokalen Pfaden bleiben im temporären Ordner.
@@ -204,3 +206,55 @@ Der [eingebaute Oberflächentest](../../src/RFiDGear.Builder.App/UiTestability.c
 lief separat mit `--ui-smoke-test` in isolierten lokalen Verzeichnissen.
 Die Ergebnisse belegen keine Hardwareabnahme, Installation, Rechtefreigabe
 oder Erprobung auf einem weiteren Windows-Profil.
+
+## Ergänzung zum zusammengeführten Quellstand 2.3.0.0
+
+Am 27.12.2026 um 13:10 MEZ hat der Entwickler die Änderungen aus
+[#481](https://github.com/c3rebro/RFiDGear/pull/481),
+[#482](https://github.com/c3rebro/RFiDGear/pull/482),
+[#483](https://github.com/c3rebro/RFiDGear/pull/483) und
+[#484](https://github.com/c3rebro/RFiDGear/pull/484) zusammengeführt.
+Der [Vergleich zum vorigen Stand](https://github.com/c3rebro/RFiDGear/compare/f70eaa9439a17c8e334dd8fee47a07a032161605...eb690a475e074da03da4d668ac352ecebdac5749)
+enthält 19 Commits und 17 geänderte Dateien. Bridge-Vertrag, Taskausführung,
+Reader-Provider und die Eingaben der nativen Bibliotheken sind unverändert.
+Die beiden Inventuren aus [#232](https://github.com/c3rebro/RFiDGear/issues/232)
+stehen noch aus.
+
+Die Git-Baum-ID `555ca71ea3603bffe1acc326c77095fd424ba8f3` entspricht exakt
+der [früheren lokalen Kombination](RFIDGEAR-KARTENFREIGABE-2026-12-27.md).
+Auch der Abgleich der versionierten Dateien und des Index der Versuchskopie
+ergab keine Differenz. Diese Aussage betrifft die Quellen. Bei den erstellten
+Dateien geht unter anderem die Git-Revision in die Versionsinformation ein.
+
+Das [Prüfskript](../../tools/Test-OfficialBridgeInterop.ps1) akzeptiert zusätzlich
+die exakt benannte Revision für den Softwaretest. Es prüft die
+Erweiterungen in einem separaten Testprozess mit eigenen Testverzeichnissen.
+Die Installation auf dem Arbeitsplatz bleibt unberührt.
+
+| Test gegen [`eb690a4`](https://github.com/c3rebro/RFiDGear/commit/eb690a475e074da03da4d668ac352ecebdac5749) | Ergebnis |
+| --- | --- |
+| Studio-Client aus [`d9947f2`](https://github.com/schaffrath94/SieEncode/commit/d9947f23eb78b14f98aab49ddd9590e108104e26) mit Originalhost und simuliertem Reader | 70 von 70 |
+| Ermittlung von Erweiterungen und Verhalten bei fehlerhaften Erweiterungen | 20 von 20 |
+| Zuordnung von Ansichten und WPF-Datenbindung | 10 von 10 |
+| Auswahl der Dialogtypen | 15 von 15 |
+
+| Laborbau | SHA-256 |
+| --- | --- |
+| `RFiDGear.dll` | `3D3014A6AB6974630AD5E1A6C505A84AE6C469BEA2DAF196DD03B727EC311670` |
+| `RFiDGear.Builder.Tests.dll` | `CF484670AD9A37AD86B33D13C1ECC47E13A23358C49916E1B2EF78D2B73DF466` |
+| `RFiDGear.Builder.Runtime.dll` | `ADD3F0E9CC4D5CE18E000A0EFFA8B82A5C4D065E707E870ED05FE04F40F95778` |
+
+Zum Wiederholen die geprüfte Quellkopie mit der vollständigen Revision
+`eb690a475e074da03da4d668ac352ecebdac5749` als `-OriginalDirectory` einsetzen.
+Die beiden Testprotokolle `interop.trx` und `extensions.trx` bleiben lokal.
+Assemblyversion, Dateiversion, Updatebeschreibung und Setupquelle lauten
+`2.3.0.0`. Das Feld `ProductVersion` des Laborbaus enthält
+`1.0.0+eb690a475e074da03da4d668ac352ecebdac5749`. Für die Identifikation
+der Installation reicht dieses Feld allein daher nicht aus.
+
+**Eine neue Version ist damit noch nicht für die Stationen freigegeben.**
+Die lokale Projektvorschau bleibt unabhängig von der Installation.
+Der optionale Starttest lässt weiterhin nur das zuvor geprüfte x64-Paket
+2.1.1 zu. Für eine neue Ausgabe fehlen noch der Paketvergleich und ein
+eigener Startnachweis. [Herkunft der Komponenten](RFIDGEAR-RECHTE-2026-12-26.md)
+und Hardwareabnahme bleiben eigene Prüfpunkte.

@@ -65,6 +65,25 @@ oder der geprüfte Ersatz der betroffenen Teile und eine erneute Prüfung des
 konkreten Pakets erforderlich. Der Stand dieser Untersuchung enthält keinen
 Port aus #481. Die übrigen Punkte in #480 werden separat verfolgt.
 
+### Zusammenführung am 27.12.2026
+
+Der Entwickler hat alle vier unten beschriebenen Änderungen in
+[`eb690a4`](https://github.com/c3rebro/RFiDGear/commit/eb690a475e074da03da4d668ac352ecebdac5749)
+zusammengeführt. Das [Bundle](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGearBundleSetup/Bundle.wxs#L12)
+und der [MSI-Dialog](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGearSetup/RFiDGear_Setup_x64/LicenseAgreementDlg_HK.wxs#L21)
+verweisen im Quellstand für 2.3.0.0 auf dieselbe Datei `Resources/license.rtf`.
+Die Datei enthält den MIT-Text und blieb gegenüber `f70eaa9` unverändert.
+Neu sind unter anderem die Erläuterungen im
+[Update-Manifest](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/update.xml)
+und die ergänzten [Herkunftsangaben](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Licenses/THIRD-PARTY-NOTICES.txt).
+
+Die [geänderten Dateien](https://github.com/c3rebro/RFiDGear/compare/f70eaa9439a17c8e334dd8fee47a07a032161605...eb690a475e074da03da4d668ac352ecebdac5749)
+enthalten keine neuen nativen Bibliotheken. Für die verwendeten Versionen
+des Wrappers und von cppkcs11 bleiben die unten genannten Fragen offen.
+Für die bisherige SieEncode.Runtime ergibt sich aus der Zusammenführung
+keine Änderung. Beim tatsächlichen Installer sind die eingebetteten Texte
+und ausgelieferten Dateien unabhängig von der Quellprüfung abzugleichen.
+
 ### Änderungen als Antwort auf #480
 
 Am 27.12.2026 (MEZ) lagen vier offene Vorschläge auf Basis von `f70eaa9` vor.

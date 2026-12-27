@@ -1,5 +1,17 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Original nach Zusammenführung von #481 bis #484
+
+- [Originalquellen `eb690a4`](https://github.com/c3rebro/RFiDGear/commit/eb690a475e074da03da4d668ac352ecebdac5749)
+  mit Versionsangabe 2.3.0.0 gegen Studio `d9947f2` geprüft. Alle 70
+  Integrationsfälle mit simuliertem Reader und 45 Originaltests zu
+  Erweiterungen, Ansichten und Dialogen bestanden.
+- [Quellvergleich und Prüfsummen](RFIDGEAR-PRUEFUMFANG-2026-12-27.md#ergänzung-zum-zusammengeführten-quellstand-2300).
+  Das Prüfskript akzeptiert diese zusätzliche Revision ausschließlich
+  im Labor. Die Starterlaubnis für installierte Programme bleibt unverändert.
+- [Lizenz- und Herkunftsdokumentation](RFIDGEAR-RECHTE-2026-12-26.md#zusammenführung-am-27122026)
+  aktualisiert. Der Paketabgleich und die beiden Inventuren bleiben offen.
+
 ## 27.12.2026 · Getrennte Prüfpläne und verlässliche Inventurbefunde
 
 [Prüfergebnisse und Prüfsummen](RFIDGEAR-PRUEFUMFANG-2026-12-27.md) · [Lokale Projektvorschau](../STARTSEITE-UND-EINSTELLUNGEN.md#lokale-projektvorschau)
