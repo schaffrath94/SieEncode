@@ -1,5 +1,9 @@
 # RFiDGear getrennt betreiben · Vergleich vom 26.12.2026
 
+[Aktueller Prüfstand zur Freigabe je Karte](RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
+mit den Testergebnissen für die getrennte Bridge und den vier offenen
+Änderungen für RFiDGear 2.3.0.
+
 **Die erste Verbindung mit dem Original ist belegt.** Ein Studio-Testclient
 unter .NET 8 hat den Bridge-Server des Originals unter .NET 10 in einem zweiten
 Prozess erreicht. Beide überprüften Quellstände lesen die neuen Prüfprojekte

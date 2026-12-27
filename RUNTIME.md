@@ -10,6 +10,10 @@ der nachfolgenden Start- oder Freigabeverträge wird dadurch geändert.
 Der [Leselauf mit simuliertem Reader](docs/design/RFIDGEAR-LESELAUF-2026-12-26.md)
 ist ausschließlich im Testprogramm verfügbar. Beim Einzelauftrag kann die
 Verzeichnisabfrage der Karte bereits vor der ersten Schlüsselanfrage erfolgen.
+Im [Test der Freigabe je Karte](docs/design/RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
+prüft der Studio-Testclient die Gruppenberechtigung vor der Freigabe und
+bei jeder Schlüsselanfrage. Nur die private Testverbindung darf diesen
+Ablauf mit einer simulierten Karte starten.
 
 ## Versionierter Hostvertrag V1.1
 

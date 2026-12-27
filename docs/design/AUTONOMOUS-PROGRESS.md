@@ -1,5 +1,25 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Studio prüft die Freigabe je Karte im Labor
+
+[Prüfbericht und Reproduktion](RFIDGEAR-KARTENFREIGABE-2026-12-27.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/2cd8e513a4a4b4ce57b6dec6ed384c342db70e77)
+
+- v2.1.1, `f70eaa9` und die getrennte lokale Kombination der Vorschläge
+  #481 bis #484 bestanden je 42 gemeinsame Fälle. Die Kombination bestand
+  zusätzlich 51 ausgewählte Originaltests. Sie ist kein veröffentlichtes
+  RFiDGear 2.3.0.
+- Sieben neue Abläufe mit dem Studio-Testclient prüfen die Freigabe,
+  eine abweichende Datei, einen Kartenwechsel, Gruppenentzug vor und
+  während der Ausführung, Fristablauf und Verbindungsabbruch.
+  Alle Karten und Schlüssel waren synthetisch.
+- Studio bestand 96/96 Tests, 13 lokale Bibliotheksphasen unter einem
+  Windows-Profil und das HTTPS-Labor ohne SieTask. Die bisherige Runtime
+  und die installierten Versionen blieben unverändert.
+- Für [beide Inventuren](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8104752619)
+  haben wir [vor 2.3.0 um Einplanung und bei Engpässen um Rückmeldung gebeten](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8106406891).
+  Die Prüfung des veröffentlichten Originals, Rechteklärung, getrennte
+  Benutzer und Hardware bleiben offen.
+
 ## 26.12.2026 · Getrennter Leselauf und installierter Originalhost
 
 [Prüfbericht und Reproduktion](RFIDGEAR-LESELAUF-2026-12-26.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/5e9a1fefacbb6b152b80277a49c4478dcf99b5cc)

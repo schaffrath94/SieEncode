@@ -1,5 +1,11 @@
 # RFiDGear separat betreiben · Leselauf vom 26.12.2026 (UTC)
 
+**Fortsetzung vom 27.12.2026 (MEZ)**
+
+Der [Test der Freigabe je Karte](RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
+ergänzt die folgenden 35 Fälle um sieben weitere. Die unten aufgeführten
+Zahlen, Prüfsummen und offenen Punkte beziehen sich auf den damaligen Stand.
+
 **Ein bekannter Kartenaufbau lässt sich im Softwarelabor durchgängig prüfen.**
 Der Studio-Testclient übergibt ein selbst erzeugtes Projekt an das Original,
 antwortet auf dessen Schlüsselanfragen und bewertet die Ergebnisse je Aufgabe.
@@ -143,6 +149,7 @@ und eine saubere separate Arbeitskopie auf genau einem der beiden
 Quellstände verwenden. Die 35 Fälle sind unabhängig von der Installation.
 
 ```powershell
+# Stand 5e9a1fe für die damaligen 35 Fälle
 ./tools/Test-OfficialBridgeInterop.ps1 -OriginalDirectory '..\RFiDGear-Lab' -Verbose
 ```
 

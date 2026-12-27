@@ -1,6 +1,6 @@
 # RFiDGear und SieEncode · Rechte vor der Weitergabe
 
-Stand 26.12.2026 · Technische Bestandsaufnahme für SieEncode 1.0, keine Rechtsberatung und keine Freigabe zur Weitergabe.
+Stand 27.12.2026 (MEZ) · Technische Bestandsaufnahme für SieEncode 1.0, keine Rechtsberatung und keine Freigabe zur Weitergabe.
 
 Die Fragen zur Free Edition, zur Herkunft der LibLogicalAccess-Komponenten und zu übernommenen Quellteilen wurden am 26.12.2026 direkt im Originalprojekt unter [c3rebro/RFiDGear #480](https://github.com/c3rebro/RFiDGear/issues/480) an den Entwickler gerichtet. Die Anfrage dokumentiert offene Nachweise. Die eigenen Verteilbedingungen, die endgültige Datei- und Lizenzliste und die Auswahl der nativen Reader-Komponenten sind separat in SieEncode zu prüfen.
 
@@ -38,9 +38,9 @@ Die Fragen zur Free Edition, zur Herkunft der LibLogicalAccess-Komponenten und z
 
 Der Entwickler hat [in #480 zur Herkunft Stellung genommen](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8103055503).
 Er ordnet sieben Bestandteile einem älteren MefMvvm-Beispiel zu. Eine
-ausdrückliche Lizenz dafür konnte er bislang nicht nachweisen. Beim Locator
-kommt ein weiterer Ausschnitt ungeklärter Herkunft hinzu. Laut seiner
-Rückmeldung enthalten die veröffentlichten Fassungen bis v2.1.1 den bisherigen
+ausdrückliche Lizenz dafür konnte er bislang nicht nachweisen. Für den
+Locator verweist er auf einen weiteren Artikel bei CodeProject. Dessen
+Nutzungsbedingungen sind noch zu prüfen. Laut seiner Rückmeldung enthalten die veröffentlichten Fassungen bis v2.1.1 den bisherigen
 Code. Nach der [Klarstellung zur Store-Ausgabe 2.2.0](https://github.com/c3rebro/RFiDGear/commit/99e21a8f46f3a263389a3f1b6fc75d8ff159b720)
 ist auch diese Ausgabe betroffen. [PR #481](https://github.com/c3rebro/RFiDGear/pull/481)
 enthält einen [neuen Entwurf](https://github.com/c3rebro/RFiDGear/tree/cf8bbb800a541fb8645c984fa4e23a5d64298c03)
@@ -67,16 +67,19 @@ Port aus #481. Die übrigen Punkte in #480 werden separat verfolgt.
 
 ### Änderungen als Antwort auf #480
 
-Am 26.12.2026 lagen drei offene Vorschläge auf Basis von `f70eaa9` vor. Geprüft
-wurden die Änderungen in den Dateien der PRs. Die beiden gemeinsam mit
-SieEncode getesteten [Originalstände](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
-enthalten diese Änderungen noch nicht.
+Am 27.12.2026 (MEZ) lagen vier offene Vorschläge auf Basis von `f70eaa9` vor.
+Die geprüften Originalstände v2.1.1 und `f70eaa9` enthalten diese Änderungen
+noch nicht. Für die [gesonderte Softwareprüfung](RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
+wurden die vier Vorschläge lokal kombiniert. Der Maintainer hat den Stand
+in [#480](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8105908302)
+zusammengefasst.
 
 | Vorschlag | Was er ändert | Was für SieEncode zu prüfen bleibt |
 | --- | --- | --- |
 | [#481](https://github.com/c3rebro/RFiDGear/pull/481/files) · [cf8bbb8](https://github.com/c3rebro/RFiDGear/tree/cf8bbb800a541fb8645c984fa4e23a5d64298c03) | Überarbeitet die sieben Bausteine und die Hilfsmethode in `DialogBehavior.cs`. Ergänzt Tests und Herkunftsangaben. | Die vorhandene Runtime separat bewerten. Vor einem Wechsel den tatsächlich ausgelieferten Ersatz und die übrigen übernommenen Quellen abgleichen. |
-| [#482](https://github.com/c3rebro/RFiDGear/pull/482/files) · [0b04a59](https://github.com/c3rebro/RFiDGear/tree/0b04a592f19dfd7c4d4cd4997b973569b2456746) | Zwei README-Dateien und die Hinweise zu Drittkomponenten erklären die neu gebaute `mifareultralightcards.dll`, die Quellen des Wrappers und die PKCS-11-Header. Der Build bleibt gleich. | Die Lizenzfassung für den konkreten Wrapper und die tatsächlich gebaute Revision von cppkcs11 1.2 bleiben offen. Die vorgeschlagene Revision `9110977` ist eine Vermutung. |
+| [#482](https://github.com/c3rebro/RFiDGear/pull/482/files) · [85c8253](https://github.com/c3rebro/RFiDGear/tree/85c8253b1055baf9958f969d93ada2756e482fbf) | Zwei README-Dateien und die Hinweise zu Drittkomponenten erklären die neu gebaute `mifareultralightcards.dll`, die Quellen des Wrappers und die PKCS-11-Header. Der Build bleibt gleich. | Der Maintainer fragt zur [Lizenz des Wrappers](https://github.com/liblogicalaccess/liblogicalaccess-swig/issues/5) nach. Bei cppkcs11 1.2 gilt `9110977` weiter als wahrscheinlich. Der Beleg zur tatsächlich gebauten Revision fehlt. |
 | [#483](https://github.com/c3rebro/RFiDGear/pull/483/files) · [afa266f](https://github.com/c3rebro/RFiDGear/tree/afa266f7fc354b1fc0908d4d1ad9cd165044e3d4) | Nur `update.xml` erläutert die Abweichung zwischen MIT im Quellbaum und den beiden älteren Setup-Texten bis v2.1.1. | Den späteren Installer und die Hinweise der tatsächlich gewählten Ausgabe prüfen. Der Entwurf ersetzt keine alte Installationsdatei. |
+| [#484](https://github.com/c3rebro/RFiDGear/pull/484/files) · [b86839b](https://github.com/c3rebro/RFiDGear/tree/b86839b274cd51f60af9b79167a8c122351fc88c) | Der Entwurf hebt Store und Setup gemeinsam auf 2.3.0.0 an. | Eine gemeinsame Nummer belegt weder eine Änderung der Nutzungsbedingungen noch die Freigabe zur Weitergabe. Die konkrete Ausgabe bleibt zu prüfen. |
 
 Bei einer getrennten Installation kann SieEncode ohne Kopie der Hostdateien
 mit der Bridge sprechen. Für die eigenen Pakete bleiben die darin enthaltenen
@@ -114,7 +117,13 @@ Bei einer neuen Version zuerst Herkunft, Paketinhalt, eingebettete Komponenten u
 
 Die Komponentenhinweise stammen aus den jeweiligen NuGet-Paketen. Ergänzungen sind die Texte von [WPF](https://github.com/dotnet/wpf/blob/v8.0.34/THIRD-PARTY-NOTICES.TXT), [Windows Forms](https://github.com/dotnet/winforms/blob/v8.0.34/THIRD-PARTY-NOTICES.TXT) (jeweils identisch für 8.0.33 und 8.0.34), [Portable.BouncyCastle](https://github.com/novotnyllc/bc-csharp/blob/0f827cc3e74a8f45669fba5c525adacd6b897503/crypto/License.html), die historischen MIT-Hinweise und die genannten LGPL-/GPL-Texte. [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) und das Pkcs11Interop-NOTICE liegen bei. Die GemBox-EULA wird über den Paketstand referenziert.
 
-## Sachliche Rückmeldung an das Originalprojekt
+## Rückmeldung zum bisherigen Stand f70eaa9
+
+Die folgenden Hinweise beziehen sich auf den geprüften Ausgangsstand. Der
+[Entwickler](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8103055503)
+hat die Angaben zu cppkcs11 und der geänderten nativen DLL in #482 ergänzt.
+Für das ausgelieferte Paket bleibt die Herkunft der konkreten Binärdatei
+zu belegen.
 
 - Im [README](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/README.md#third-party-components) steht noch, LibLogicalAccess werde unverändert verwendet. Die [ausführlichen Hinweise](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/Licenses/THIRD-PARTY-NOTICES.txt#L26-L52) dokumentieren die ausgetauschte native DLL. Die Kurzfassung sollte diese Ausnahme ebenfalls nennen.
 - Im [Abschnitt zu cppkcs11](https://github.com/c3rebro/RFiDGear/blob/f70eaa9439a17c8e334dd8fee47a07a032161605/RFiDGear/Licenses/THIRD-PARTY-NOTICES.txt#L68-L76) fehlt ein Lizenznachweis. [LibLogicalAccess 3.7.0](https://github.com/liblogicalaccess/liblogicalaccess/blob/3.7.0/conanfile.py) nennt Version 1.2. Ein [1.2-Rezept](https://github.com/liblogicalaccess/cppkcs11/blob/9110977989d52cf27dfeaf435ebf5bed432c9d7c/conanfile.py) hat ein leeres Lizenzfeld, im selben Stand liegt jedoch [LICENSE.LGPL.txt](https://github.com/liblogicalaccess/cppkcs11/blob/9110977989d52cf27dfeaf435ebf5bed432c9d7c/LICENSE.LGPL.txt). Bitte den tatsächlich verwendeten Commit und die mitgelieferten Header prüfen. Das [spätere Rezept 1.4](https://github.com/liblogicalaccess/cppkcs11/blob/72414df62dcf300e738893c9f462ea133b901790/conanfile.py) nennt zusätzlich eine RSA-PKCS11-Bedingung. Daraus allein folgt keine rückwirkende Zuordnung zu 1.2.
