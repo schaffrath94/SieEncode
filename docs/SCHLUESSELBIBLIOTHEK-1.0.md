@@ -196,7 +196,7 @@ derselben Person. Ein weiteres Team ist eine zusätzliche Gruppenmitgliedschaft.
   exportieren“ wählen und den Stand durch die Kollegen importieren lassen.
   Vorhandene Projekt-Vaults mit geändertem Empfängerkreis separat abgleichen.
 
-**Beispiel für den Test mit acht Personen**
+### Beispiel für den Test mit acht Personen
 
 | Gruppe | Angehakte Personen | Anzahl |
 | --- | --- | ---: |
@@ -209,7 +209,33 @@ nur Lokal und Lokal 2. Wer noch kein aktives Gerät hat, kann zugeordnet
 werden, braucht zum Arbeiten aber zusätzlich den passenden privaten Zugang.
 Kundenfreigaben und der tatsächlich verfügbare Bestand bleiben maßgeblich.
 
-**Was soll entzogen werden?**
+### Wer kann ein Projekt mit der Schlüsselbibliothek verwenden?
+
+Für den Bibliotheksbestand wird eine Gruppe ausgewählt. Bei aktiver
+Kundentrennung braucht eine Person zusätzlich die Freigabe für jeden im
+Projekt verwendeten Kunden. Auch ein einzelner Schlüssel aus einem zweiten
+Kundenbestand zählt. Die Projektdatei kann bereits lesbar sein, obwohl der
+Zugriff auf die zugehörigen Schlüssel fehlt.
+
+Zur Gegenprobe wird „Lokal“ als Bibliotheksgruppe gewählt. Im Beispiel
+erhalten die acht Personen die folgenden Kundenfreigaben ausdrücklich.
+Andere Gruppenmitgliedschaften erteilen diese Rechte nicht automatisch.
+
+| Kunden im Projekt | Welche der acht Personen können die Schlüssel verwenden? |
+| --- | --- |
+| A | 1, 2, 3, 4, 5, 6, 7, 8 |
+| B | 3, 4, 5, 8 |
+| C | 1, 2, 3, 6, 7, 8 |
+| B und C zusammen | 3, 8 |
+| D, nur für einen separaten Vollzugang freigegeben | niemand |
+
+Wenn etwa Person 4 mit B arbeiten kann, beim gemeinsamen Projekt aber
+keinen Zugang bekommt, zuerst die Freigabe für C prüfen. Alle benötigten
+Rechte müssen mit demselben persönlichen Gerätezugang vorliegen.
+Die Rechte zum Anzeigen und Kopieren von Schlüsselwerten werden getrennt
+vergeben. Eine Recovery-Identität ersetzt keinen persönlichen Projektzugang.
+
+### Was soll entzogen werden?
 
 - Nur eine Gruppe entfällt. Unter „Gruppen“ das betreffende Mitglied markieren
   und „Mitglied aus Gruppe entfernen“ wählen. Die übrigen Gruppen bleiben erhalten.

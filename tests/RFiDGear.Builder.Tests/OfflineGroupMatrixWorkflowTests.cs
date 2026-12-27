@@ -61,6 +61,8 @@ internal static class OfflineGroupMatrixWorkflowTests
                 Reject(() => Open(8, g));
             }
 
+            CustomerProjectMatrixTests.Verify(directory, policy, administrator, certificates, now);
+
             // Replace person 3 with person 1 only in Lokal 2; person 3 stays deliberately offline first.
             var changedGroups = policy.Groups.ToArray(); changedGroups[1] = Group("lokal-2", 1, 4, 5, 8);
             var updated = Transport(policy with { Revision = 2, Groups = changedGroups });

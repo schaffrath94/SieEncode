@@ -1,5 +1,21 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Kundenfreigaben für überlappende Teams
+
+- [Beispiel mit acht Personen](../SCHLUESSELBIBLIOTHEK-1.0.md#wer-kann-ein-projekt-mit-der-schlüsselbibliothek-verwenden)
+  vom Gruppen-Vault bis zur persönlichen Bibliothekssitzung ergänzt.
+- [Synthetische Gegenprobe](../../tests/RFiDGear.Builder.Tests/CustomerProjectMatrixTests.cs)
+  im bestehenden Gruppentest bestanden. Vier Einzelprojekte und ein Projekt
+  mit zwei Kunden wurden gespeichert und neu geladen. Von 40 Sitzungen der
+  acht Testpersonen waren genau 20 erlaubt. Nur 3 und 8 konnten B und C
+  gemeinsam verwenden. Keine der acht Personen hatte Zugriff auf D.
+- Der separate Vollzugang konnte alle fünf Projekte verwenden. Recovery
+  wurde in allen fünf Fällen als persönlicher Zugang abgewiesen. Die Prüfung
+  erfasste auch die sichtbaren Kunden, Schlüsselversionen und getrennten
+  Anzeigeberechtigungen. Der Bibliotheksbestand blieb unverändert.
+- Ein Windows-Benutzer, getrennte temporäre Vertrauensspeicher, keine
+  installierte Mehrbenutzerabnahme und keine Kartenaktion.
+
 ## 27.12.2026 · Original nach Zusammenführung von #481 bis #484
 
 - [Originalquellen `eb690a4`](https://github.com/c3rebro/RFiDGear/commit/eb690a475e074da03da4d668ac352ecebdac5749)
