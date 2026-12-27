@@ -5,7 +5,7 @@ using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
-// Test executable only. Fixed project, fixed card, fresh synthetic AES key and a private
+// Test executable only. Fixed projects, fixed card, fresh synthetic keys and a private
 // pipe name. Never accepts an installation, a project path, a vault or a key as input.
 internal static partial class OfficialBridgeLab
 {
@@ -33,10 +33,13 @@ internal static partial class OfficialBridgeLab
     internal static async Task<int> RunAsync(string suffix, OfficialBridgePeer peer, string scenario)
     {
         bool recheck = scenario is "recheck-match" or "recheck-different" or "recheck-held" or "recheck-other" or "recheck-revoked";
-        bool automatic = recheck || scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
+        bool multi = scenario is "multi-library" or "multi-different" or "multi-revoked" or "multi-extension"
+            or "auto-multi" or "auto-multi-different" or "auto-multi-revoked";
+        bool automatic = recheck || scenario is "auto-multi" or "auto-multi-different" or "auto-multi-revoked" ||
+            scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
-            !automatic && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+            !automatic && !multi && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
                 "interrupted" or "afterClientExit" or "afterBridgeRestart" or "uid-missing" or "uid-wrong")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-");
@@ -59,7 +62,9 @@ internal static partial class OfficialBridgeLab
                     return 0;
                 }
             }
-            using var vault = automatic || scenario is "library" or "revoked" ? new OfficialBridgeVaultLab(folder.FullName) : null;
+            using var vault = automatic || multi || scenario is "library" or "revoked"
+                ? new OfficialBridgeVaultLab(folder.FullName, multi, scenario == "multi-extension",
+                    scenario is "multi-different" or "auto-multi-different") : null;
             var plan = vault?.Plan ?? Project();
             string path = Path.Combine(folder.FullName, "check.rfPrj");
             Require(RfPrjSecretProtection.FindPlaintextSecretElements(plan.Project).Count == 0);
@@ -81,7 +86,7 @@ internal static partial class OfficialBridgeLab
                 var session = automatic ? await OfficialBridgeProtocol.OpenCardLabAsync(channel, token)
                     : await OfficialBridgeProtocol.OpenAsync(channel, token);
                 Require(session.Status.IdleStatusObserved && session.Status.RequiredCapabilitiesObserved);
-                var rpc = new Client(channel, session, token);
+                var rpc = new Client(channel, session, token, automatic ? 0 : plan.Checks.Count);
                 current = "load";
                 var loaded = await rpc.CallAsync("loadProject", new { path });
                 current = "scan";
@@ -96,7 +101,7 @@ internal static partial class OfficialBridgeLab
                 if (automatic)
                 {
                     next = await rpc.CheckCardAsync(job, recheck ? "first-read" : scenario,
-                        Digest, receipt, vault!, key, stage => current = stage);
+                        Digest, receipt, vault!, stage => current = stage);
                     if (recheck)
                     {
                         current = "first-reader-tick";
@@ -133,16 +138,18 @@ internal static partial class OfficialBridgeLab
                 }
                 current = "lookup";
                 var lookup = await rpc.LookupAsync(job.RequestId, query =>
-                    job.TryConfirmRequest(session, Digest(), query, check =>
-                    {
-                        if (vault is null) return scenario != "denied";
-                        return vault.Supply(check, key, scenario == "revoked" && job.ConfirmedRequests == 1);
-                    }), key);
+                    rpc.Resolve(job, Digest(), query, vault, scenario, key));
 
                 // Treat the first result as lost. No report is accepted on this connection.
                 if (scenario == "reconnect") return job;
                 current = "verify";
-                var verdict = OfficialBridgeReadback.Evaluate(job, session.Instance, Digest(), lookup);
+                var report = OfficialBridgeReadback.Assess(job, session.Instance, Digest(), lookup);
+                if (multi)
+                {
+                    RequireMulti(job, scenario, vault!, rpc.CallbackCount, report);
+                    return job;
+                }
+                var verdict = report.Verdict;
                 switch (scenario)
                 {
                     case "library":
@@ -172,7 +179,7 @@ internal static partial class OfficialBridgeLab
             {
                 current = "removal";
                 await RecheckAsync(next ?? throw new InvalidDataException(), pipe, peer, scenario, path,
-                    Digest, receipt + ".second", vault!, key, stage => current = stage, limit.Token);
+                    Digest, receipt + ".second", vault!, stage => current = stage, limit.Token);
             }
             if (scenario == "reconnect")
             {
@@ -185,7 +192,7 @@ internal static partial class OfficialBridgeLab
                     Require(session.Instance == saved.Instance && session.ConnectionId != run.ConnectionId &&
                         session.Status.RequiredCapabilitiesObserved);
                     var rpc = new Client(channel, session, token);
-                    var lookup = await rpc.LookupAsync(saved.RequestId, null, null);
+                    var lookup = await rpc.LookupAsync(saved.RequestId, null);
                     return OfficialBridgeReadback.Evaluate(run, session.Instance, Digest(), lookup);
                 }, limit.Token);
                 Require(result == BridgeCheckVerdict.Matched);
@@ -202,6 +209,36 @@ internal static partial class OfficialBridgeLab
         {
             CryptographicOperations.ZeroMemory(key);
             folder.Delete(recursive: true);
+        }
+    }
+
+    private static void RequireMulti(OfficialBridgeCheckRun job, string scenario, OfficialBridgeVaultLab vault,
+        int callbacks, BridgeCheckReport report)
+    {
+        bool extension = scenario == "multi-extension";
+        bool different = scenario is "multi-different" or "auto-multi-different";
+        int expected = extension ? 10 : 13;
+        Require(job.Checks.Count == expected && job.RequestsClosed);
+        if (scenario is "multi-revoked" or "auto-multi-revoked")
+        {
+            Require(vault.RefusedAfterUpdate && job.ConfirmedRequests == 3 && callbacks is >= 4 && callbacks <= expected &&
+                report.Verdict is BridgeCheckVerdict.KeyUnavailable or BridgeCheckVerdict.Unconfirmed && report.Tasks.Count == 0);
+            return;
+        }
+        Require(job.ConfirmedRequests == expected && callbacks == expected && report.Tasks.Count == expected &&
+            report.Verdict == (different ? BridgeCheckVerdict.Different : BridgeCheckVerdict.Matched));
+        string[] aids = ["010203", "040506", "0A0B0C", "000003"];
+        Require(report.Tasks.Select(t => t.ApplicationId).Distinct().SequenceEqual(aids.Skip(extension ? 1 : 0)));
+        var files = report.Tasks.Where(task => task.FileNumber is not null).ToArray();
+        Require(files.Count(file => file.FileNumber == 3) == (extension ? 3 : 4) &&
+            files.Length == (extension ? 4 : 5) && files.All(file => file.Fields.Count == 7));
+        var differences = report.Tasks.Where(task => task.Verdict != BridgeCheckVerdict.Matched).ToArray();
+        Require(differences.Length == (different ? 1 : 0));
+        if (different)
+        {
+            var task = differences.Single();
+            Require(task is { ApplicationId: "040506", FileNumber: 7, Verdict: BridgeCheckVerdict.Different } &&
+                task.Fields.Where(field => field.Expected != field.Actual).Single() == new BridgeFieldComparison("fileSize", 81, 79));
         }
     }
 
@@ -229,7 +266,7 @@ internal static partial class OfficialBridgeLab
             var session = await OfficialBridgeProtocol.OpenAsync(channel, ct);
             Require((session.Instance != saved.Instance) == restarted && session.Status.RequiredCapabilitiesObserved);
             var rpc = new Client(channel, session, ct);
-            var lookup = await rpc.LookupAsync(saved.RequestId, null, null);
+            var lookup = await rpc.LookupAsync(saved.RequestId, null);
             if (restarted)
             {
                 // "completed" from the journal carries no task outcomes.
@@ -280,7 +317,7 @@ internal static partial class OfficialBridgeLab
 
     // The lab host requests one key at a time. Never answer a repeated RPC ID,
     // a parallel request or (in automatic mode) a request before both acknowledgements.
-    internal sealed class KeyInbox(OfficialBridgeCardApproval? card = null)
+    internal sealed class KeyInbox(int maximum, OfficialBridgeCardApproval? card = null)
     {
         private readonly HashSet<string> ids = new(StringComparer.Ordinal);
         private JsonElement pending;
@@ -293,7 +330,7 @@ internal static partial class OfficialBridgeLab
             Require(!failed);
             failed = true;
             OfficialBridgeProtocol.RejectDuplicates(body);
-            Require(!Pending && ids.Count < 3 && (card is null ||
+            Require(!Pending && ids.Count < maximum && (card is null ||
                 (card.DecisionSent && !card.Completed && card.EndReason is null or "approved")) &&
                 body.GetProperty("jsonrpc").GetString() == "2.0" && body.GetProperty("method").GetString() == "resolveKey" &&
                 !body.TryGetProperty("error", out _) && !body.TryGetProperty("result", out _) &&
@@ -322,14 +359,14 @@ internal static partial class OfficialBridgeLab
     }
 
     // The test transport only ever connects to the private GUID pipe above.
-    private sealed partial class Client(Stream channel, OfficialBridgeProtocol.Session session, CancellationToken token)
+    private sealed partial class Client(Stream channel, OfficialBridgeProtocol.Session session, CancellationToken token, int singleLimit = 0)
     {
         private int sequence = 2;
-        private readonly KeyInbox single = new();
+        private readonly KeyInbox single = new(singleLimit);
         internal int CallbackCount => single.Count;
 
         internal async Task<JsonElement> CallAsync(string method, object arguments, bool expectRejection = false,
-            Func<JsonElement, bool>? approve = null, byte[]? key = null)
+            Func<JsonElement, byte[]?>? resolve = null)
         {
             if (method is not ("loadProject" or "scanReader" or "registerKeyProvider" or "startRun" or "getRunResult"))
                 throw new InvalidOperationException();
@@ -339,8 +376,8 @@ internal static partial class OfficialBridgeLab
             await OfficialBridgeProtocol.WriteAsync(channel, bytes, token);
             if (single.TryTake(out var beforeReply))
             {
-                Require(method == "getRunResult" && approve is not null);
-                await AnswerAsync(beforeReply, approve, key);
+                Require(method == "getRunResult" && resolve is not null);
+                await AnswerAsync(beforeReply, resolve!);
             }
 
             while (true)
@@ -357,9 +394,9 @@ internal static partial class OfficialBridgeLab
                     }
                     else
                     {
-                        Require(method == "getRunResult" && approve is not null);
+                        Require(method == "getRunResult" && resolve is not null);
                         Require(single.TryTake(out var callback));
-                        await AnswerAsync(callback, approve, key);
+                        await AnswerAsync(callback, resolve!);
                     }
                     continue;
                 }
@@ -386,27 +423,63 @@ internal static partial class OfficialBridgeLab
             return callback.GetProperty("params")[0];
         }
 
-        internal async Task<JsonElement> LookupAsync(string requestId, Func<JsonElement, bool>? approve, byte[]? key)
+        internal async Task<JsonElement> LookupAsync(string requestId, Func<JsonElement, byte[]?>? resolve)
         {
-            var answer = await CallAsync("getRunResult", new { requestId, waitMs = 15000 }, approve: approve, key: key);
+            var answer = await CallAsync("getRunResult", new { requestId, waitMs = 15000 }, resolve: resolve);
             Require(answer.GetProperty("state").GetString() == "completed");
             return answer;
         }
 
-        private async Task AnswerAsync(JsonElement callback, Func<JsonElement, bool>? approve, byte[]? key)
+        internal byte[]? Resolve(OfficialBridgeCheckRun job, string digest, JsonElement request,
+            OfficialBridgeVaultLab? vault, string scenario, byte[]? synthetic = null)
+        {
+            byte[]? answer = null;
+            bool allowed = false;
+            try
+            {
+                allowed = job.TryConfirmRequest(session, digest, request, check =>
+                {
+                    if (vault is null)
+                    {
+                        if (scenario == "denied" || synthetic is null || check.Algorithm != "DF_KEY_AES") return false;
+                        answer = synthetic.ToArray();
+                        return true;
+                    }
+                    bool revoke = scenario switch
+                    {
+                        "revoked" or "auto-revoked" => job.ConfirmedRequests == 1,
+                        "multi-revoked" or "auto-multi-revoked" => check.ApplicationId == "040506",
+                        _ => false
+                    };
+                    answer = new byte[check.Algorithm == "DF_KEY_3K3DES" ? 24 : 16];
+                    return vault.Supply(check, answer, revoke);
+                });
+                return allowed ? answer : null;
+            }
+            finally
+            {
+                if (!allowed && answer is not null) CryptographicOperations.ZeroMemory(answer);
+            }
+        }
+
+        private async Task AnswerAsync(JsonElement callback, Func<JsonElement, byte[]?> resolve)
         {
             var id = callback.GetProperty("id");
             var arguments = callback.GetProperty("params");
             Require(id.ValueKind is JsonValueKind.Number or JsonValueKind.String && arguments.GetArrayLength() == 1);
-            bool allowed = key is { Length: 16 } && approve?.Invoke(arguments[0]) == true;
-            object result = allowed ? new { result = "resolved", key } : new { result = "notAuthorized" };
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, result });
+            var key = resolve(arguments[0]);
             try
             {
-                Require(bytes.Length <= session.MessageLimit);
-                await OfficialBridgeProtocol.WriteAsync(channel, bytes, token);
+                object result = key is { Length: 16 or 24 } ? new { result = "resolved", key } : new { result = "notAuthorized" };
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, result });
+                try
+                {
+                    Require(bytes.Length <= session.MessageLimit);
+                    await OfficialBridgeProtocol.WriteAsync(channel, bytes, token);
+                }
+                finally { CryptographicOperations.ZeroMemory(bytes); }
             }
-            finally { CryptographicOperations.ZeroMemory(bytes); }
+            finally { if (key is not null) CryptographicOperations.ZeroMemory(key); }
         }
     }
 }

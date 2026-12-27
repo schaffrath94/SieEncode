@@ -7,7 +7,6 @@ using RFiDGear.Builder.RfPrj;
 internal sealed class OfficialBridgeVaultLab : IDisposable
 {
     private const string Group = "reader";
-    private const string Slot = "productive/application/010203/0";
     private readonly RSA administrator = RSA.Create(3072);
     private readonly RSA member = RSA.Create(3072);
     private readonly X509Certificate2 device;
@@ -15,11 +14,11 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     private readonly OfflineGroupPolicy policy;
     private readonly ProjectKeyLibrarySessionBasis basis;
     private readonly string path;
-    private readonly byte[] selected;
+    private readonly Dictionary<string, byte[]> selected = new(StringComparer.Ordinal);
     internal bool RefusedAfterUpdate { get; private set; }
     internal OfficialBridgeCheckPlan Plan { get; }
 
-    internal OfficialBridgeVaultLab(string directory)
+    internal OfficialBridgeVaultLab(string directory, bool multiple = false, bool extension = false, bool different = false)
     {
         var now = DateTimeOffset.UtcNow;
         device = new CertificateRequest("CN=Synthetic Read Lab", member, HashAlgorithmName.SHA256,
@@ -44,16 +43,33 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         trust.Enroll(authority, OfflineGroupTrustStore.AdministratorFingerprint(authority),
             OfflineGroupPolicyService.Sign(policy, administrator));
 
+        var second = OfficialBridgeLab.Application();
+        second.Id = "040506";
+        var extra = OfficialBridgeLab.Application().Files.Single();
+        extra.Id = 7;
+        if (different) extra.Size = 81;
+        second.Files.Add(extra);
+        var third = OfficialBridgeLab.Application();
+        third.Id = "0A0B0C";
+        third.KeyType = "DF_KEY_3K3DES";
+        var last = OfficialBridgeLab.Application();
+        last.Id = "000003";
+        last.KeyType = "DF_KEY_DES";
         var profiles = ProfileLibrary.FromProfiles([new ProfileDefinition
         {
             Profile = new() { Id = "base", Kind = "base", Name = "Lab" },
             Applications = [OfficialBridgeLab.Application()]
+        }, new ProfileDefinition
+        {
+            Profile = new() { Id = "extra", Kind = "customer", Name = "Lab additions" },
+            Applications = [second, third, last]
         }]);
         var draft = new ProjectDefinition
         {
             Project = new() { Id = Guid.NewGuid(), Name = "Lab", Build = ["Mastering", "Coding"] },
-            Profiles = new() { Base = "base" }
+            Profiles = new() { Base = "base", Customers = multiple ? ["extra"] : [] }
         };
+        if (extension) draft.Project.CardMode = CardOperationMode.ExtendExisting;
         draft.Productive.PiccKey.Type = draft.Transport.PiccKey.Type = "DF_KEY_AES";
         var entries = new List<KeyLibraryEntry>();
         var secrets = new List<KeyLibrarySecret>();
@@ -63,7 +79,7 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
             var id = Guid.NewGuid();
             var address = new KeyLibraryAddress(id, 1);
             entries.Add(new(customer, id, 1, slot, algorithm, slot, "Lab", KeyLibraryContracts.Active));
-            var random = RandomNumberGenerator.GetBytes(16);
+            var random = RandomNumberGenerator.GetBytes(algorithm == "DF_KEY_3K3DES" ? 24 : 16);
             try { secrets.Add(new(address, Convert.ToHexString(random))); }
             finally { CryptographicOperations.ZeroMemory(random); }
             bindings.Add(new(slot, address));
@@ -79,13 +95,24 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
 
         var opened = ProjectKeyLibrarySession.Resolve(bound, profiles, path, trust, Group, device, now);
         basis = opened.Basis;
-        var hex = opened.Hydrated.Productive.ApplicationKeys["010203"][0];
-        var address0 = bindings.Single(b => b.Slot == Slot).Key;
-        if (hex != secrets.Single(s => s.Key == address0).HexValue ||
-            File.ReadAllText(path).Contains(hex, StringComparison.OrdinalIgnoreCase) ||
-            Plan.Project.Tasks.Any(t => t.ToString().Contains(hex, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("Incorrect or exposed test material.");
-        selected = Convert.FromHexString(hex);
+        var encrypted = File.ReadAllText(path);
+        var projection = string.Concat(Plan.Project.Tasks.Select(task => task.ToString()));
+        if (secrets.Any(s => encrypted.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase) ||
+                projection.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Exposed test material.");
+        // Only the approved application slots, never transport, PICC, other key numbers
+        // or an application from the base profile of an extension.
+        foreach (var group in Plan.Checks.GroupBy(check => check.ApplicationId))
+        {
+            var slot = ProjectKeyLibraryResolution.ProductiveApplication(group.Key, OfficialBridgeCheckPlan.KeyNumber);
+            var address = bindings.Single(b => b.Slot == slot).Key;
+            var expected = entries.Single(e => e.KeyId == address.KeyId && e.Version == address.Version);
+            var hex = opened.Hydrated.Productive.ApplicationKeys[group.Key][OfficialBridgeCheckPlan.KeyNumber];
+            if (group.Any(check => check.Algorithm != expected.KeyType) ||
+                hex != secrets.Single(s => s.Key == address).HexValue)
+                throw new InvalidDataException("Incorrect test material.");
+            selected.Add(group.Key, Convert.FromHexString(hex));
+        }
     }
 
     private bool updated;
@@ -113,17 +140,18 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     internal bool Supply(OfficialBridgeCheck check, byte[] destination, bool revoke)
     {
         CryptographicOperations.ZeroMemory(destination);
-        if (!Plan.Checks.Contains(check) || check.Algorithm != "DF_KEY_AES" || check.ApplicationId != "010203" ||
-            destination.Length != selected.Length || RefusedAfterUpdate) return false;
+        if (RefusedAfterUpdate || !Plan.Checks.Contains(check) || !Plan.MatchesGeneratedProject(Plan.Project) ||
+            !selected.TryGetValue(check.ApplicationId, out var value) || destination.Length != value.Length) return false;
         if (revoke) Revoke();
         if (!CanApprove()) return false;
-        selected.CopyTo(destination, 0);
+        value.CopyTo(destination, 0);
         return true;
     }
 
     public void Dispose()
     {
-        CryptographicOperations.ZeroMemory(selected);
+        foreach (var value in selected.Values) CryptographicOperations.ZeroMemory(value);
+        selected.Clear();
         device.Dispose();
         member.Dispose();
         administrator.Dispose();

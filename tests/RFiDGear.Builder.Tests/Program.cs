@@ -103,6 +103,8 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge requires a separate successful UID outcome in single and approved runs", OfficialBridgeRunTests.UidEvidence),
     ("Official bridge readback requires all correlated outcomes and exact file evidence", OfficialBridgeRunTests.Evidence),
     ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
+    ("Official bridge separates applications, algorithms and key references across a single run", OfficialBridgeRunTests.MultipleApplications),
+    ("Official bridge reports only validated fields once and rejects stale or incomplete evidence", OfficialBridgeRunTests.Comparisons),
     ("Official bridge presentation requires fresh project, presence, card and authorization", OfficialBridgeRunTests.Presentation),
     ("Official bridge card keys require both acknowledgements on the approving session", OfficialBridgeRunTests.CardKeys),
     ("Official bridge automatic result must match presentation, task evidence and contiguous result log", OfficialBridgeRunTests.CardEvidence),

@@ -36,6 +36,10 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("interrupted")]
     [InlineData("uid-missing")]
     [InlineData("uid-wrong")]
+    [InlineData("multi-library")]
+    [InlineData("multi-different")]
+    [InlineData("multi-revoked")]
+    [InlineData("multi-extension")]
     public Task EndToEndReadOnly(string scenario) => StaTestRunner.RunOnStaThreadAsync(async () =>
     {
         var root = Directory.CreateTempSubdirectory("SieEncode-Original-Read-");
@@ -72,7 +76,7 @@ public sealed partial class SieEncodeOriginalTests
                 await RunStudioClientAsync(suffix, "afterBridgeRestart", root.FullName);
             }
 
-            Assert.Equal(4, host.Project.TaskCount);
+            Assert.Equal(1 + Applications(scenario).Sum(a => 2 + a.files.Length), host.Project.TaskCount);
             Assert.Same(reader, ReaderDevice.Instance);
             Assert.Equal(scenario == "revision" ? 0 : 1, execution.Starts);
             Assert.True(reader.ReadChipCalls > 0);
@@ -80,7 +84,8 @@ public sealed partial class SieEncodeOriginalTests
             // even if its key request is later refused. Record this boundary explicitly.
             int listings = reader.CallsOf("GetMiFareDESFireChipAppIDs").Count;
             Assert.Equal(scenario == "revision" ? 0 : 1, listings);
-            if (scenario == "revoked")
+            if (IsMulti(scenario)) AssertMultiRead(reader, scenario);
+            else if (scenario == "revoked")
             {
                 Assert.Single(reader.CallsOf("GetMifareDesfireAppSettings"));
                 Assert.Empty(reader.CallsOf("GetMifareDesfireFileSettings"));
@@ -197,8 +202,55 @@ public sealed partial class SieEncodeOriginalTests
         }
     };
 
+    private static bool IsMulti(string scenario) => scenario is
+        "multi-library" or "multi-different" or "multi-revoked" or "multi-extension" or
+        "auto-multi" or "auto-multi-different" or "auto-multi-revoked";
+
+    // The test reader returns the same settings for each file. One project expects
+    // a different size for a single file of the second application.
+    private static (int aid, string algorithm, int[] files)[] Applications(string scenario)
+    {
+        (int aid, string algorithm, int[] files)[] all =
+        [
+            (0x010203, "DF_KEY_AES", [3]),
+            (0x040506, "DF_KEY_AES", [3, 7]),
+            (0x0A0B0C, "DF_KEY_3K3DES", [3]),
+            (0x000003, "DF_KEY_DES", [3])
+        ];
+        return !IsMulti(scenario) ? all[..1] : scenario == "multi-extension" ? all[1..] : all;
+    }
+
+    private static void AssertMultiRead(KeySlots.KeyRecordingReader reader, string scenario)
+    {
+        var expected = Applications(scenario);
+        bool revoked = scenario is "multi-revoked" or "auto-multi-revoked";
+        if (revoked) expected = expected[..1];
+        var calls = reader.Calls.Where(c => c.Method != "GetMiFareDESFireChipAppIDs").ToArray();
+        // Assert only counts and equality predicates. Never include a key in failure output.
+        // Each file check obtains one key, then authenticates and reads the settings separately.
+        Assert.Equal(expected.Sum(a => 2 + 2 * a.files.Length), calls.Length);
+        int start = 0;
+        var seen = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        foreach (var app in expected)
+        {
+            var slice = calls.Skip(start).Take(2 + 2 * app.files.Length).ToArray();
+            Assert.All(slice.Take(2), c => Assert.Equal("GetMifareDesfireAppSettings", c.Method));
+            for (int i = 0; i < app.files.Length; i++)
+            {
+                Assert.Equal("AuthToMifareDesfireApplication", slice[2 + 2 * i].Method);
+                Assert.Equal("GetMifareDesfireFileSettings", slice[3 + 2 * i].Method);
+            }
+            var slot = slice[0].Keys[0];
+            Assert.True(slot.Length == (app.algorithm == "DF_KEY_3K3DES" ? 48 : 32) &&
+                seen.Add(slot) && slice.All(c => c.Keys.Count == 1 && c.Keys[0] == slot));
+            start += slice.Length;
+        }
+        Assert.Equal(expected[^1].aid, reader.LastFileSettingsAppId);
+        Assert.Equal(expected[^1].files[^1], reader.LastFileSettingsFileNo);
+    }
+
     // Guard the real upstream execution loop. It can only see a scripted reader and
-    // the UID gate and the three checks. Each admitted round gets one execution.
+    // the UID gate and the expected metadata checks. Each admitted round gets one execution.
     private sealed class ReadOnlyExecution : ITaskExecutionService, IReaderDeviceProvider
     {
         private readonly KeySlots.KeyRecordingReader reader;
@@ -235,7 +287,8 @@ public sealed partial class SieEncodeOriginalTests
                 request.TaskDescriptors != null || !string.IsNullOrEmpty(request.ReportOutputPath))
                 throw new InvalidOperationException("Unexpected lab execution.");
             var all = request.TaskHandler.TaskCollection;
-            Assert.Equal(4, all.Count);
+            var applications = Applications(scenario);
+            Assert.Equal(1 + applications.Sum(a => 2 + a.files.Length), all.Count);
             var first = Assert.IsType<GenericChipTaskViewModel>(all[0]);
             Assert.Equal(TaskType_GenericChipTask.CheckUID, first.SelectedTaskType);
             Assert.Equal("$EXPECTEDUID", first.SelectedUIDOfChip);
@@ -247,13 +300,30 @@ public sealed partial class SieEncodeOriginalTests
             else Assert.Equal(scenario is "uid-wrong" or "auto-uid-wrong" ? "01020304050608" : "01020304050607",
                 variables!["$EXPECTEDUID"]);
             var tasks = all.Skip(1).Cast<MifareDesfireSetupViewModel>().ToArray();
-            Assert.Equal(new[] { TaskType_MifareDesfireTask.ReadAppSettings, TaskType_MifareDesfireTask.CheckAppKeyCount,
-                TaskType_MifareDesfireTask.CheckFileSettings }, tasks.Select(t => t.SelectedTaskType));
+            int position = 0;
+            foreach (var application in applications)
+            {
+                Assert.Equal(TaskType_MifareDesfireTask.ReadAppSettings, tasks[position].SelectedTaskType);
+                Assert.Equal(TaskType_MifareDesfireTask.CheckAppKeyCount, tasks[position + 1].SelectedTaskType);
+                for (int i = 0; i < application.files.Length; i++)
+                {
+                    var file = tasks[position + 2 + i];
+                    Assert.Equal(TaskType_MifareDesfireTask.CheckFileSettings, file.SelectedTaskType);
+                    Assert.Equal(application.files[i].ToString(System.Globalization.CultureInfo.InvariantCulture), file.FileNumberCurrent);
+                }
+                for (int i = 0; i < 2 + application.files.Length; i++, position++)
+                {
+                    Assert.Equal(application.aid, tasks[position].AppNumberCurrentAsInt);
+                    Assert.Equal(application.algorithm, tasks[position].SelectedDesfireAppKeyEncryptionTypeCurrent.ToString());
+                }
+            }
+            Assert.Equal(tasks.Length, tasks.Select(t => Assert.Single(t.KeyBindings).Reference).Distinct().Count());
             foreach (var task in tasks)
             {
                 Assert.Equal(first.CurrentTaskIndex, task.SelectedExecuteConditionTaskIndex);
                 Assert.Equal("NoError", task.SelectedExecuteConditionErrorLevel.ToString());
-                Assert.Equal(0x010203, task.AppNumberCurrentAsInt);
+                Assert.Equal("0", task.SelectedDesfireAppKeyNumberCurrent);
+                Assert.False(task.ShouldSerializeDesfireAppKeyCurrent());
                 var binding = Assert.Single(task.KeyBindings);
                 Assert.Equal(BridgeKeyProvider.ProviderId, binding.ProviderId);
                 Assert.Equal(SecureKeySlots.DesfireAppCurrent, binding.Slot);

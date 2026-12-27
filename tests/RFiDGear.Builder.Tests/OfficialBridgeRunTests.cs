@@ -50,9 +50,12 @@ internal static partial class OfficialBridgeRunTests
     private static JsonObject Callback(OfficialBridgeCheckRun run, int index = 0) => Object(new
     {
         source = "bridge", requestId = run.RequestId, runId = RunId, projectRevision = Revision,
-        cardUid = OfficialBridgeLab.Card, taskIndex = Plan.Checks[index].TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        slotId = OfficialBridgeCheckPlan.Slot, reference = Plan.Checks[index].Reference, applicationId = 0x010203,
-        keyNumber = 0, algorithm = "aes128", usage = "authenticate", interactive = false
+        cardUid = OfficialBridgeLab.Card, taskIndex = run.Checks[index].TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        slotId = OfficialBridgeCheckPlan.Slot, reference = run.Checks[index].Reference,
+        applicationId = Convert.ToInt32(run.Checks[index].ApplicationId, 16),
+        keyNumber = 0, algorithm = run.Checks[index].Algorithm switch
+        { "DF_KEY_AES" => "aes128", "DF_KEY_DES" => "des", "DF_KEY_3K3DES" => "tripleDes3K", _ => throw new InvalidDataException() },
+        usage = "authenticate", interactive = false
     });
 
     private static OfficialBridgeCheckRun WithKeys()
@@ -88,7 +91,7 @@ internal static partial class OfficialBridgeRunTests
                 item["verificationDetails"] = Object(new
                 {
                     schemaVersion = 1, kind = "desfire.fileSettings", compareMode = "all", overallMatch = true,
-                    applicationId = 0x010203, fileNumber = 3,
+                    applicationId = Convert.ToInt32(spec.ApplicationId, 16), fileNumber = spec.FileNumber,
                     checks = values.Select(x => new
                     {
                         name = x.Key, compared = true, result = "match", rule = x.Key == "fileSize" ? "exact" : null,

@@ -26,6 +26,7 @@ internal sealed class OfficialBridgeCheckRun
     internal int TaskCount { get; }
     internal int ConfirmedRequests { get; private set; }
     private bool closed;
+    private bool evaluated;
     internal bool RequestsClosed => closed;
 
     internal OfficialBridgeCheckRun(OfficialBridgeProtocol.Session host, OfficialBridgeCheckPlan plan,
@@ -130,10 +131,19 @@ internal sealed class OfficialBridgeCheckRun
 
     internal bool Matches(OfficialBridgeProtocol.Session host, string digest) =>
         host.Instance == Instance && host.ConnectionId == ConnectionId && ArchiveSha256 == digest &&
-        host.CardApproval == (Card is not null);
+        host.CardApproval == (Card is not null) && Plan.MatchesGeneratedProject(Plan.Project);
 
     private static bool Present(JsonElement value, string name) =>
         value.TryGetProperty(name, out var item) && item.ValueKind != JsonValueKind.Null;
+
+    // Even a rejected result (including a negative diagnosis) consumes this attempt.
+    internal bool TryTakeResult(out bool complete)
+    {
+        complete = CloseRequests();
+        if (evaluated) return false;
+        evaluated = true;
+        return RunId is not null && Plan.MatchesGeneratedProject(Plan.Project);
+    }
 
     internal bool CloseRequests()
     {

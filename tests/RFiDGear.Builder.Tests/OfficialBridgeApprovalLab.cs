@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using RFiDGear.Builder.Runtime;
 
@@ -9,20 +8,15 @@ internal static partial class OfficialBridgeLab
     private sealed partial class Client
     {
         internal async Task<OfficialBridgeRecheck?> CheckCardAsync(OfficialBridgeCheckRun job, string scenario, Func<string> digest,
-            string receipt, OfficialBridgeVaultLab vault, byte[] key, Action<string> stage)
+            string receipt, OfficialBridgeVaultLab vault, Action<string> stage)
         {
             var card = job.Card ?? throw new InvalidDataException();
-            var callbacks = new KeyInbox(card);
-
-            bool Resolve(JsonElement request) =>
-                job.TryConfirmRequest(session, digest(), request, check =>
-                    vault.Supply(check, key, scenario == "auto-revoked" && job.ConfirmedRequests == 1));
+            var callbacks = new KeyInbox(job.Checks.Count, card);
 
             async Task FlushAsync()
             {
-                if (!callbacks.TryTake(out var callback)) return;
-                try { await AnswerAsync(callback, Resolve, key); }
-                finally { CryptographicOperations.ZeroMemory(key); }
+                if (callbacks.TryTake(out var callback))
+                    await AnswerAsync(callback, query => Resolve(job, digest(), query, vault, scenario));
             }
 
             // Only one call in flight. A resolveKey callback can overtake both
@@ -108,7 +102,13 @@ internal static partial class OfficialBridgeLab
             var log = await RequestAsync("listRunResults", new { afterResultSeq = card.AfterResultSeq, limit = 2 });
             if (scenario == "first-read")
                 return OfficialBridgeRecheck.Begin(job, session, digest(), log);
-            var verdict = OfficialBridgeReadback.EvaluateCard(job, session, digest(), log);
+            var report = OfficialBridgeReadback.AssessCard(job, session, digest(), log);
+            if (scenario is "auto-multi" or "auto-multi-different" or "auto-multi-revoked")
+            {
+                RequireMulti(job, scenario, vault, callbacks.Count, report);
+                return null;
+            }
+            var verdict = report.Verdict;
             stage("card-verdict");
             switch (scenario)
             {

@@ -6,46 +6,60 @@ namespace RFiDGear.Builder.Runtime;
 
 internal enum BridgeCheckVerdict { Unconfirmed, Matched, Different, AuthenticationRejected, AccessDenied, KeyUnavailable, TransportError }
 
+// Keep only locally known names and validated numeric metadata. No callback reference,
+// raw host messages, card identifier, key, file content or project path is part of the report.
+internal sealed record BridgeFieldComparison(string Field, int Expected, int Actual);
+internal sealed record BridgeTaskComparison(int TaskIndex, string TaskType, string ApplicationId, int? FileNumber,
+    BridgeCheckVerdict Verdict, IReadOnlyList<BridgeFieldComparison> Fields);
+internal sealed record BridgeCheckReport(BridgeCheckVerdict Verdict, IReadOnlyList<BridgeTaskComparison> Tasks);
+
 /// <summary>Only checks already selected by Studio. No general task success or write approval.</summary>
 internal static class OfficialBridgeReadback
 {
+    private static readonly BridgeCheckReport Unconfirmed = new(BridgeCheckVerdict.Unconfirmed, []);
+
     internal static BridgeCheckVerdict Evaluate(OfficialBridgeCheckRun run, string instance, string archiveSha256,
-        JsonElement lookup) => EvaluateCore(run, instance, archiveSha256, lookup, null);
+        JsonElement lookup) => Assess(run, instance, archiveSha256, lookup).Verdict;
 
     internal static BridgeCheckVerdict EvaluateCard(OfficialBridgeCheckRun run, OfficialBridgeProtocol.Session host,
+        string archiveSha256, JsonElement log) => AssessCard(run, host, archiveSha256, log).Verdict;
+
+    internal static BridgeCheckReport Assess(OfficialBridgeCheckRun run, string instance, string archiveSha256,
+        JsonElement lookup) => EvaluateCore(run, instance, archiveSha256, lookup, null);
+
+    internal static BridgeCheckReport AssessCard(OfficialBridgeCheckRun run, OfficialBridgeProtocol.Session host,
         string archiveSha256, JsonElement log) => EvaluateCore(run, host.Instance, archiveSha256, log, host);
 
-    private static BridgeCheckVerdict EvaluateCore(OfficialBridgeCheckRun run, string instance, string archiveSha256,
+    private static BridgeCheckReport EvaluateCore(OfficialBridgeCheckRun run, string instance, string archiveSha256,
         JsonElement lookup, OfficialBridgeProtocol.Session? cardHost)
     {
-        bool complete = run.CloseRequests();
-        if (instance != run.Instance || archiveSha256 != run.ArchiveSha256 || run.RunId is null)
-            return BridgeCheckVerdict.Unconfirmed;
+        if (!run.TryTakeResult(out var complete) || instance != run.Instance || archiveSha256 != run.ArchiveSha256)
+            return Unconfirmed;
         try
         {
             JsonElement result;
             if (cardHost is not null && run.Card is not null)
             {
                 result = run.Card.TakeResult(cardHost, archiveSha256, lookup);
-                if (run.Card.Aborted) return BridgeCheckVerdict.Unconfirmed;
+                if (run.Card.Aborted) return Unconfirmed;
             }
             else
             {
-                if (cardHost is not null || run.Card is not null) return BridgeCheckVerdict.Unconfirmed;
+                if (cardHost is not null || run.Card is not null) return Unconfirmed;
                 OfficialBridgeProtocol.RejectDuplicates(lookup);
-                if (Text(lookup, "state") != "completed") return BridgeCheckVerdict.Unconfirmed;
+                if (Text(lookup, "state") != "completed") return Unconfirmed;
                 result = lookup.GetProperty("result");
                 if (Text(result, "requestId") != run.RequestId || Text(result, "source") != "bridge" ||
-                    Present(result, "presenceId")) return BridgeCheckVerdict.Unconfirmed;
+                    Present(result, "presenceId")) return Unconfirmed;
             }
             if (Text(result, "runId") != run.RunId ||
                 Text(result, "projectRevision") != run.Revision || Text(result, "cardUid") != run.CardUid ||
                 Text(result, "failureReason") != "none" || result.GetProperty("resultSeq").GetInt64() <= 0 ||
                 Number(result, "totalTasks") != run.TaskCount)
-                return BridgeCheckVerdict.Unconfirmed;
+                return Unconfirmed;
 
             var tasks = result.GetProperty("taskOutcomes");
-            if (tasks.GetArrayLength() != run.TaskCount) return BridgeCheckVerdict.Unconfirmed;
+            if (tasks.GetArrayLength() != run.TaskCount) return Unconfirmed;
 
             // A matching result UID alone says nothing about whether the task actually ran.
             var gate = tasks[0];
@@ -53,8 +67,9 @@ internal static class OfficialBridgeReadback
                 Text(gate, "projectTaskIndex") != OfficialBridgeCheckPlan.UidTaskIndex.ToString(CultureInfo.InvariantCulture) ||
                 Text(gate, "taskTypeName") != "GenericChipTaskViewModel" ||
                 !gate.GetProperty("isSuccess").GetBoolean() || Text(gate, "normalizedErrorCode") != "NoError")
-                return BridgeCheckVerdict.Unconfirmed;
+                return Unconfirmed;
 
+            var comparisons = new List<BridgeTaskComparison>(run.Checks.Count);
             int failures = 0;
             var verdict = BridgeCheckVerdict.Matched;
             for (int i = 0; i < run.Checks.Count; i++)
@@ -64,47 +79,55 @@ internal static class OfficialBridgeReadback
                 if (Number(task, "position") != i + 1 || Present(task, "skipReason") ||
                     Text(task, "projectTaskIndex") != check.TaskIndex.ToString(CultureInfo.InvariantCulture) ||
                     Text(task, "taskTypeName") != "MifareDesfireSetupViewModel")
-                    return BridgeCheckVerdict.Unconfirmed;
+                    return Unconfirmed;
 
                 bool success = task.GetProperty("isSuccess").GetBoolean();
                 var error = Text(task, "normalizedErrorCode");
-                if (success != (error == "NoError")) return BridgeCheckVerdict.Unconfirmed;
+                if (success != (error == "NoError")) return Unconfirmed;
+                var fields = new List<BridgeFieldComparison>();
                 if (check.TaskType == "CheckFileSettings" && (success || error == "IsNotTrue"))
                 {
-                    if (!FileEvidence(task.GetProperty("verificationDetails"), check, success))
-                        return BridgeCheckVerdict.Unconfirmed;
+                    if (!FileEvidence(task.GetProperty("verificationDetails"), check, success, fields))
+                        return Unconfirmed;
                 }
-                else if (Present(task, "verificationDetails")) return BridgeCheckVerdict.Unconfirmed;
-                if (success) continue;
-                failures++;
+                else if (Present(task, "verificationDetails")) return Unconfirmed;
                 var current = error switch
                 {
-                    "IsNotTrue" => BridgeCheckVerdict.Different,
+                    "NoError" => BridgeCheckVerdict.Matched,
+                    "IsNotTrue" when check.TaskType != "AuthenticateApplication" => BridgeCheckVerdict.Different,
                     "AuthFailure" => BridgeCheckVerdict.AuthenticationRejected,
                     "PermissionDenied" => BridgeCheckVerdict.AccessDenied,
                     "KeyUnavailable" => BridgeCheckVerdict.KeyUnavailable,
                     "TransportError" => BridgeCheckVerdict.TransportError,
                     _ => BridgeCheckVerdict.Unconfirmed
                 };
-                if (failures > 1 && current != verdict) return BridgeCheckVerdict.Unconfirmed;
+                if (current == BridgeCheckVerdict.Unconfirmed ||
+                    (i >= run.ConfirmedRequests && current != BridgeCheckVerdict.KeyUnavailable))
+                    return Unconfirmed;
+                comparisons.Add(new(check.TaskIndex, check.TaskType, check.ApplicationId, check.FileNumber,
+                    current, fields.AsReadOnly()));
+                if (success) continue;
+                failures++;
+                if (failures > 1 && current != verdict) return Unconfirmed;
                 verdict = current;
             }
 
-            if (Number(result, "failedTasks") != failures) return BridgeCheckVerdict.Unconfirmed;
+            if (Number(result, "failedTasks") != failures) return Unconfirmed;
             string status = Text(result, "status");
-            if (failures == 0) return complete && status == "success" ? verdict : BridgeCheckVerdict.Unconfirmed;
-            if (status is not ("failure" or "completedWithIntentionalFailures") ||
-                (verdict == BridgeCheckVerdict.Different && !complete))
-                return BridgeCheckVerdict.Unconfirmed;
-            return verdict;
+            if (failures == 0 ? status != "success" : status is not ("failure" or "completedWithIntentionalFailures"))
+                return Unconfirmed;
+            // Do not hand out partial metadata after a denied callback or a broken exchange.
+            if (!complete) return verdict == BridgeCheckVerdict.KeyUnavailable ? new(verdict, []) : Unconfirmed;
+            return new(verdict, comparisons.AsReadOnly());
         }
         catch (Exception ex) when (ex is KeyNotFoundException or FormatException or InvalidOperationException or InvalidDataException)
         {
-            return BridgeCheckVerdict.Unconfirmed;
+            return Unconfirmed;
         }
     }
 
-    private static bool FileEvidence(JsonElement detail, OfficialBridgeCheck check, bool success)
+    private static bool FileEvidence(JsonElement detail, OfficialBridgeCheck check, bool success,
+        List<BridgeFieldComparison> fields)
     {
         if (check.ExpectedFileSettings is not { Count: 7 } expected ||
             Number(detail, "schemaVersion") != 1 || Text(detail, "kind") != "desfire.fileSettings" ||
@@ -131,6 +154,7 @@ internal static class OfficialBridgeReadback
                     _ => actual is < 0 or > 15
                 }) return false;
             if (Text(item, "result") != (actual == wanted ? "match" : "mismatch")) return false;
+            fields.Add(new(name, wanted, actual));
             match &= actual == wanted;
         }
         return seen.Count == expected.Count && match == success;

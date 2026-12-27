@@ -152,7 +152,7 @@ internal static partial class OfficialBridgeRunTests
         {
             var job = Decided();
             var card = job.Card!;
-            var inbox = new OfficialBridgeLab.KeyInbox(card);
+            var inbox = new OfficialBridgeLab.KeyInbox(job.Checks.Count, card);
             inbox.Hold(Envelope(job, 1));
             Require(!inbox.TryTake(out _));
             if (ackFirst) card.ConfirmDecision(Reply());
@@ -166,16 +166,16 @@ internal static partial class OfficialBridgeRunTests
             Require(!inbox.TryTake(out _) && job.ConfirmedRequests == 1);
         }
         var pending = OfferedRun();
-        Reject(() => new OfficialBridgeLab.KeyInbox(pending.Card).Hold(Envelope(pending, "early")));
+        Reject(() => new OfficialBridgeLab.KeyInbox(pending.Checks.Count, pending.Card).Hold(Envelope(pending, "early")));
         var overlap = Decided();
-        var queue = new OfficialBridgeLab.KeyInbox(overlap.Card);
+        var queue = new OfficialBridgeLab.KeyInbox(overlap.Checks.Count, overlap.Card);
         queue.Hold(Envelope(overlap, "one"));
         Reject(() => queue.Hold(Envelope(overlap, "two", 1)));
         overlap.Card!.Observe(Json(Granted()));
         overlap.Card.ConfirmDecision(Reply());
         Require(!queue.TryTake(out _));
         foreach (object? id in new object?[] { null, " ", new string('x', 257), false, 1.5 })
-            Reject(() => new OfficialBridgeLab.KeyInbox().Hold(Envelope(overlap, id)));
+            Reject(() => new OfficialBridgeLab.KeyInbox(overlap.Checks.Count).Hold(Envelope(overlap, id)));
 
         var early = Decided();
         early.Card!.ConfirmDecision(Reply());

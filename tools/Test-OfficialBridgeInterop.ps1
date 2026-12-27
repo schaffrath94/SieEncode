@@ -78,21 +78,23 @@ try {
     $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
     $cardRuns = @($cases | Where-Object { $_.testName -like '*.EndToEndCardApproval(*' })
     $expectedSingle = @('match', 'different', 'denied', 'swapped', 'revision', 'reconnect',
-        'library', 'revoked', 'interrupted', 'uid-missing', 'uid-wrong')
+        'library', 'revoked', 'interrupted', 'uid-missing', 'uid-wrong',
+        'multi-library', 'multi-different', 'multi-revoked', 'multi-extension')
     foreach ($scenario in $expectedSingle) {
         $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndReadOnly(scenario: "{0}")' -f $scenario
         if ($scenarios.testName -cnotcontains $name) { throw "Missing Studio single-run case $scenario." }
     }
     $expectedCards = @('auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
+        'auto-multi', 'auto-multi-different', 'auto-multi-revoked',
         'auto-revoked-before-approval', 'auto-expired', 'auto-disconnect', 'auto-uid-missing', 'auto-uid-wrong',
         'recheck-match', 'recheck-different', 'recheck-held', 'recheck-other', 'recheck-revoked')
     foreach ($scenario in $expectedCards) {
         $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
         if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
     }
-    if ($cases.Count -ne 51 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
+    if ($cases.Count -ne 58 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
         $cardRuns.Count -ne $expectedCards.Count -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 51 -or @($cases | Where-Object {
+        @($cases.testName | Sort-Object -Unique).Count -ne 58 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     $changed = git -C $original status --porcelain --untracked-files=normal
@@ -105,7 +107,7 @@ try {
         }
     }
     $loaded = Join-Path $hostBin 'RFiDGear.dll'
-    "PASS 51/51, endToEnd=11, cardApproval=2, studioApproval=14, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+    "PASS 58/58, endToEnd=15, cardApproval=2, studioApproval=17, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
 }
 finally {
     Pop-Location

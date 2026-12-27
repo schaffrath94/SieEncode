@@ -14,7 +14,7 @@ internal static partial class OfficialBridgeLab
 
     [SupportedOSPlatform("windows")]
     private static async Task RecheckAsync(OfficialBridgeRecheck proof, string pipe, OfficialBridgePeer peer, string scenario,
-        string path, Func<string> digest, string receipt, OfficialBridgeVaultLab vault, byte[] key,
+        string path, Func<string> digest, string receipt, OfficialBridgeVaultLab vault,
         Action<string> stage, CancellationToken token)
     {
         WaitForFixture(pipe, token);
@@ -57,7 +57,7 @@ internal static partial class OfficialBridgeLab
                 "recheck-revoked" => "auto-revoked-before-approval",
                 _ => throw new InvalidDataException()
             };
-            await rpc.CheckCardAsync(job, second, digest, receipt, vault, key, step => stage("second-" + step));
+            await rpc.CheckCardAsync(job, second, digest, receipt, vault, step => stage("second-" + step));
             return true;
         }, token);
     }

@@ -65,6 +65,7 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
     {
         if (Generated is null || !ReferenceEquals(Generated.Checks, Checks) ||
             !XNode.DeepEquals(Generated.Xml, Project.Xml)) return false;
+        if (ReferenceEquals(Project, candidate)) return true;
         var copy = new XDocument(candidate.Xml);
         copy.DescendantNodes().OfType<XText>().Where(t => (t.Parent is null or { HasElements: true }) &&
             t.NodeType == System.Xml.XmlNodeType.Text && string.IsNullOrWhiteSpace(t.Value)).Remove();
