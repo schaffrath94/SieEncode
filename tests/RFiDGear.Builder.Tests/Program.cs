@@ -82,6 +82,8 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
     ("Official bridge read-only admission and per-request correlation", OfficialBridgeRunTests.Binding),
+    ("Official bridge UID check directly controls every task in the approved projection", OfficialBridgeRunTests.UidPlan),
+    ("Official bridge requires a separate successful UID outcome in single and approved runs", OfficialBridgeRunTests.UidEvidence),
     ("Official bridge readback requires all correlated outcomes and exact file evidence", OfficialBridgeRunTests.Evidence),
     ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
     ("Official bridge presentation requires fresh project, presence, card and authorization", OfficialBridgeRunTests.Presentation),

@@ -20,6 +20,7 @@ internal sealed class OfficialBridgeCheckRun
     internal string? RunId => Card?.RunId ?? singleRunId;
     internal OfficialBridgeCardApproval? Card { get; }
     internal IReadOnlyList<OfficialBridgeCheck> Checks { get; }
+    internal int TaskCount { get; }
     internal int ConfirmedRequests { get; private set; }
     private bool closed;
     internal bool RequestsClosed => closed;
@@ -31,14 +32,14 @@ internal sealed class OfficialBridgeCheckRun
             string.IsNullOrWhiteSpace(host.Instance) || string.IsNullOrWhiteSpace(host.ConnectionId) ||
             archiveSha256.Length != 64 || !archiveSha256.All(Uri.IsHexDigit) ||
             !Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(uid) || !uid.All(Uri.IsHexDigit) ||
-            plan.Checks.Count == 0 || !plan.MatchesGeneratedProject(plan.Project))
+            !plan.RequiresUid || plan.Checks.Count == 0 || !plan.MatchesGeneratedProject(plan.Project))
             throw Invalid();
 
         OfficialBridgeProtocol.RejectDuplicates(loaded);
         OfficialBridgeProtocol.RejectDuplicates(scan);
         OfficialBridgeProtocol.RejectDuplicates(provider);
         if (!string.Equals(loaded.GetProperty("path").GetString(), path, StringComparison.OrdinalIgnoreCase) ||
-            loaded.GetProperty("taskCount").GetInt32() != plan.Checks.Count ||
+            loaded.GetProperty("taskCount").GetInt32() != plan.TaskCount ||
             provider.GetProperty("providerId").GetString() != OfficialBridgeCheckPlan.Provider ||
             !provider.GetProperty("ownRunsOnly").GetBoolean())
             throw Invalid();
@@ -55,6 +56,7 @@ internal sealed class OfficialBridgeCheckRun
         ConnectionId = host.ConnectionId;
         ArchiveSha256 = archiveSha256;
         CardUid = uid;
+        TaskCount = plan.TaskCount;
         Checks = Array.AsReadOnly(plan.Checks.ToArray());
         if (host.CardApproval)
         {

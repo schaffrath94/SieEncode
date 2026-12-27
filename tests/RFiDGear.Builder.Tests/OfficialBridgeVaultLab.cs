@@ -75,7 +75,7 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         KeyLibraryVaultStore.Create(path, payload, trust, Group, [device], now, authorization);
         var bound = ProjectKeyLibraryResolution.Bind(draft, profiles, snapshot, customer, bindings);
         var composition = profiles.Compose(bound.Profiles.Base, bound.Profiles.Customers);
-        Plan = OfficialBridgeCheckPlan.Create(composition, bound);
+        Plan = OfficialBridgeCheckPlan.Create(composition, bound).ForApprovedCard();
 
         var opened = ProjectKeyLibrarySession.Resolve(bound, profiles, path, trust, Group, device, now);
         basis = opened.Basis;

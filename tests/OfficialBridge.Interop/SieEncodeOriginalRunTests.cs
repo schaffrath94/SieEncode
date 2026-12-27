@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using RFiDGear.Bridge;
+using RFiDGear.Builder.RfPrj;
 using RFiDGear.Contracts;
 using RFiDGear.ExtensionSdk;
 using RFiDGear.Infrastructure;
@@ -33,6 +34,8 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("library")]
     [InlineData("revoked")]
     [InlineData("interrupted")]
+    [InlineData("uid-missing")]
+    [InlineData("uid-wrong")]
     public Task EndToEndReadOnly(string scenario) => StaTestRunner.RunOnStaThreadAsync(async () =>
     {
         var root = Directory.CreateTempSubdirectory("SieEncode-Original-Read-");
@@ -69,7 +72,7 @@ public sealed partial class SieEncodeOriginalTests
                 await RunStudioClientAsync(suffix, "afterBridgeRestart", root.FullName);
             }
 
-            Assert.Equal(3, host.Project.TaskCount);
+            Assert.Equal(4, host.Project.TaskCount);
             Assert.Same(reader, ReaderDevice.Instance);
             Assert.Equal(scenario == "revision" ? 0 : 1, execution.Starts);
             Assert.True(reader.ReadChipCalls > 0);
@@ -82,7 +85,7 @@ public sealed partial class SieEncodeOriginalTests
                 Assert.Single(reader.CallsOf("GetMifareDesfireAppSettings"));
                 Assert.Empty(reader.CallsOf("GetMifareDesfireFileSettings"));
             }
-            else if (scenario is "revision" or "swapped" or "denied" or "interrupted")
+            else if (scenario is "revision" or "swapped" or "denied" or "interrupted" or "uid-missing" or "uid-wrong")
             {
                 // Provider-specific authentication during directory lookup needs separate review.
                 Assert.All(reader.Calls, c => Assert.Equal("GetMiFareDESFireChipAppIDs", c.Method));
@@ -108,8 +111,8 @@ public sealed partial class SieEncodeOriginalTests
             const string uid = "01020304050607";
             var reader = new KeySlots.KeyRecordingReader { Card = new MifareDesfireChipModel(uid, CARD_TYPE.DESFireEV1) };
             using var scope = ReaderDeviceScope.Use(reader);
-            var plan = FilePlan("StdDataFile", "CM_PLAIN", "DF_KEY_AES");
-            foreach (var task in await LoadTasksAsync(plan.Project))
+            var plan = FilePlan("StdDataFile", "CM_PLAIN", "DF_KEY_AES").ForApprovedCard();
+            foreach (var task in await LoadProjectTasksAsync(plan.Project))
                 view.ChipTasks.TaskCollection.Add(task);
             var revision = ((IProjectRevisionSource)view.ExtensionHost.Project).GetProjectRevision();
             Assert.False(string.IsNullOrWhiteSpace(revision));
@@ -140,7 +143,8 @@ public sealed partial class SieEncodeOriginalTests
                 Assert.True(presented.ExpiresAt > DateTimeOffset.UtcNow);
                 await client.Service.ApproveCard(new ApproveCardRequest
                 {
-                    PresenceId = presented.PresenceId, ExpectProjectRevision = revision
+                    PresenceId = presented.PresenceId, ExpectProjectRevision = revision,
+                    Variables = [new VariablePair { Name = OfficialBridgeCheckPlan.ExpectedUidVariable, Value = uid }]
                 });
                 var ended = Assert.IsType<CardPresentationEndedEvent>((await client.WaitForEventsAsync(2))[1]);
                 Assert.Equal(PresentationEndReasons.Approved, ended.Reason);
@@ -194,7 +198,7 @@ public sealed partial class SieEncodeOriginalTests
     };
 
     // Guard the real upstream execution loop. It can only see a scripted reader and
-    // this specific three-task project. A second execution is always a test failure.
+    // the UID gate and the three checks. Each admitted round gets one execution.
     private sealed class ReadOnlyExecution : ITaskExecutionService, IReaderDeviceProvider
     {
         private readonly KeySlots.KeyRecordingReader reader;
@@ -230,11 +234,25 @@ public sealed partial class SieEncodeOriginalTests
             if (Interlocked.Increment(ref starts) != 1 || request.RunSelectedOnly ||
                 request.TaskDescriptors != null || !string.IsNullOrEmpty(request.ReportOutputPath))
                 throw new InvalidOperationException("Unexpected lab execution.");
-            var tasks = request.TaskHandler.TaskCollection.Cast<MifareDesfireSetupViewModel>().ToArray();
+            var all = request.TaskHandler.TaskCollection;
+            Assert.Equal(4, all.Count);
+            var first = Assert.IsType<GenericChipTaskViewModel>(all[0]);
+            Assert.Equal(TaskType_GenericChipTask.CheckUID, first.SelectedTaskType);
+            Assert.Equal("$EXPECTEDUID", first.SelectedUIDOfChip);
+            Assert.Equal("1", first.CurrentTaskIndex);
+            Assert.Equal("Empty", first.SelectedExecuteConditionErrorLevel.ToString());
+            var variables = request.VariablesFromArgs;
+            if (scenario is "uid-missing" or "auto-uid-missing")
+                Assert.False(variables?.ContainsKey("$EXPECTEDUID") == true);
+            else Assert.Equal(scenario is "uid-wrong" or "auto-uid-wrong" ? "01020304050608" : "01020304050607",
+                variables!["$EXPECTEDUID"]);
+            var tasks = all.Skip(1).Cast<MifareDesfireSetupViewModel>().ToArray();
             Assert.Equal(new[] { TaskType_MifareDesfireTask.ReadAppSettings, TaskType_MifareDesfireTask.CheckAppKeyCount,
                 TaskType_MifareDesfireTask.CheckFileSettings }, tasks.Select(t => t.SelectedTaskType));
             foreach (var task in tasks)
             {
+                Assert.Equal(first.CurrentTaskIndex, task.SelectedExecuteConditionTaskIndex);
+                Assert.Equal("NoError", task.SelectedExecuteConditionErrorLevel.ToString());
                 Assert.Equal(0x010203, task.AppNumberCurrentAsInt);
                 var binding = Assert.Single(task.KeyBindings);
                 Assert.Equal(BridgeKeyProvider.ProviderId, binding.ProviderId);

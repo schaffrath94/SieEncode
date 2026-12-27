@@ -41,18 +41,27 @@ internal static class OfficialBridgeReadback
             if (Text(result, "runId") != run.RunId ||
                 Text(result, "projectRevision") != run.Revision || Text(result, "cardUid") != run.CardUid ||
                 Text(result, "failureReason") != "none" || result.GetProperty("resultSeq").GetInt64() <= 0 ||
-                Number(result, "totalTasks") != run.Checks.Count)
+                Number(result, "totalTasks") != run.TaskCount)
                 return BridgeCheckVerdict.Unconfirmed;
 
             var tasks = result.GetProperty("taskOutcomes");
-            if (tasks.GetArrayLength() != run.Checks.Count) return BridgeCheckVerdict.Unconfirmed;
+            if (tasks.GetArrayLength() != run.TaskCount) return BridgeCheckVerdict.Unconfirmed;
+
+            // A matching result UID alone says nothing about whether the task actually ran.
+            var gate = tasks[0];
+            if (Number(gate, "position") != 0 || Present(gate, "skipReason") || Present(gate, "verificationDetails") ||
+                Text(gate, "projectTaskIndex") != OfficialBridgeCheckPlan.UidTaskIndex.ToString(CultureInfo.InvariantCulture) ||
+                Text(gate, "taskTypeName") != "GenericChipTaskViewModel" ||
+                !gate.GetProperty("isSuccess").GetBoolean() || Text(gate, "normalizedErrorCode") != "NoError")
+                return BridgeCheckVerdict.Unconfirmed;
+
             int failures = 0;
             var verdict = BridgeCheckVerdict.Matched;
             for (int i = 0; i < run.Checks.Count; i++)
             {
                 var check = run.Checks[i];
-                var task = tasks[i];
-                if (Number(task, "position") != i || Present(task, "skipReason") ||
+                var task = tasks[i + 1];
+                if (Number(task, "position") != i + 1 || Present(task, "skipReason") ||
                     Text(task, "projectTaskIndex") != check.TaskIndex.ToString(CultureInfo.InvariantCulture) ||
                     Text(task, "taskTypeName") != "MifareDesfireSetupViewModel")
                     return BridgeCheckVerdict.Unconfirmed;

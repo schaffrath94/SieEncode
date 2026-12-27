@@ -27,16 +27,16 @@ internal static partial class OfficialBridgeLab
         };
 
     internal static OfficialBridgeCheckPlan Project() =>
-        OfficialBridgeCheckPlan.Create(new ComposedProfiles([], [Application()], []), new ProjectDefinition());
+        OfficialBridgeCheckPlan.Create(new ComposedProfiles([], [Application()], []), new ProjectDefinition()).ForApprovedCard();
 
     [SupportedOSPlatform("windows")]
     internal static async Task<int> RunAsync(string suffix, string peer, string scenario)
     {
         bool automatic = scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
-            or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired";
+            or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
             !automatic && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
-                "interrupted" or "afterClientExit" or "afterBridgeRestart")) return 2;
+                "interrupted" or "afterClientExit" or "afterBridgeRestart" or "uid-missing" or "uid-wrong")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-");
         var key = RandomNumberGenerator.GetBytes(16);
@@ -103,7 +103,8 @@ internal static partial class OfficialBridgeLab
                 current = "admit";
                 var start = await rpc.CallAsync("startRun", new
                 {
-                    requestId = job.RequestId, expectProjectPath = path, expectTaskCount = plan.Checks.Count,
+                    requestId = job.RequestId, expectProjectPath = path, expectTaskCount = job.TaskCount,
+                    variables = RunVariables(job, scenario),
                     expectProjectRevision = scenario == "revision" ? new string('0', 32) : job.Revision
                 }, expectRejection: scenario == "revision");
                 if (scenario == "revision")
@@ -152,9 +153,11 @@ internal static partial class OfficialBridgeLab
                         Require(job.ConfirmedRequests == 0 && verdict is BridgeCheckVerdict.KeyUnavailable or BridgeCheckVerdict.Unconfirmed);
                         RequireKeyRefusal(lookup);
                         break;
+                    case "uid-missing":
+                    case "uid-wrong":
                     case "swapped":
-                        Require(job.ConfirmedRequests == 0 && verdict == BridgeCheckVerdict.Unconfirmed);
-                        RequireKeyRefusal(lookup);
+                        Require(job.ConfirmedRequests == 0 && rpc.CallbackCount == 0 && verdict == BridgeCheckVerdict.Unconfirmed);
+                        RequireBlockedUid(lookup.GetProperty("result"), job.TaskCount);
                         break;
                     default: throw new InvalidDataException();
                 }
@@ -228,6 +231,23 @@ internal static partial class OfficialBridgeLab
         }, token);
     }
 
+    // Fault injection is restricted to fixed synthetic test cases. Never set a startup variable.
+    private static object[] RunVariables(OfficialBridgeCheckRun job, string scenario) =>
+        scenario is "uid-missing" or "auto-uid-missing" ? [] :
+        [new { name = OfficialBridgeCheckPlan.ExpectedUidVariable,
+            value = scenario is "uid-wrong" or "auto-uid-wrong" ? "01020304050608" : job.CardUid }];
+
+    private static void RequireBlockedUid(JsonElement result, int taskCount)
+    {
+        var tasks = result.GetProperty("taskOutcomes");
+        Require(result.GetProperty("status").GetString() == "failure" && tasks.GetArrayLength() == taskCount &&
+            tasks[0].GetProperty("taskTypeName").GetString() == "GenericChipTaskViewModel" &&
+            !tasks[0].GetProperty("isSuccess").GetBoolean() &&
+            tasks[0].GetProperty("normalizedErrorCode").GetString() == "CardNotExpected");
+        foreach (var task in tasks.EnumerateArray().Skip(1))
+            Require(task.GetProperty("skipReason").GetString() == "ExecuteConditionNotMet");
+    }
+
     private static void RequireKeyRefusal(JsonElement lookup) => RequireKeyRefusalFromResult(lookup.GetProperty("result"));
 
     private static void RequireKeyRefusalFromResult(JsonElement result)
@@ -289,6 +309,7 @@ internal static partial class OfficialBridgeLab
     {
         private int sequence = 2;
         private readonly KeyInbox single = new();
+        internal int CallbackCount => single.Count;
 
         internal async Task<JsonElement> CallAsync(string method, object arguments, bool expectRejection = false,
             Func<JsonElement, bool>? approve = null, byte[]? key = null)

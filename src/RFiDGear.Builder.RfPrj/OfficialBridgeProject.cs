@@ -23,13 +23,41 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
     public const string Slot = "desfire.app.current";
     public const int KeyNumber = 0;
 
-    private sealed record Projection(XDocument Xml, IReadOnlyList<OfficialBridgeCheck> Checks);
+    public const string ExpectedUidVariable = "$EXPECTEDUID";
+    public const int UidTaskIndex = 1;
+    public bool RequiresUid => Generated?.RequiresUid == true;
+    public int TaskCount => Checks.Count + (RequiresUid ? 1 : 0);
+
+    private sealed record Projection(XDocument Xml, IReadOnlyList<OfficialBridgeCheck> Checks, bool RequiresUid = false);
     private Projection? Generated { get; init; }
 
     private static OfficialBridgeCheckPlan Capture(RfPrjDocument document, List<OfficialBridgeCheck> checks)
     {
         var frozen = checks.AsReadOnly();
         return new(document, frozen) { Generated = new(new XDocument(document.Xml), frozen) };
+    }
+
+    /// <summary>
+    /// Bind every metadata check directly to the host's first CheckUID task.
+    /// The caller must pass the approved UID with this run, never in the archive.
+    /// </summary>
+    public OfficialBridgeCheckPlan ForApprovedCard()
+    {
+        if (Generated is null || RequiresUid || !MatchesGeneratedProject(Project))
+            throw new InvalidDataException("Für die Kartenfreigabe wird ein unveränderter Prüfplan benötigt.");
+
+        var guarded = RfPrjDocument.Create(Project.ManifestVersion);
+        XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+        var first = guarded.Append(new XElement("anyType",
+            new XAttribute(xsi + "type", "GenericChipTaskViewModel")));
+        TaskXml.Set(first, "SelectedTaskType", "CheckUID");
+        TaskXml.Set(first, "SelectedUIDOfChip", ExpectedUidVariable);
+        TaskXml.SetMetadata(first, UidTaskIndex, "CheckUID");
+        // Use the private captured projection, never copy a caller-edited task.
+        foreach (var task in Generated.Xml.Root!.Element("TaskCollection")!.Elements("anyType"))
+            TaskXml.SetCondition(guarded.Append(task), UidTaskIndex, "NoError");
+
+        return new(guarded, Checks) { Generated = new(new XDocument(guarded.Xml), Checks, RequiresUid: true) };
     }
 
     /// <summary>Check the exact generated tasks after a round trip, ignoring only XML indentation.</summary>

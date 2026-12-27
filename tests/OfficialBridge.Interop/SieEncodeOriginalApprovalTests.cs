@@ -26,6 +26,8 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("auto-revoked-before-approval")]
     [InlineData("auto-expired")]
     [InlineData("auto-disconnect")]
+    [InlineData("auto-uid-missing")]
+    [InlineData("auto-uid-wrong")]
     public Task EndToEndCardApproval(string scenario) =>
         AutoMode.AutoModeMainWindowTests.WithViewModel(async (view, _, window, _) =>
         {
@@ -95,6 +97,8 @@ public sealed partial class SieEncodeOriginalTests
                 Assert.Equal(1, loop.Starts);
                 Assert.Equal(scenario == "auto-swapped" ? 0 : 1, reader.CallsOf("GetMiFareDESFireChipAppIDs").Count);
                 if (scenario == "auto-swapped") Assert.Empty(reader.Calls);
+                else if (scenario is "auto-uid-missing" or "auto-uid-wrong")
+                    Assert.All(reader.Calls, c => Assert.Equal("GetMiFareDESFireChipAppIDs", c.Method));
                 else if (scenario == "auto-revoked")
                 {
                     Assert.Single(reader.CallsOf("GetMifareDesfireAppSettings"));

@@ -106,7 +106,7 @@ internal sealed class OfficialBridgeCardApproval(OfficialBridgeCheckRun run, str
             Text(mode, "startedBy") != "bridge" || Text(mode, "pendingPresenceId") != PresenceId ||
             !Yes(project, "loaded") || Text(project, "revision") != run.Revision ||
             !string.Equals(Text(project, "path"), projectPath, StringComparison.OrdinalIgnoreCase) ||
-            project.GetProperty("taskCount").GetInt32() != run.Checks.Count ||
+            project.GetProperty("taskCount").GetInt32() != run.TaskCount ||
             !Yes(reader, "hasCard") || Text(reader, "state") != "ready" || cards.GetArrayLength() != 1 ||
             !Yes(cards[0], "isPrimary") || cards[0].GetProperty("typeCode").GetInt32() != typeCode ||
             Text(cards[0], "uid") != run.CardUid) throw Invalid();

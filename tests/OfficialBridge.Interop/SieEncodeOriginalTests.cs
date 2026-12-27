@@ -82,7 +82,10 @@ public sealed partial class SieEncodeOriginalTests
     private static TaskShellLibrary Shells() => TaskShellLibrary.Load(
         Environment.GetEnvironmentVariable("SIEENCODE_INTEROP_SHELLS") ?? throw new InvalidOperationException());
 
-    private static async Task<MifareDesfireSetupViewModel[]> LoadTasksAsync(RfPrjDocument document, bool rejected = false)
+    private static async Task<MifareDesfireSetupViewModel[]> LoadTasksAsync(RfPrjDocument document, bool rejected = false) =>
+        (await LoadProjectTasksAsync(document, rejected)).Select(item => Assert.IsType<MifareDesfireSetupViewModel>(item)).ToArray();
+
+    private static async Task<object[]> LoadProjectTasksAsync(RfPrjDocument document, bool rejected = false)
     {
         Assert.Empty(RfPrjSecretProtection.FindPlaintextSecretElements(document));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Original-");
@@ -100,7 +103,7 @@ public sealed partial class SieEncodeOriginalTests
                 return [];
             }
             Assert.True(result.Success && result.IsSupportedVersion, result.FailureReason.ToString());
-            return model.TaskCollection.Cast<object>().Select(item => Assert.IsType<MifareDesfireSetupViewModel>(item)).ToArray();
+            return model.TaskCollection.ToArray();
         }
         finally { folder.Delete(recursive: true); }
     }

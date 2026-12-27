@@ -34,7 +34,7 @@ internal static partial class OfficialBridgeRunTests
         instanceId = Instance, startupComplete = true, readerInitializing = false, uiResponsive = true,
         stale = false, isRunning = false, lastResultSeq = 0,
         autoMode = new { enabled = true, startedBy = "bridge", requireApproval = true, stopOnDisconnect = true, pendingPresenceId = Presence },
-        project = new { path = Project, revision = Revision, loaded = true, taskCount = Plan.Checks.Count },
+        project = new { path = Project, revision = Revision, loaded = true, taskCount = Plan.TaskCount },
         reader = new { state = "ready", hasCard = true, credentials = new[]
             { new { isPrimary = true, uid = OfficialBridgeLab.Card, typeCode = OfficialBridgeLab.CardType } } }
     });
@@ -98,7 +98,7 @@ internal static partial class OfficialBridgeRunTests
             x => x["activeRun"] = new JsonObject(), x => x["autoMode"]!["stopOnDisconnect"] = false,
             x => x["autoMode"]!["requireApproval"] = false, x => x["autoMode"]!["startedBy"] = "other",
             x => x["autoMode"]!["pendingPresenceId"] = "new", x => x["project"]!["revision"] = "later",
-            x => x["project"]!["path"] = "other.rfPrj", x => x["project"]!["taskCount"] = 4,
+            x => x["project"]!["path"] = "other.rfPrj", x => x["project"]!["taskCount"] = Plan.Checks.Count,
             x => x["reader"]!["credentials"]![0]!["uid"] = "01020304050608",
             x => x["reader"]!["credentials"]!.AsArray().Add(new JsonObject()),
             x => x["reader"]!["credentials"]![0]!["typeCode"] = 1, x => x["reader"]!["state"] = "readFailed"

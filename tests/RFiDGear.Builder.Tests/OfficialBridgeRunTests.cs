@@ -22,17 +22,18 @@ internal static partial class OfficialBridgeRunTests
     }
 
     private static OfficialBridgeCheckRun Prepare(Action<JsonObject>? change = null,
-        OfficialBridgeProtocol.Session? session = null)
+        OfficialBridgeProtocol.Session? session = null, OfficialBridgeCheckPlan? plan = null)
     {
+        plan ??= Plan;
         var setup = Object(new
         {
-            load = new { path = Project, taskCount = 3, revision = Revision },
+            load = new { path = Project, taskCount = plan.TaskCount, revision = Revision },
             scan = new { reader = new { state = "ready", hasCard = true, credentials = new[]
                 { new { isPrimary = true, uid = OfficialBridgeLab.Card, typeCode = OfficialBridgeLab.CardType } } } },
             provider = new { providerId = OfficialBridgeCheckPlan.Provider, ownRunsOnly = true }
         });
         change?.Invoke(setup);
-        return new(session ?? Session, Plan, Digest, Project, OfficialBridgeLab.Card, OfficialBridgeLab.CardType,
+        return new(session ?? Session, plan, Digest, Project, OfficialBridgeLab.Card, OfficialBridgeLab.CardType,
             Json(setup["load"]!), Json(setup["scan"]!), Json(setup["provider"]!));
     }
 
@@ -64,13 +65,17 @@ internal static partial class OfficialBridgeRunTests
 
     private static JsonObject Lookup(OfficialBridgeCheckRun run)
     {
-        var tasks = new JsonArray();
+        var tasks = new JsonArray(Object(new
+        {
+            position = 0, projectTaskIndex = "1", taskTypeName = "GenericChipTaskViewModel",
+            normalizedErrorCode = "NoError", isSuccess = true
+        }));
         for (int i = 0; i < run.Checks.Count; i++)
         {
             var spec = run.Checks[i];
             var item = Object(new
             {
-                position = i, projectTaskIndex = spec.TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                position = i + 1, projectTaskIndex = spec.TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 taskTypeName = "MifareDesfireSetupViewModel", normalizedErrorCode = "NoError", isSuccess = true
             });
             if (spec.TaskType == "CheckFileSettings")
@@ -100,7 +105,7 @@ internal static partial class OfficialBridgeRunTests
             {
                 status = "success", failureReason = "none", source = "bridge", requestId = run.RequestId,
                 runId = RunId, projectRevision = Revision, cardUid = OfficialBridgeLab.Card,
-                resultSeq = 1, totalTasks = 3, failedTasks = 0, taskOutcomes = tasks
+                resultSeq = 1, totalTasks = run.TaskCount, failedTasks = 0, taskOutcomes = tasks
             }
         });
     }
@@ -147,15 +152,15 @@ internal static partial class OfficialBridgeRunTests
             RfPrjArchive.Save(path, generated.Project);
             var reloaded = RfPrjArchive.Load(path);
             Require(generated.MatchesGeneratedProject(reloaded));
-            TaskXml.Set(reloaded.Tasks[0], "SelectedTaskType", "ReadAppSettings ");
+            TaskXml.Set(reloaded.Tasks[1], "SelectedTaskType", "ReadAppSettings ");
             Require(!generated.MatchesGeneratedProject(reloaded));
-            TaskXml.Set(reloaded.Tasks[0], "SelectedTaskType", "ChangeFileSettings");
+            TaskXml.Set(reloaded.Tasks[1], "SelectedTaskType", "ChangeFileSettings");
             Require(!generated.MatchesGeneratedProject(reloaded));
             var changed = generated with { Checks = generated.Checks.Reverse().ToArray() };
             Require(!changed.MatchesGeneratedProject(generated.Project));
             var replacement = new OfficialBridgeCheckPlan(generated.Project, generated.Checks);
             Require(!replacement.MatchesGeneratedProject(generated.Project));
-            TaskXml.Set(generated.Project.Tasks[2], "FileNumberCurrent", 4);
+            TaskXml.Set(generated.Project.Tasks[3], "FileNumberCurrent", 4);
             Require(!generated.MatchesGeneratedProject(generated.Project));
         }
         finally { folder.Delete(recursive: true); }
@@ -239,7 +244,7 @@ internal static partial class OfficialBridgeRunTests
     internal static void Evidence()
     {
         static JsonNode TaskList(JsonObject x) => x["result"]!["taskOutcomes"]!;
-        static JsonNode Detail(JsonObject x) => TaskList(x)[2]!["verificationDetails"]!;
+        static JsonNode Detail(JsonObject x) => TaskList(x)[3]!["verificationDetails"]!;
         static JsonNode Size(JsonObject x) => Detail(x)["checks"]![1]!;
         static BridgeCheckVerdict Evaluate(OfficialBridgeCheckRun run, JsonObject result) =>
             OfficialBridgeReadback.Evaluate(run, Instance, Digest, Json(result));
@@ -260,13 +265,13 @@ internal static partial class OfficialBridgeRunTests
             x => x["result"]!["requestId"] = "other", x => x["result"]!["runId"] = "other",
             x => x["result"]!["projectRevision"] = "later", x => x["result"]!["cardUid"] = "01020304050608",
             x => x["result"]!["presenceId"] = "automatic", x => x["result"]!["failedTasks"] = 1,
-            x => x["result"]!["resultSeq"] = 0, x => x["result"]!["totalTasks"] = 4,
-            x => TaskList(x).AsArray().RemoveAt(1), x => TaskList(x)[1] = TaskList(x)[0]!.DeepClone(),
-            x => TaskList(x)[0]!["skipReason"] = "notReached", x => TaskList(x)[0]!["projectTaskIndex"] = "30",
-            x => TaskList(x)[0]!["isSuccess"] = null, x => TaskList(x)[0]!["taskTypeName"] = "other",
-            x => TaskList(x)[0]!["normalizedErrorCode"] = "TransportError",
-            x => TaskList(x)[0]!["verificationDetails"] = Detail(x).DeepClone(),
-            x => TaskList(x)[2]!.AsObject().Remove("verificationDetails"), x => Detail(x)["schemaVersion"] = 2,
+            x => x["result"]!["resultSeq"] = 0, x => x["result"]!["totalTasks"] = 3,
+            x => TaskList(x).AsArray().RemoveAt(2), x => TaskList(x)[2] = TaskList(x)[1]!.DeepClone(),
+            x => TaskList(x)[1]!["skipReason"] = "notReached", x => TaskList(x)[1]!["projectTaskIndex"] = "30",
+            x => TaskList(x)[1]!["isSuccess"] = null, x => TaskList(x)[1]!["taskTypeName"] = "other",
+            x => TaskList(x)[1]!["normalizedErrorCode"] = "TransportError",
+            x => TaskList(x)[1]!["verificationDetails"] = Detail(x).DeepClone(),
+            x => TaskList(x)[3]!.AsObject().Remove("verificationDetails"), x => Detail(x)["schemaVersion"] = 2,
             x => Detail(x)["kind"] = "future", x => Detail(x)["compareMode"] = "any",
             x => Detail(x)["applicationId"] = 0, x => Detail(x)["fileNumber"] = 0, x => Detail(x)["overallMatch"] = false,
             x => Detail(x)["errorCode"] = "notRead", x => Detail(x)["checks"]!.AsArray().RemoveAt(4),
@@ -286,8 +291,8 @@ internal static partial class OfficialBridgeRunTests
         var compared = Lookup(difference);
         compared["result"]!["status"] = "completedWithIntentionalFailures";
         compared["result"]!["failedTasks"] = 1;
-        TaskList(compared)[2]!["isSuccess"] = false;
-        TaskList(compared)[2]!["normalizedErrorCode"] = "IsNotTrue";
+        TaskList(compared)[3]!["isSuccess"] = false;
+        TaskList(compared)[3]!["normalizedErrorCode"] = "IsNotTrue";
         Detail(compared)["overallMatch"] = false;
         Size(compared)["actual"] = 80;
         Size(compared)["result"] = "mismatch";

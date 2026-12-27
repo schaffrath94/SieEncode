@@ -94,7 +94,7 @@ internal static partial class OfficialBridgeLab
             Require(scenario != "auto-revoked-before-approval");
             stage("approval");
             card.ConfirmDecision(await RequestAsync("approveCard", new
-                { presenceId = card.PresenceId, expectProjectRevision = job.Revision }));
+                { presenceId = card.PresenceId, expectProjectRevision = job.Revision, variables = RunVariables(job, scenario) }));
             await FlushAsync();
             stage("admission");
             while (card.EndReason is null) await ReceiveAsync(null);
@@ -113,6 +113,11 @@ internal static partial class OfficialBridgeLab
                 case "auto-library": Require(verdict == BridgeCheckVerdict.Matched); break;
                 case "auto-different": Require(verdict == BridgeCheckVerdict.Different); break;
                 case "auto-swapped": Require(job.ConfirmedRequests == 0 && callbacks.Count == 0 && verdict == BridgeCheckVerdict.Unconfirmed); break;
+                case "auto-uid-wrong":
+                case "auto-uid-missing":
+                    Require(job.ConfirmedRequests == 0 && callbacks.Count == 0 && verdict == BridgeCheckVerdict.Unconfirmed);
+                    RequireBlockedUid(log.GetProperty("results")[0], job.TaskCount);
+                    break;
                 case "auto-revoked":
                     Require(vault.RefusedAfterUpdate && job.ConfirmedRequests == 1 &&
                         verdict is BridgeCheckVerdict.KeyUnavailable or BridgeCheckVerdict.Unconfirmed);
