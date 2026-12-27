@@ -240,8 +240,6 @@ internal static partial class OfficialBridgeLab
         }
     }
 
-    // An individual PICC authentication says nothing about the list of applications,
-    // a factory state or the suitability of any other key.
     private static void RequireFileOutcome(string scenario, BridgeCheckReport report, int callbacks)
     {
         var verdict = scenario switch
@@ -270,6 +268,8 @@ internal static partial class OfficialBridgeLab
         Require(file.Fields.Count == expected.Length && expected.All(item => file.Fields.Contains(item)));
     }
 
+    // An individual PICC authentication says nothing about the list of applications,
+    // a factory state or the suitability of any other key.
     private static void RequirePicc(OfficialBridgeCheckRun job, string scenario, OfficialBridgeVaultLab vault,
         int callbacks, BridgeCheckReport report)
     {

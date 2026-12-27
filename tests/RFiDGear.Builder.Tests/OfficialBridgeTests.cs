@@ -191,8 +191,11 @@ internal static partial class OfficialBridgeTests
         string name = "SieEncode.OriginalLab." + Guid.NewGuid().ToString("N");
         using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        // A fast rejection can close the client before Windows has armed ConnectNamedPipe.
+        // Listen first so that both the rejection and zero-byte read are actually observed.
+        var accepting = server.WaitForConnectionAsync(timeout.Token);
         var client = OfficialBridgeInspector.ObserveEndpointAsync(name, "different.exe", timeout.Token);
-        await server.WaitForConnectionAsync(timeout.Token);
+        await accepting;
         try { await client; throw new Exception("Wrong pipe peer accepted."); }
         catch (InvalidDataException) { }
         Require(await server.ReadAsync(new byte[1], timeout.Token) == 0);
@@ -200,8 +203,9 @@ internal static partial class OfficialBridgeTests
 
         // Even a matched server cannot stall the caller indefinitely.
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        accepting = server.WaitForConnectionAsync(timeout.Token);
         var stopped = OfficialBridgeInspector.ObserveEndpointAsync(name, Environment.ProcessPath!, linked.Token);
-        await server.WaitForConnectionAsync(timeout.Token);
+        await accepting;
         Require(await server.ReadAsync(new byte[1], timeout.Token) == 1);
         linked.Cancel();
         try { await stopped.WaitAsync(timeout.Token); throw new Exception("Missing cancellation."); }
