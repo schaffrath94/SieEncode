@@ -26,7 +26,6 @@ $studioSdk = (Get-Command dotnet -CommandType Application | Select-Object -First
 $target = Join-Path $studio 'tests/OfficialBridge.Interop/SieEncode.Interop.targets'
 $project = Join-Path $original 'RFiDGear.Tests/RFiDGear.Tests.csproj'
 $testDir = Join-Path $studio 'tests/RFiDGear.Builder.Tests'
-$testDll = Join-Path $testDir 'bin/Release/net8.0/RFiDGear.Builder.Tests.dll'
 if ($OriginalNuGetConfig) { $OriginalNuGetConfig = (Resolve-Path -LiteralPath $OriginalNuGetConfig).Path }
 $commit = git -C $original rev-parse HEAD
 if ($LASTEXITCODE -or $commit -notin @(
@@ -42,11 +41,18 @@ $prior = @{}
 foreach ($name in $names) { $prior[$name] = [Environment]::GetEnvironmentVariable($name) }
 $lab = [IO.Directory]::CreateTempSubdirectory('SieEncode-Original-').FullName
 $build = Join-Path $lab 'build'
+# Keep the client independent of Test-CI and of any concurrent original-host run.
+$client = Join-Path $build 'studio'
+$clientBin = Join-Path $client 'bin/RFiDGear.Builder.Tests/release'
+$testDll = Join-Path $clientBin 'RFiDGear.Builder.Tests.dll'
 Push-Location -LiteralPath $studio
 try {
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-    & $studioSdk build (Join-Path $testDir 'RFiDGear.Builder.Tests.csproj') -c Release --configfile (Join-Path $studio 'NuGet.Config') -v:q
-    if ($LASTEXITCODE) { throw 'Studio test client build failed.' }
+    # Keep the random output directory out of the deterministic client binaries.
+    $clientBuild = @('build', (Join-Path $testDir 'RFiDGear.Builder.Tests.csproj'), '-c', 'Release',
+        '--artifacts-path', $client, "-p:PathMap=$client=/_/studio", '--configfile', (Join-Path $studio 'NuGet.Config'), '-v:q')
+    & $studioSdk @clientBuild
+    if ($LASTEXITCODE -or !(Test-Path -LiteralPath $testDll -PathType Leaf)) { throw 'Studio test client build failed.' }
     $env:SIEENCODE_INTEROP_TESTS = $testDll
     $env:SIEENCODE_INTEROP_DOTNET = $studioSdk
     $env:SIEENCODE_INTEROP_SHELLS = Join-Path $studio 'assets/task-shells'
@@ -59,7 +65,7 @@ try {
     # Compile referenced extensions for the tests. Their optional package target
     # assumes a relative intermediate path and writes outside the isolated build.
     $options = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
-        '-p:PackExtension=false',
+        '-p:PackExtension=false', "-p:SieEncodeClientDirectory=$clientBin",
         '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target",
         '--filter', 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.',
         '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
@@ -91,7 +97,14 @@ try {
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     $changed = git -C $original status --porcelain --untracked-files=normal
     if ($LASTEXITCODE -or $changed) { throw 'Unexpected changes in upstream checkout.' }
-    $loaded = Join-Path $build 'bin/RFiDGear.Tests/release/RFiDGear.dll'
+    $hostBin = Join-Path $build 'bin/RFiDGear.Tests/release'
+    foreach ($assembly in 'RFiDGear.Builder.Core.dll', 'RFiDGear.Builder.RfPrj.dll') {
+        if ((Get-FileHash -LiteralPath (Join-Path $clientBin $assembly)).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $hostBin $assembly)).Hash) {
+            throw 'The test host and Studio client used different Studio assemblies.'
+        }
+    }
+    $loaded = Join-Path $hostBin 'RFiDGear.dll'
     "PASS 51/51, endToEnd=11, cardApproval=2, studioApproval=14, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
 }
 finally {
