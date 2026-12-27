@@ -9,10 +9,18 @@ using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
 const string ContractPassphrase = "Cross-Runtime-Portable-Test";
-if (args is ["official-check-lab", var endpointId, var expectedProcess, var scenario])
+if (args is ["official-peer-lab", ..])
 {
-    if (!OperatingSystem.IsWindows()) return 2;
-    return OfficialBridgeLab.RunAsync(endpointId, expectedProcess, scenario).GetAwaiter().GetResult();
+    if (!OperatingSystem.IsWindows() || args is not [_, var fixture] || !Guid.TryParseExact(fixture, "N", out _)) return 2;
+    return OfficialBridgeTests.ServePeerAsync(fixture).GetAwaiter().GetResult();
+}
+if (args is ["official-check-lab", ..])
+{
+    if (!OperatingSystem.IsWindows() || args is not [_, var endpointId, var expectedProcess, var pid, var ticks, var scenario] ||
+        !int.TryParse(pid, out var ownerId) || ownerId <= 0 ||
+        !long.TryParse(ticks, out var created) || created <= 0) return 2;
+    var peer = new OfficialBridgePeer(expectedProcess, ownerId, created);
+    return OfficialBridgeLab.RunAsync(endpointId, peer, scenario).GetAwaiter().GetResult();
 }
 if (args is ["official-bridge-lab", var pipeSuffix, var peerImage])
 {
@@ -80,6 +88,7 @@ if (args.Length == 2 && args[0] == "hardware-extension-upgrade-rollback")
 var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
+    ("Official bridge launched lab peer matches process, session, start time and image before any request", OfficialBridgeTests.PeerIdentity),
     ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
     ("Official bridge read-only admission and per-request correlation", OfficialBridgeRunTests.Binding),
     ("Official bridge UID check directly controls every task in the approved projection", OfficialBridgeRunTests.UidPlan),

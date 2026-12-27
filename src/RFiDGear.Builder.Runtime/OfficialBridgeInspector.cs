@@ -16,6 +16,9 @@ public sealed record OfficialBridgeInspection(
     public bool ProductiveBridgeApproved => false;
 }
 
+/// <summary>Identity taken from a known process outside the bridge, never from the wire.</summary>
+internal sealed record OfficialBridgePeer(string Image, int ProcessId, long StartedUtcTicks);
+
 /// <summary>Explicit diagnostic for an already running official installation. Does not launch or reconfigure either engine.</summary>
 [SupportedOSPlatform("windows")]
 public static class OfficialBridgeInspector
@@ -77,20 +80,34 @@ public static class OfficialBridgeInspector
 
     internal static Task<OfficialBridgeObservation> ObserveEndpointAsync(
         string pipeName, string expectedImage, CancellationToken token) =>
-        WithPeerAsync(pipeName, expectedImage, OfficialBridgeProtocol.ObserveAsync, token);
+        ConnectAsync(pipeName, expectedImage, null, OfficialBridgeProtocol.ObserveAsync, token);
 
-    internal static async Task<T> WithPeerAsync<T>(string pipeName, string expectedImage,
-        Func<Stream, CancellationToken, Task<T>> observe, CancellationToken token)
+    // Every exchange beyond the passive status call requires the exact process.
+    // The path alone could identify two different instances of the same host.
+    internal static Task<T> WithPeerAsync<T>(string pipeName, OfficialBridgePeer expected,
+        Func<Stream, CancellationToken, Task<T>> exchange, CancellationToken token)
+    {
+        if (expected is not { ProcessId: > 0, StartedUtcTicks: > 0 } ||
+            !Path.IsPathFullyQualified(expected.Image)) throw new InvalidDataException("Ungültige Prozessbindung.");
+        return ConnectAsync(pipeName, expected.Image, expected, exchange, token);
+    }
+
+    private static async Task<T> ConnectAsync<T>(string pipeName, string expectedImage, OfficialBridgePeer? expected,
+        Func<Stream, CancellationToken, Task<T>> exchange, CancellationToken token)
     {
         using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(token).ConfigureAwait(false);
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0)
             throw new InvalidDataException("Bridge-Prozess nicht bestimmbar.");
+        if (expected is not null && pid != expected.ProcessId) throw new InvalidDataException("Anderer Bridge-Prozess.");
         using var peer = Process.GetProcessById(checked((int)pid));
-        if (peer.HasExited || !string.Equals(peer.MainModule?.FileName, expectedImage, StringComparison.OrdinalIgnoreCase))
+        using var client = Process.GetCurrentProcess();
+        if (peer.HasExited || peer.SessionId != client.SessionId ||
+            (expected is not null && peer.StartTime.ToUniversalTime().Ticks != expected.StartedUtcTicks) ||
+            !string.Equals(peer.MainModule?.FileName, expectedImage, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Anderer Bridge-Prozess.");
-        var response = await observe(pipe, token).ConfigureAwait(false);
+        var response = await exchange(pipe, token).ConfigureAwait(false);
         if (peer.HasExited || !GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint endPid) || pid != endPid)
             throw new InvalidDataException("Bridge-Prozess nicht mehr verfügbar.");
         return response;

@@ -13,7 +13,7 @@ internal static partial class OfficialBridgeLab
     }
 
     [SupportedOSPlatform("windows")]
-    private static async Task RecheckAsync(OfficialBridgeRecheck proof, string pipe, string peer, string scenario,
+    private static async Task RecheckAsync(OfficialBridgeRecheck proof, string pipe, OfficialBridgePeer peer, string scenario,
         string path, Func<string> digest, string receipt, OfficialBridgeVaultLab vault, byte[] key,
         Action<string> stage, CancellationToken token)
     {

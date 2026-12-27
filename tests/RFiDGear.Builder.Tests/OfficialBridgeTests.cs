@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using RFiDGear.Builder.Runtime;
 
-internal static class OfficialBridgeTests
+internal static partial class OfficialBridgeTests
 {
     private static readonly string[] Capabilities =
     [

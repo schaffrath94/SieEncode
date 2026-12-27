@@ -30,7 +30,7 @@ internal static partial class OfficialBridgeLab
         OfficialBridgeCheckPlan.Create(new ComposedProfiles([], [Application()], []), new ProjectDefinition()).ForApprovedCard();
 
     [SupportedOSPlatform("windows")]
-    internal static async Task<int> RunAsync(string suffix, string peer, string scenario)
+    internal static async Task<int> RunAsync(string suffix, OfficialBridgePeer peer, string scenario)
     {
         bool recheck = scenario is "recheck-match" or "recheck-different" or "recheck-held" or "recheck-other" or "recheck-revoked";
         bool automatic = recheck || scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
@@ -217,7 +217,7 @@ internal static partial class OfficialBridgeLab
     // A new .NET 8 client has only the prior receipt. It cannot grant keys, reload
     // the project, repeat the run or establish a successful outcome.
     [SupportedOSPlatform("windows")]
-    private static async Task CheckAfterExitAsync(string pipe, string peer, string path, bool restarted, CancellationToken token)
+    private static async Task CheckAfterExitAsync(string pipe, OfficialBridgePeer peer, string path, bool restarted, CancellationToken token)
     {
         Require(new FileInfo(path) is { LinkTarget: null, Length: > 0 and <= 4096 });
         var saved = JsonSerializer.Deserialize<Receipt>(File.ReadAllBytes(path)) ?? throw new InvalidDataException();
