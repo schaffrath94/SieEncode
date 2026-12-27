@@ -42,7 +42,8 @@ internal static partial class OfficialBridgeLab
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
             !automatic && !multi && !picc && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
-                "interrupted" or "afterClientExit" or "afterBridgeRestart" or "uid-missing" or "uid-wrong")) return 2;
+                "interrupted" or "lost-start" or "receipt-only" or "afterClientExit" or "afterBridgeRestart" or
+                "lookup-running" or "lookup-unknown" or "uid-missing" or "uid-wrong")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-");
         var key = RandomNumberGenerator.GetBytes(16);
@@ -51,15 +52,16 @@ internal static partial class OfficialBridgeLab
         {
             string pipe = "SieEncode.OriginalLab." + suffix;
             string receipt = Path.Combine(folder.FullName, "request.json");
-            if (scenario is "interrupted" or "afterClientExit" or "afterBridgeRestart")
+            if (scenario is "interrupted" or "lost-start" or "receipt-only" or "afterClientExit" or
+                "afterBridgeRestart" or "lookup-running" or "lookup-unknown")
             {
                 var lab = folder.Parent ?? throw new InvalidDataException();
                 Require(lab.Name.StartsWith("SieEncode-Original-Read-", StringComparison.Ordinal) && lab.LinkTarget is null);
                 receipt = Path.Combine(lab.FullName, suffix + ".request.json");
-                if (scenario != "interrupted")
+                if (scenario is "afterClientExit" or "afterBridgeRestart" or "lookup-running" or "lookup-unknown")
                 {
                     current = "receipt";
-                    await CheckAfterExitAsync(pipe, peer, receipt, scenario == "afterBridgeRestart", limit.Token);
+                    await CheckAfterExitAsync(pipe, peer, receipt, scenario, limit.Token);
                     Console.WriteLine("PASS isolated read-only check");
                     return 0;
                 }
@@ -112,12 +114,25 @@ internal static partial class OfficialBridgeLab
                     return job;
                 }
                 current = "admit";
-                var start = await rpc.CallAsync("startRun", new
+                var arguments = new
                 {
                     requestId = job.RequestId, expectProjectPath = path, expectTaskCount = job.TaskCount,
                     variables = RunVariables(job, scenario),
                     expectProjectRevision = scenario == "revision" ? new string('0', 32) : job.Revision
-                }, expectRejection: scenario == "revision");
+                };
+                if (scenario is "lost-start" or "receipt-only")
+                {
+                    if (scenario == "lost-start")
+                    {
+                        // Do not read the pipe at all. The lab signal only lets the host
+                        // pin the exact point of failure before this client exits.
+                        await rpc.SendUnansweredStartAsync(arguments);
+                        WaitForFixture(pipe, token);
+                    }
+                    Require(!job.CloseRequests() && job.RunId is null && job.ConfirmedRequests == 0);
+                    return job;
+                }
+                var start = await rpc.CallAsync("startRun", arguments, expectRejection: scenario == "revision");
                 if (scenario == "revision")
                 {
                     Require(start.GetProperty("neverStarted").GetBoolean() &&
@@ -191,12 +206,12 @@ internal static partial class OfficialBridgeLab
             if (scenario == "reconnect")
             {
                 current = "resume";
-                var saved = JsonSerializer.Deserialize<Receipt>(File.ReadAllBytes(receipt)) ?? throw new InvalidDataException();
-                Require(saved == new Receipt(run.RequestId, run.Instance, run.Revision, Digest()));
+                var saved = ReadReceipt(receipt);
+                Require(saved == OfficialBridgeReceipt.Capture(run) && saved.ArchiveSha256 == Digest());
                 var result = await OfficialBridgeInspector.WithPeerAsync(pipe, peer, async (channel, token) =>
                 {
                     var session = await OfficialBridgeProtocol.OpenAsync(channel, token);
-                    Require(session.Instance == saved.Instance && session.ConnectionId != run.ConnectionId &&
+                    Require(session.Instance == run.Instance && session.ConnectionId != run.ConnectionId &&
                         session.Status.RequiredCapabilitiesObserved);
                     var rpc = new Client(channel, session, token);
                     var lookup = await rpc.LookupAsync(saved.RequestId, null);
@@ -277,41 +292,52 @@ internal static partial class OfficialBridgeLab
         }
     }
 
-    private sealed record Receipt(string RequestId, string Instance, string Revision, string ArchiveSha256);
+    private static OfficialBridgeReceipt ReadReceipt(string path)
+    {
+        Require(new FileInfo(path) is { LinkTarget: null });
+        using var file = File.OpenRead(path);
+        Require(file.Length is > 0 and <= 4096);
+        var data = new byte[file.Length];
+        file.ReadExactly(data);
+        return OfficialBridgeReceipt.Parse(data);
+    }
 
     private static void SaveReceipt(string path, OfficialBridgeCheckRun job)
     {
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(file, new Receipt(job.RequestId, job.Instance, job.Revision, job.ArchiveSha256));
+        JsonSerializer.Serialize(file, OfficialBridgeReceipt.Capture(job));
         file.Flush(flushToDisk: true);
     }
 
     // A new .NET 8 client has only the prior receipt. It cannot grant keys, reload
     // the project, repeat the run or establish a successful outcome.
     [SupportedOSPlatform("windows")]
-    private static async Task CheckAfterExitAsync(string pipe, OfficialBridgePeer peer, string path, bool restarted, CancellationToken token)
+    private static async Task CheckAfterExitAsync(string pipe, OfficialBridgePeer peer, string path, string scenario, CancellationToken token)
     {
-        Require(new FileInfo(path) is { LinkTarget: null, Length: > 0 and <= 4096 });
-        var saved = JsonSerializer.Deserialize<Receipt>(File.ReadAllBytes(path)) ?? throw new InvalidDataException();
-        Require(Guid.TryParseExact(saved.RequestId, "N", out _) && !string.IsNullOrWhiteSpace(saved.Instance) &&
-            !string.IsNullOrWhiteSpace(saved.Revision) && saved.ArchiveSha256.Length == 64 && saved.ArchiveSha256.All(Uri.IsHexDigit));
-
+        var saved = ReadReceipt(path);
+        Require(!saved.CardApproval);
         await OfficialBridgeInspector.WithPeerAsync(pipe, peer, async (channel, ct) =>
         {
             var session = await OfficialBridgeProtocol.OpenAsync(channel, ct);
-            Require((session.Instance != saved.Instance) == restarted && session.Status.RequiredCapabilitiesObserved);
-            var rpc = new Client(channel, session, ct);
-            var lookup = await rpc.LookupAsync(saved.RequestId, null);
-            if (restarted)
+            Require(session.Status.RequiredCapabilitiesObserved && saved.SameHost(session) == (scenario != "afterBridgeRestart"));
+            var expected = scenario switch
             {
-                // "completed" from the journal carries no task outcomes.
-                Require(!lookup.TryGetProperty("result", out var missing) || missing.ValueKind == JsonValueKind.Null);
-            }
-            else
+                "lookup-running" => BridgeLookupState.Running,
+                "lookup-unknown" => BridgeLookupState.Unknown,
+                "afterClientExit" => BridgeLookupState.ResultPresent,
+                "afterBridgeRestart" => BridgeLookupState.CompletedWithoutResult,
+                _ => throw new InvalidDataException()
+            };
+            var rpc = new Client(channel, session, ct);
+            var lookup = await rpc.CallAsync("getRunResult", new
+            {
+                requestId = saved.RequestId, waitMs = expected == BridgeLookupState.ResultPresent ? 15000 : 0
+            });
+            Require(saved.Observe(session, lookup) == expected);
+            if (expected == BridgeLookupState.ResultPresent)
             {
                 var result = lookup.GetProperty("result");
                 Require(result.GetProperty("requestId").GetString() == saved.RequestId &&
-                    result.GetProperty("projectRevision").GetString() == saved.Revision &&
                     result.GetProperty("source").GetString() == "bridge" && result.GetProperty("cardUid").GetString() == Card &&
                     result.GetProperty("failedTasks").GetInt32() > 0 && result.GetProperty("status").GetString() == "failure");
                 RequireKeyRefusal(lookup);
@@ -400,8 +426,9 @@ internal static partial class OfficialBridgeLab
         private readonly KeyInbox single = new(singleLimit);
         internal int CallbackCount => single.Count;
 
-        internal async Task<JsonElement> CallAsync(string method, object arguments, bool expectRejection = false,
-            Func<JsonElement, byte[]?>? resolve = null)
+        internal Task SendUnansweredStartAsync(object arguments) => SendAsync("startRun", arguments);
+
+        private async Task<int> SendAsync(string method, object arguments)
         {
             if (method is not ("loadProject" or "scanReader" or "registerKeyProvider" or "startRun" or "getRunResult"))
                 throw new InvalidOperationException();
@@ -409,6 +436,13 @@ internal static partial class OfficialBridgeLab
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method, @params = new[] { arguments } });
             Require(bytes.Length <= session.MessageLimit);
             await OfficialBridgeProtocol.WriteAsync(channel, bytes, token);
+            return id;
+        }
+
+        internal async Task<JsonElement> CallAsync(string method, object arguments, bool expectRejection = false,
+            Func<JsonElement, byte[]?>? resolve = null)
+        {
+            int id = await SendAsync(method, arguments);
             if (single.TryTake(out var beforeReply))
             {
                 Require(method == "getRunResult" && resolve is not null);

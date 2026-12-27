@@ -63,12 +63,12 @@ internal static class OfficialBridgeProjectTests
         saved.Productive.PiccKey.Type = saved.Transport.PiccKey.Type = "DF_KEY_AES";
         var slots = ProjectKeyLibraryResolution.RequiredSlots(saved, library);
         var links = slots.Keys.Select(slot => new ProjectKeyLibraryBinding(slot, new(Guid.NewGuid(), 1))).ToArray();
-        var binding = new ProjectKeyLibrarySelection(Guid.NewGuid(), Guid.NewGuid(), links);
-        saved.Project.KeyLibrary = binding;
+        var libraryBinding = new ProjectKeyLibrarySelection(Guid.NewGuid(), Guid.NewGuid(), links);
+        saved.Project.KeyLibrary = libraryBinding;
         Require(OfficialBridgeCheckPlan.CreateForBoundProject(library, saved).TaskCount == 4);
-        saved.Project.KeyLibrary = binding with { Bindings = links[1..] };
+        saved.Project.KeyLibrary = libraryBinding with { Bindings = links[1..] };
         Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
-        saved.Project.KeyLibrary = binding with { Bindings = [.. links[1..], links[0] with { Slot = "unrelated" }] };
+        saved.Project.KeyLibrary = libraryBinding with { Bindings = [.. links[1..], links[0] with { Slot = "unrelated" }] };
         Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
         saved.Project.KeyLibrary = null;
         var installed = library.Get("source");

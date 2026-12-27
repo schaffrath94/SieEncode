@@ -105,6 +105,7 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
     ("Official bridge separates applications, algorithms and key references across a single run", OfficialBridgeRunTests.MultipleApplications),
     ("Official bridge reports only validated fields once and rejects stale or incomplete evidence", OfficialBridgeRunTests.Comparisons),
+    ("Official bridge receipt after client loss distinguishes missing details without restoring authority", OfficialBridgeRunTests.LookupAfterLoss),
     ("Official bridge presentation requires fresh project, presence, card and authorization", OfficialBridgeRunTests.Presentation),
     ("Official bridge card keys require both acknowledgements on the approving session", OfficialBridgeRunTests.CardKeys),
     ("Official bridge automatic result must match presentation, task evidence and contiguous result log", OfficialBridgeRunTests.CardEvidence),

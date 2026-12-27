@@ -34,6 +34,8 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("library")]
     [InlineData("revoked")]
     [InlineData("interrupted")]
+    [InlineData("lost-start")]
+    [InlineData("receipt-only")]
     [InlineData("uid-missing")]
     [InlineData("uid-wrong")]
     [InlineData("multi-library")]
@@ -68,6 +70,15 @@ public sealed partial class SieEncodeOriginalTests
             var db = new DatabaseReaderWriter(new ProjectManager(root.FullName));
             using var host = new HeadlessExtensionHost(db, execution, "Lab");
             var suffix = Guid.NewGuid().ToString("N");
+            using var running = scenario == "lost-start" ? new EventWaitHandle(false, EventResetMode.AutoReset,
+                @"Local\SieEncode.OriginalLab." + suffix + ".fixture") : null;
+            var resume = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (running is not null)
+                execution.PauseAfterAdmission = () =>
+                {
+                    running.Set();
+                    return resume.Task.WaitAsync(TimeSpan.FromSeconds(35));
+                };
             ExternalControlService CreateBridge() => new(host, action => { action(); return Task.CompletedTask; },
                 () => false, "1.0", "SieEncode.OriginalLab." + suffix, keyProvider: provider,
                 journalDirectory: Path.Combine(root.FullName, "journal"));
@@ -75,11 +86,23 @@ public sealed partial class SieEncodeOriginalTests
             {
                 Assert.True(service.Start());
                 service.MarkStartupComplete();
-                await RunStudioClientAsync(suffix, scenario, root.FullName);
-                if (scenario == "interrupted")
+                try
+                {
+                    await RunStudioClientAsync(suffix, scenario, root.FullName);
+                    if (scenario == "lost-start")
+                    {
+                        Assert.Equal(1, execution.Starts);
+                        Assert.Empty(reader.Calls);
+                        await RunStudioClientAsync(suffix, "lookup-running", root.FullName);
+                    }
+                }
+                finally { resume.TrySetResult(true); }
+                if (scenario is "interrupted" or "lost-start")
                     await RunStudioClientAsync(suffix, "afterClientExit", root.FullName);
+                if (scenario == "receipt-only")
+                    await RunStudioClientAsync(suffix, "lookup-unknown", root.FullName);
             }
-            if (scenario == "interrupted")
+            if (scenario is "interrupted" or "lost-start")
             {
                 // A fresh service recovers the journal, not the in-memory task evidence.
                 using var restarted = CreateBridge();
@@ -90,12 +113,12 @@ public sealed partial class SieEncodeOriginalTests
 
             Assert.Equal(ExpectedCount(scenario), host.Project.TaskCount);
             Assert.Same(reader, ReaderDevice.Instance);
-            Assert.Equal(scenario == "revision" ? 0 : 1, execution.Starts);
+            Assert.Equal(scenario is "revision" or "receipt-only" ? 0 : 1, execution.Starts);
             Assert.True(reader.ReadChipCalls > 0);
             // startRun hydrates the DESFire model before the first bound task,
             // even if its key request is later refused. Record this boundary explicitly.
             int listings = reader.CallsOf("GetMiFareDESFireChipAppIDs").Count;
-            Assert.Equal(scenario == "revision" ? 0 : 1, listings);
+            Assert.Equal(scenario is "revision" or "receipt-only" ? 0 : 1, listings);
             if (IsPicc(scenario)) AssertPiccRead(reader, scenario);
             else if (IsMulti(scenario)) AssertMultiRead(reader, scenario);
             else if (scenario == "revoked")
@@ -103,7 +126,7 @@ public sealed partial class SieEncodeOriginalTests
                 Assert.Single(reader.CallsOf("GetMifareDesfireAppSettings"));
                 Assert.Empty(reader.CallsOf("GetMifareDesfireFileSettings"));
             }
-            else if (scenario is "revision" or "swapped" or "denied" or "interrupted" or "uid-missing" or "uid-wrong")
+            else if (scenario is "revision" or "swapped" or "denied" or "interrupted" or "lost-start" or "receipt-only" or "uid-missing" or "uid-wrong")
             {
                 // Provider-specific authentication during directory lookup needs separate review.
                 Assert.All(reader.Calls, c => Assert.Equal("GetMiFareDESFireChipAppIDs", c.Method));
@@ -292,6 +315,7 @@ public sealed partial class SieEncodeOriginalTests
         private readonly TaskExecutionService service;
         private int starts;
         public int Starts => Volatile.Read(ref starts);
+        internal Func<Task>? PauseAfterAdmission { get; set; }
 
         internal ReadOnlyExecution(KeySlots.KeyRecordingReader reader, string scenario, SecureKeyRegistry registry)
         {
@@ -315,7 +339,7 @@ public sealed partial class SieEncodeOriginalTests
         public int CurrentTaskIndex => service.CurrentTaskIndex;
         public void HandleTaskTimeout() => service.HandleTaskTimeout();
 
-        public Task<TaskExecutionResult> ExecuteOnceAsync(TaskExecutionRequest request, CancellationToken cancellationToken = default)
+        public async Task<TaskExecutionResult> ExecuteOnceAsync(TaskExecutionRequest request, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref starts) != 1 || request.RunSelectedOnly ||
                 request.TaskDescriptors != null || !string.IsNullOrEmpty(request.ReportOutputPath))
@@ -372,7 +396,8 @@ public sealed partial class SieEncodeOriginalTests
                 Assert.Equal(SecureKeySlots.DesfireAppCurrent, binding.Slot);
             }
             if (scenario == "swapped") reader.Card = new MifareDesfireChipModel("01020304050608", CARD_TYPE.DESFireEV1);
-            return service.ExecuteOnceAsync(request, cancellationToken);
+            if (PauseAfterAdmission is not null) await PauseAfterAdmission();
+            return await service.ExecuteOnceAsync(request, cancellationToken);
         }
     }
 }
