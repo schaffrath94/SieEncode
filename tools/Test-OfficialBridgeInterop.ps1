@@ -77,7 +77,8 @@ try {
     $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
     $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
     $cardRuns = @($cases | Where-Object { $_.testName -like '*.EndToEndCardApproval(*' })
-    $expectedSingle = @('match', 'different', 'denied', 'swapped', 'revision', 'reconnect',
+    $expectedSingle = @('match', 'different', 'file-policy', 'file-permission', 'file-no-data',
+        'denied', 'swapped', 'revision', 'reconnect',
         'library', 'revoked', 'interrupted', 'lost-start', 'receipt-only', 'uid-missing', 'uid-wrong',
         'multi-library', 'multi-different', 'multi-revoked', 'multi-extension',
         'picc-ok', 'picc-rejected', 'picc-permission', 'picc-transport', 'picc-withheld')
@@ -93,9 +94,9 @@ try {
         $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
         if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
     }
-    if ($cases.Count -ne 67 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
+    if ($cases.Count -ne 70 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
         $cardRuns.Count -ne $expectedCards.Count -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 67 -or @($cases | Where-Object {
+        @($cases.testName | Sort-Object -Unique).Count -ne 70 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     $changed = git -C $original status --porcelain --untracked-files=normal
@@ -108,7 +109,7 @@ try {
         }
     }
     $loaded = Join-Path $hostBin 'RFiDGear.dll'
-    "PASS 67/67, endToEnd=22, cardApproval=2, studioApproval=19, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
+    "PASS 70/70, endToEnd=25, cardApproval=2, studioApproval=19, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), hardware=false"
 }
 finally {
     Pop-Location

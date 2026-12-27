@@ -59,7 +59,10 @@ internal static class OfficialBridgeReadback
                 return Unconfirmed;
 
             var tasks = result.GetProperty("taskOutcomes");
-            if (tasks.GetArrayLength() != run.TaskCount) return Unconfirmed;
+            // No current plan requests discovery. A list attached to a comparison, a UID
+            // gate or the run itself cannot stand in for the selected operation (#232).
+            if (tasks.GetArrayLength() != run.TaskCount || Present(result, "inventoryDetails") ||
+                tasks.EnumerateArray().Any(task => Present(task, "inventoryDetails"))) return Unconfirmed;
 
             // A matching result UID alone says nothing about whether the task actually ran.
             var gate = tasks[0];

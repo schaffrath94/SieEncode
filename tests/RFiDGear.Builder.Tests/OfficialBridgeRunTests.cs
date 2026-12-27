@@ -274,6 +274,9 @@ internal static partial class OfficialBridgeRunTests
             x => TaskList(x)[1]!["isSuccess"] = null, x => TaskList(x)[1]!["taskTypeName"] = "other",
             x => TaskList(x)[1]!["normalizedErrorCode"] = "TransportError",
             x => TaskList(x)[1]!["verificationDetails"] = Detail(x).DeepClone(),
+            x => x["result"]!["inventoryDetails"] = new JsonObject(),
+            x => TaskList(x)[1]!["inventoryDetails"] = Object(new { kind = "desfire.applicationList", applications = Array.Empty<int>() }),
+            x => TaskList(x)[3]!["inventoryDetails"] = Object(new { kind = "desfire.fileList", applicationId = 3 }),
             x => TaskList(x)[3]!.AsObject().Remove("verificationDetails"), x => Detail(x)["schemaVersion"] = 2,
             x => Detail(x)["kind"] = "future", x => Detail(x)["compareMode"] = "any",
             x => Detail(x)["applicationId"] = 0, x => Detail(x)["fileNumber"] = 0, x => Detail(x)["overallMatch"] = false,
@@ -289,6 +292,11 @@ internal static partial class OfficialBridgeRunTests
             change(changed);
             Require(Evaluate(run, changed) == BridgeCheckVerdict.Unconfirmed);
         }
+
+        var optional = WithKeys();
+        var withoutDiscovery = Lookup(optional);
+        TaskList(withoutDiscovery)[1]!["inventoryDetails"] = null;
+        Require(Evaluate(optional, withoutDiscovery) == BridgeCheckVerdict.Matched);
 
         var difference = WithKeys();
         var compared = Lookup(difference);

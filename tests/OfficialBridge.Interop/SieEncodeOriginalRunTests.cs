@@ -27,6 +27,9 @@ public sealed partial class SieEncodeOriginalTests
     [Theory]
     [InlineData("match")]
     [InlineData("different")]
+    [InlineData("file-policy")]
+    [InlineData("file-permission")]
+    [InlineData("file-no-data")]
     [InlineData("denied")]
     [InlineData("swapped")]
     [InlineData("revision")]
@@ -53,6 +56,14 @@ public sealed partial class SieEncodeOriginalTests
         try
         {
             var reader = TestCard(scenario == "different");
+            if (scenario == "file-policy")
+                reader.FileSettings = new DESFireFileSettings
+                {
+                    FileType = 1, comSett = 3, accessRights = [0xEF, 0xF0],
+                    dataFile = new DataFileSetting { fileSize = 79 }
+                };
+            if (scenario == "file-permission") reader.FileSettingsResult = ERROR.PermissionDenied;
+            if (scenario == "file-no-data") reader.LeaveSettingsUnset = true;
             if (IsPicc(scenario)) reader.AuthenticationResult = scenario switch
             {
                 "picc-rejected" => ERROR.AuthFailure,

@@ -70,7 +70,8 @@ internal static partial class OfficialBridgeRunTests
             tasks => tasks[0]!["skipReason"] = "ExecuteConditionNotMet",
             tasks => tasks[0]!["normalizedErrorCode"] = "CardNotExpected",
             tasks => tasks[0]!["isSuccess"] = false,
-            tasks => tasks[0]!["verificationDetails"] = new JsonObject()
+            tasks => tasks[0]!["verificationDetails"] = new JsonObject(),
+            tasks => tasks[0]!["inventoryDetails"] = new JsonObject()
         })
         {
             // All keys, matching card, positive summary, and even matching event and log

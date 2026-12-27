@@ -42,6 +42,7 @@ internal static partial class OfficialBridgeLab
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
             !automatic && !multi && !picc && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+                "file-policy" or "file-permission" or "file-no-data" or
                 "interrupted" or "lost-start" or "receipt-only" or "afterClientExit" or "afterBridgeRestart" or
                 "lookup-running" or "lookup-unknown" or "uid-missing" or "uid-wrong")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -182,6 +183,11 @@ internal static partial class OfficialBridgeLab
                         RequireKeyRefusal(lookup);
                         break;
                     case "different": Require(verdict == BridgeCheckVerdict.Different); break;
+                    case "file-policy":
+                    case "file-permission":
+                    case "file-no-data":
+                        RequireFileOutcome(scenario, report, rpc.CallbackCount);
+                        break;
                     case "denied":
                         Require(job.ConfirmedRequests == 0 && verdict is BridgeCheckVerdict.KeyUnavailable or BridgeCheckVerdict.Unconfirmed);
                         RequireKeyRefusal(lookup);
@@ -236,6 +242,34 @@ internal static partial class OfficialBridgeLab
 
     // An individual PICC authentication says nothing about the list of applications,
     // a factory state or the suitability of any other key.
+    private static void RequireFileOutcome(string scenario, BridgeCheckReport report, int callbacks)
+    {
+        var verdict = scenario switch
+        {
+            "file-permission" => BridgeCheckVerdict.AccessDenied,
+            "file-no-data" => BridgeCheckVerdict.TransportError,
+            _ => BridgeCheckVerdict.Different
+        };
+        Require(callbacks == 3 && report.Verdict == verdict && report.Tasks.Count == 3 &&
+            report.Tasks.Take(2).All(t => t.Verdict == BridgeCheckVerdict.Matched));
+        var file = report.Tasks[2];
+        Require(file is { ApplicationId: "010203", FileNumber: 3, TaskType: "CheckFileSettings" } && file.Verdict == verdict);
+        if (scenario != "file-policy")
+        {
+            Require(file.Fields.Count == 0);
+            return;
+        }
+
+        // Same size, but type, communication and each access nibble differ.
+        BridgeFieldComparison[] expected =
+        [
+            new("fileType", 0, 1), new("fileSize", 79, 79), new("communicationMode", 0, 3),
+            new("accessRead", 3, 15), new("accessWrite", 2, 14),
+            new("accessReadWrite", 1, 0), new("accessChange", 0, 15)
+        ];
+        Require(file.Fields.Count == expected.Length && expected.All(item => file.Fields.Contains(item)));
+    }
+
     private static void RequirePicc(OfficialBridgeCheckRun job, string scenario, OfficialBridgeVaultLab vault,
         int callbacks, BridgeCheckReport report)
     {
