@@ -116,6 +116,10 @@ public sealed class RFiDGearOperationService
                     return new(RFiDGearOperationState.Failed,
                         "RFiDGear meldete Erfolg, aber der angeforderte Taskplan wurde nicht vollständig ausgeführt: " + structured.CorrelationError,
                         diagnostic, safe, structured);
+                if (session.Operation.Kind == RFiDGearOperationKind.CardRecognitionReadOnly &&
+                    structured.ConfirmedInventory(session.Operation.Tasks) is null)
+                    return new(RFiDGearOperationState.Failed, "Die Erkennung liefert keine bestätigte, vollständige Anwendungsinventur.",
+                        diagnostic, safe, structured);
                 return new(RFiDGearOperationState.Successful, "RFiDGear hat den vollständigen Tasklauf als erfolgreich abgeschlossen.", diagnostic, safe, structured);
             }
             return new(RFiDGearOperationState.Failed,

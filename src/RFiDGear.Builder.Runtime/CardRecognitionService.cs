@@ -36,50 +36,52 @@ public sealed class CardRecognitionService
         var root = Path.GetFullPath(projectDirectory);
         var plan = ReadPlan(root);
         var expected = ReadExpectedApplicationIds(root);
-        var outcomes = evaluation.StructuredRun?.TaskOutcomes ?? [];
-        var inventory = outcomes.FirstOrDefault(item => item.Type == "PICCApplicationInventory");
-        var inventoryValid = evaluation.State == RFiDGearOperationState.Successful &&
-            inventory is { Outcome: "Successful", ErrorCode: "NoError" };
-        var observed = inventoryValid
-            ? inventory!.PiccApplicationIds.Select(NormalizeAid).Distinct(StringComparer.Ordinal).Order().ToArray()
-            : [];
+        var evidence = evaluation.StructuredRun;
+        var outcomes = evidence?.TaskOutcomes ?? [];
+        var inventory = evaluation.State == RFiDGearOperationState.Successful
+            ? evidence?.ConfirmedInventory(operation.Tasks) : null;
+        var inventoryValid = inventory != null;
+        var probesValid = inventoryValid && outcomes.Where(item => item.Type == "PICCAuthCheck").All(item => item.PiccAuthMatched.HasValue);
+        var observed = inventoryValid ? inventory!.PiccApplicationIds : [];
         var cardMode = plan.CardMode;
         var extensionTargets = plan.ExtensionTargetAids;
         var settings = inventoryValid ? inventory!.PiccKeySettings : null;
         var createDeleteWithoutMasterKey = inventoryValid ? inventory!.PiccCreateDeleteWithoutMasterKey : null;
         var targetAlreadyPresent = observed.Intersect(extensionTargets, StringComparer.Ordinal).Order().ToArray();
-        var extensionEligible = cardMode == CardOperationMode.ExtendExisting && inventoryValid &&
+        var extensionEligible = cardMode == CardOperationMode.ExtendExisting && probesValid &&
             createDeleteWithoutMasterKey == true && extensionTargets.Count > 0 && targetAlreadyPresent.Length == 0;
 
         var matches = new List<string>();
         foreach (var task in operation.Tasks.Where(task => task.Type == "PICCAuthCheck"))
         {
             var outcome = outcomes.FirstOrDefault(item => item.Position == task.Position);
-            if (outcome?.PiccAuthMatched == true)
+            if (probesValid && outcome is { Type: "PICCAuthCheck", PiccAuthMatched: true, PiccAuthResult: "NoError" })
                 matches.Add(CredentialName(task.Description));
         }
 
         var structure = !inventoryValid ? "UNBEKANNT" : ClassifyStructure(observed, expected);
-        var picc = !inventoryValid && outcomes.Count == 0 ? "UNBEKANNT" : ClassifyPicc(matches);
+        var picc = ClassifyPicc(matches);
         var state = !inventoryValid ? "UNKNOWN" : "RECOGNIZED";
         var summary = !inventoryValid
             ? "Der Transponder konnte nicht vollständig und autoritativ inventarisiert werden. Er wird nicht als leer eingestuft."
             : structure == "LEER"
                 ? $"Die vollständige AID-Inventur war erfolgreich und enthält 0 Applications. PICC-Schlüsselstatus: {picc}."
-                : $"Die vollständige AID-Inventur enthält {observed.Length} Application(s): {string.Join(", ", observed)}. PICC-Schlüsselstatus: {picc}.";
+                : $"Die vollständige AID-Inventur enthält {observed.Count} Application(s): {string.Join(", ", observed)}. PICC-Schlüsselstatus: {picc}.";
         var recommendation = cardMode == CardOperationMode.ExtendExisting
             ? !inventoryValid
                 ? "Erweiterung gesperrt: Die vollständige AID-Inventur ist nicht autoritativ gelungen."
-                : extensionTargets.Count == 0
-                    ? "Erweiterung gesperrt: Das Projekt enthält keine neue Application gegenüber dem Grundprofil."
-                    : targetAlreadyPresent.Length > 0
-                        ? $"Erweiterung gesperrt: Ziel-AID(s) bereits vorhanden: {string.Join(", ", targetAlreadyPresent)}. Bestehende Applications werden nicht überschrieben."
-                        : createDeleteWithoutMasterKey != true
-                            ? "Erweiterung gesperrt: Die PICC-Einstellung erlaubt das Anlegen neuer Applications ohne bekannten PICC-Masterkey nicht oder konnte nicht sicher gelesen werden."
-                            : "Sichere Erweiterung möglich: Bestehende Applications bleiben erhalten; ausschließlich die fehlenden Ziel-AIDs dürfen hinzugefügt werden."
+                : !probesValid
+                    ? "Erweiterung gesperrt: Die Rückmeldungen der PICC-Prüfungen sind unvollständig oder widersprüchlich."
+                    : extensionTargets.Count == 0
+                        ? "Erweiterung gesperrt: Die Liste der neuen Ziel-AIDs fehlt, ist leer oder ungültig."
+                        : targetAlreadyPresent.Length > 0
+                            ? $"Erweiterung gesperrt: Ziel-AID(s) bereits vorhanden: {string.Join(", ", targetAlreadyPresent)}. Bestehende Applications werden nicht überschrieben."
+                            : createDeleteWithoutMasterKey != true
+                                ? "Erweiterung gesperrt: Die PICC-Einstellung erlaubt das Anlegen neuer Applications ohne bekannten PICC-Masterkey nicht oder konnte nicht sicher gelesen werden."
+                                : "Die Ziel-AIDs sind frei. Bei einer Erweiterung müssen alle bestehenden Anwendungen erhalten bleiben."
             : structure switch
         {
-            "LEER" when picc.Contains("STANDARD", StringComparison.Ordinal) => "Leerer Transponder mit passendem Standardzugang erkannt; Mastering kann bewusst gestartet werden.",
+            "LEER" when picc is "STANDARD_AES" or "STANDARD_DES" => "Leerer Transponder mit passendem Standardzugang erkannt; Mastering kann bewusst gestartet werden.",
             "LEER" => "Struktur ist leer, der PICC-Schlüsselstatus ist aber nicht eindeutig Standard. Vor einem Schreiblauf Schlüsselzustand klären.",
             "ERWARTET_VOLLSTAENDIG" => "Die erwarteten Projekt-AIDs sind vollständig vorhanden. Für Details anschließend Produktivprüfung/Abnahme verwenden.",
             "ERWARTET_TEILWEISE" or "GEMISCHT" => "Nicht überschreiben. Teil- oder Fremdbelegung zuerst fachlich prüfen.",
@@ -115,9 +117,10 @@ public sealed class CardRecognitionService
         if (!File.Exists(path)) return new(CardOperationMode.FullCard, []);
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var mode = document.RootElement.TryGetProperty("cardMode", out var modeValue) ? modeValue.GetString() ?? CardOperationMode.FullCard : CardOperationMode.FullCard;
-        var targets = document.RootElement.TryGetProperty("extensionTargetAids", out var aids) && aids.ValueKind == JsonValueKind.Array
-            ? aids.EnumerateArray().Select(item => NormalizeAid(item.ToString())).Where(item => item.Length > 0).Distinct(StringComparer.Ordinal).Order().ToArray()
-            : [];
+        if (InventoryListEvidence.HasDuplicateFields(document.RootElement))
+            return new(mode, []);
+        if (!document.RootElement.TryGetProperty("extensionTargetAids", out var aids) ||
+            !InventoryListEvidence.TryAidList(aids, out var targets)) return new(mode, []);
         return new(mode, targets);
     }
 
@@ -170,7 +173,7 @@ public sealed class CardRecognitionService
     private static string Render(CardRecognitionReport report) =>
         "SieEncode Transponder-Erkennung (nur lesend)\r\n" +
         $"Zeit: {report.CreatedAt}\r\nStatus: {report.State}\r\nStruktur: {report.Structure}\r\n" +
-        $"PICC-Schlüsselstatus: {report.PiccState}\r\nApplications: {(report.ApplicationIds.Count == 0 ? "keine" : string.Join(", ", report.ApplicationIds))}\r\n" +
+        $"PICC-Schlüsselstatus: {report.PiccState}\r\nApplications: {(report.State != "RECOGNIZED" ? "unbekannt" : report.ApplicationIds.Count == 0 ? "keine" : string.Join(", ", report.ApplicationIds))}\r\n" +
         $"Erwartet: {(report.ExpectedApplicationIds.Count == 0 ? "keine Projekt-AIDs" : string.Join(", ", report.ExpectedApplicationIds))}\r\n\r\n" +
         $"PICC-KeySettings: {(report.PiccKeySettings is int settings ? settings.ToString("X2") : "nicht sicher gelesen")}\r\n" +
         $"Freier PICC-Speicher: {(report.PiccFreeMemoryBytes is int freeMemory ? freeMemory + " Byte" : "nicht sicher gelesen")}\r\n" +

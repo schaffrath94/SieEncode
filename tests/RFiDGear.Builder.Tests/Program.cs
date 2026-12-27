@@ -190,6 +190,7 @@ var tests = new (string Name, Action Run)[]
     ("Project-local rfPrj I/O paths and controlled process completion", TestIoPathsAndProcessCompletion),
     ("Read-only card preflight classification and reports", TestCardPreflight),
     ("Read-only card recognition and fail-closed empty classification", TestCardRecognition),
+    ("AID inventory evidence must prove list and rights before a card extension", InventoryEvidenceTests.Verify),
     ("Projectless teststation safety and application inventory reports", TestTestStationSafety),
     ("Safe additive coding of existing cards", TestExistingCardExtension),
     ("Coding run completion evidence", TestCodingRunEvaluation),
@@ -2544,8 +2545,28 @@ static void TestCardRecognition()
         var evaluation = RFiDGearOperationService.EvaluateText(session, emptyLog, started.AddSeconds(1));
         var report = new CardRecognitionService().Create(root, operation, evaluation).Report;
         Assert(report.Structure == "LEER" && report.ApplicationIds.Count == 0 && report.PiccState.Contains("MEHRDEUTIG", StringComparison.Ordinal) &&
-               report.PiccKeySettings == 15 && report.PiccFreeMemoryBytes == 1152 && report.CreateDeleteWithoutMasterKey == true,
+               report.PiccKeySettings == 15 && report.PiccFreeMemoryBytes == 1152 && report.CreateDeleteWithoutMasterKey == true &&
+               !report.Recommendation.Contains("Mastering kann", StringComparison.Ordinal),
             "Erfolgreiche Null-AID-Inventur oder äquivalente PICC-Zugänge werden falsch klassifiziert.");
+
+        const string positive = "\"PICCAuthMatched\":true,\"PICCAuthResult\":\"NoError\"";
+        int probe = emptyLog.LastIndexOf(positive, StringComparison.Ordinal);
+        CardRecognitionReport WithSecondProbe(string replacement)
+        {
+            var log = emptyLog.Remove(probe, positive.Length).Insert(probe, replacement);
+            return new CardRecognitionService().Create(root, operation,
+                RFiDGearOperationService.EvaluateText(session, log, started.AddSeconds(1))).Report;
+        }
+        var standard = WithSecondProbe("\"PICCAuthMatched\":false,\"PICCAuthResult\":\"AuthFailure\"");
+        Assert(standard.PiccState == "STANDARD_DES" && standard.MatchingCredentials.Count == 1,
+            "Ein geprüfter Standardzugang und eine eindeutige Ablehnung müssen unterscheidbar bleiben.");
+        foreach (var conflicting in new[] { "", "\"PICCAuthMatched\":true", positive.Replace("NoError", "AuthFailure"), positive.Replace("true", "false") })
+        {
+            var uncertain = WithSecondProbe(conflicting);
+            Assert(uncertain.Structure == "LEER" && uncertain.PiccState == "UNBEKANNT" &&
+                   !uncertain.Recommendation.Contains("Mastering kann", StringComparison.Ordinal),
+                "Widersprüchliche Anmeldeergebnisse dürfen keinen eindeutigen Standardzugang belegen.");
+        }
 
         var failedLog = emptyLog.Replace("\"Outcome\":\"Successful\",\"ErrorCode\":\"NoError\",\"IO\":{\"PICCApplicationCount\":0,\"PICCApplicationIds\":[],\"PICCKeySettings\":15,\"PICCFreeMemoryBytes\":1152,\"PICCCreateDeleteWithoutMasterKey\":true}",
             "\"Outcome\":\"Failed\",\"ErrorCode\":\"PermissionDenied\",\"IO\":{}", StringComparison.Ordinal)
@@ -2632,7 +2653,7 @@ static void TestExistingCardExtension()
         var session = new RFiDGearOperationSession(operation,
             new RFiDGearLaunchResult(42, "RFiDGear.exe", recognitionPath, true, false, "AUTORUN=1"),
             new RFiDGearLogSnapshot(started, root, new Dictionary<string, long>()), started, TimeSpan.FromSeconds(30));
-        var allowedLog = "[INF] {\"Stage\":\"Task.Outcome\",\"Details\":{\"RunId\":\"extension\",\"TaskPosition\":0,\"TaskId\":\"10\",\"TaskType\":\"PICCApplicationInventory\",\"Outcome\":\"Successful\",\"ErrorCode\":\"NoError\",\"IO\":{\"PICCApplicationIds\":[\"F482D0\",\"F51773\",\"F52348\"],\"PICCKeySettings\":4,\"PICCCreateDeleteWithoutMasterKey\":true}}}\n" +
+        var allowedLog = "[INF] {\"Stage\":\"Task.Outcome\",\"Details\":{\"RunId\":\"extension\",\"TaskPosition\":0,\"TaskId\":\"10\",\"TaskType\":\"PICCApplicationInventory\",\"Decision\":\"Executed\",\"Outcome\":\"Successful\",\"ErrorCode\":\"NoError\",\"IO\":{\"PICCApplicationCount\":3,\"PICCApplicationIds\":[\"F482D0\",\"F51773\",\"F52348\"],\"PICCKeySettings\":4,\"PICCCreateDeleteWithoutMasterKey\":true}}}\n" +
             "[INF] {\"Stage\":\"TaskLoop.Summary\",\"Details\":{\"RunId\":\"extension\",\"TotalTasks\":1,\"Executed\":1}}\n" +
             "[INF] {\"Stage\":\"TaskLoop.Success\",\"Details\":{\"RunId\":\"extension\"}}";
         var allowed = new CardRecognitionService().Create(root, operation,
@@ -2643,10 +2664,12 @@ static void TestExistingCardExtension()
         var denied = new CardRecognitionService().Create(root, operation,
             RFiDGearOperationService.EvaluateText(session, deniedLog, started.AddSeconds(2))).Report;
         Assert(!denied.ExtensionEligible, "PICC ohne freie Create/Delete-Berechtigung wird fälschlich zur Erweiterung freigegeben.");
-        var occupiedLog = allowedLog.Replace("\"F52348\"", "\"F52348\",\"" + targetAid + "\"", StringComparison.Ordinal);
+        var occupiedLog = allowedLog.Replace("\"F52348\"", "\"F52348\",\"" + targetAid + "\"", StringComparison.Ordinal)
+            .Replace("\"PICCApplicationCount\":3", "\"PICCApplicationCount\":4", StringComparison.Ordinal);
         var occupied = new CardRecognitionService().Create(root, operation,
             RFiDGearOperationService.EvaluateText(session, occupiedLog, started.AddSeconds(3))).Report;
-        Assert(!occupied.ExtensionEligible, "Bereits vorhandene Ziel-AID wird fälschlich zum Überschreiben freigegeben.");
+        Assert(occupied.State == "RECOGNIZED" && occupied.ApplicationIds.Contains(targetAid) && !occupied.ExtensionEligible,
+            "Bereits vorhandene Ziel-AID wird fälschlich zum Überschreiben freigegeben.");
     }
     finally { Directory.Delete(root, true); }
 }
