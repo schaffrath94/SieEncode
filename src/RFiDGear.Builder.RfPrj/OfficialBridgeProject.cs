@@ -83,6 +83,30 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
         return Capture(document, checks);
     }
 
+    /// <summary>
+    /// Project the selected, version-bound profiles to a read-only metadata plan.
+    /// No vault is opened. A complete set of references does not prove access to any key.
+    /// </summary>
+    public static OfficialBridgeCheckPlan CreateForBoundProject(ProfileLibrary profiles, ProjectDefinition project)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        ArgumentNullException.ThrowIfNull(project);
+        ProfileBindingService.EnsureBuildCompatible(project, profiles);
+        ProjectKeyLibraryResolution.EnsureSafeStoredProject(project);
+        if (project.Project.KeyLibrary is { } binding)
+        {
+            var required = ProjectKeyLibraryResolution.RequiredSlots(project, profiles);
+            if (binding.Bindings.Length != required.Count || binding.Bindings.Any(b => !required.ContainsKey(b.Slot)))
+                throw new InvalidDataException("Schlüsselzuordnungen passen nicht zum gewählten Projektumfang.");
+        }
+
+        var composition = profiles.Compose(project.Profiles.Base, project.Profiles.Customers);
+        var plan = Create(composition, project).ForApprovedCard();
+        if (!plan.MatchesGeneratedProject(plan.Project) || RfPrjSecretProtection.FindPlaintextSecretElements(plan.Project).Count != 0)
+            throw new InvalidDataException("Kein schlüsselfreier Prüfplan verfügbar.");
+        return plan;
+    }
+
     public static OfficialBridgeCheckPlan Create(ComposedProfiles profiles, ProjectDefinition project)
     {
         ArgumentNullException.ThrowIfNull(profiles);

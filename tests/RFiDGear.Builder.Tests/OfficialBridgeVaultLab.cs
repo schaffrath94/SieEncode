@@ -18,7 +18,8 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     internal bool RefusedAfterUpdate { get; private set; }
     internal OfficialBridgeCheckPlan Plan { get; }
 
-    internal OfficialBridgeVaultLab(string directory, bool multiple = false, bool extension = false, bool different = false)
+    internal OfficialBridgeVaultLab(string directory, bool multiple = false, bool extension = false,
+        bool different = false, bool transportCardOnly = false)
     {
         var now = DateTimeOffset.UtcNow;
         device = new CertificateRequest("CN=Synthetic Read Lab", member, HashAlgorithmName.SHA256,
@@ -89,9 +90,11 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         var authorization = KeyLibraryMutationAuthorization.Sign(KeyLibraryMutationAuthorization.Prepare(
             "create", library, Group, trust.LoadOffline().Checkpoint, FileRevision.Missing, payload), administrator);
         KeyLibraryVaultStore.Create(path, payload, trust, Group, [device], now, authorization);
+        ProfileBindingService.BindCurrent(draft, profiles);
         var bound = ProjectKeyLibraryResolution.Bind(draft, profiles, snapshot, customer, bindings);
-        var composition = profiles.Compose(bound.Profiles.Base, bound.Profiles.Customers);
-        Plan = OfficialBridgeCheckPlan.Create(composition, bound).ForApprovedCard();
+        ProfileBindingService.EnsureBuildCompatible(bound, profiles);
+        Plan = transportCardOnly ? OfficialBridgeCheckPlan.CreateCardAuthentication(bound.Transport.PiccKey.Type).ForApprovedCard()
+            : OfficialBridgeCheckPlan.CreateForBoundProject(profiles, bound);
 
         var opened = ProjectKeyLibrarySession.Resolve(bound, profiles, path, trust, Group, device, now);
         basis = opened.Basis;
@@ -100,14 +103,18 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         if (secrets.Any(s => encrypted.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase) ||
                 projection.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Exposed test material.");
-        // Only the approved application slots, never transport, PICC, other key numbers
-        // or an application from the base profile of an extension.
+        // A separate plan selects a single lab PICC transport binding. Never mix that
+        // with productive application slots or include existing apps in an extension.
         foreach (var group in Plan.Checks.GroupBy(check => check.ApplicationId))
         {
-            var slot = ProjectKeyLibraryResolution.ProductiveApplication(group.Key, OfficialBridgeCheckPlan.KeyNumber);
+            if (transportCardOnly != (group.Key == "000000") ||
+                transportCardOnly && group.Single().TaskType != "AuthenticateApplication") throw new InvalidDataException();
+            var slot = transportCardOnly ? ProjectKeyLibraryResolution.TransportPicc :
+                ProjectKeyLibraryResolution.ProductiveApplication(group.Key, OfficialBridgeCheckPlan.KeyNumber);
             var address = bindings.Single(b => b.Slot == slot).Key;
             var expected = entries.Single(e => e.KeyId == address.KeyId && e.Version == address.Version);
-            var hex = opened.Hydrated.Productive.ApplicationKeys[group.Key][OfficialBridgeCheckPlan.KeyNumber];
+            var hex = transportCardOnly ? opened.Hydrated.Transport.PiccKey.Value :
+                opened.Hydrated.Productive.ApplicationKeys[group.Key][OfficialBridgeCheckPlan.KeyNumber];
             if (group.Any(check => check.Algorithm != expected.KeyType) ||
                 hex != secrets.Single(s => s.Key == address).HexValue)
                 throw new InvalidDataException("Incorrect test material.");

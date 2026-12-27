@@ -103,6 +103,11 @@ internal static partial class OfficialBridgeLab
             if (scenario == "first-read")
                 return OfficialBridgeRecheck.Begin(job, session, digest(), log);
             var report = OfficialBridgeReadback.AssessCard(job, session, digest(), log);
+            if (scenario is "auto-picc" or "auto-picc-revoked")
+            {
+                RequirePicc(job, scenario, vault, callbacks.Count, report);
+                return null;
+            }
             if (scenario is "auto-multi" or "auto-multi-different" or "auto-multi-revoked")
             {
                 RequireMulti(job, scenario, vault, callbacks.Count, report);

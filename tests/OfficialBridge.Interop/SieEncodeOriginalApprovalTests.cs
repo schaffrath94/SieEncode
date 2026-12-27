@@ -21,6 +21,8 @@ public sealed partial class SieEncodeOriginalTests
 {
     [Theory]
     [InlineData("auto-library")]
+    [InlineData("auto-picc")]
+    [InlineData("auto-picc-revoked")]
     [InlineData("auto-multi")]
     [InlineData("auto-multi-different")]
     [InlineData("auto-multi-revoked")]
@@ -168,7 +170,8 @@ public sealed partial class SieEncodeOriginalTests
                 while (view.AutoMode.IsEnabled) await Task.Delay(10, deadline.Token);
                 Assert.Equal(1, loop.Starts);
                 Assert.Equal(scenario == "auto-swapped" ? 0 : 1, reader.CallsOf("GetMiFareDESFireChipAppIDs").Count);
-                if (IsMulti(scenario)) AssertMultiRead(reader, scenario);
+                if (IsPicc(scenario)) AssertPiccRead(reader, scenario);
+                else if (IsMulti(scenario)) AssertMultiRead(reader, scenario);
                 else if (scenario == "auto-swapped") Assert.Empty(reader.Calls);
                 else if (scenario is "auto-uid-missing" or "auto-uid-wrong")
                     Assert.All(reader.Calls, c => Assert.Equal("GetMiFareDESFireChipAppIDs", c.Method));

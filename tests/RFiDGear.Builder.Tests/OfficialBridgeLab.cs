@@ -35,11 +35,13 @@ internal static partial class OfficialBridgeLab
         bool recheck = scenario is "recheck-match" or "recheck-different" or "recheck-held" or "recheck-other" or "recheck-revoked";
         bool multi = scenario is "multi-library" or "multi-different" or "multi-revoked" or "multi-extension"
             or "auto-multi" or "auto-multi-different" or "auto-multi-revoked";
-        bool automatic = recheck || scenario is "auto-multi" or "auto-multi-different" or "auto-multi-revoked" ||
+        bool picc = scenario is "picc-ok" or "picc-rejected" or "picc-permission" or "picc-transport"
+            or "picc-withheld" or "auto-picc" or "auto-picc-revoked";
+        bool automatic = recheck || scenario is "auto-picc" or "auto-picc-revoked" or "auto-multi" or "auto-multi-different" or "auto-multi-revoked" ||
             scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
-            !automatic && !multi && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+            !automatic && !multi && !picc && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
                 "interrupted" or "afterClientExit" or "afterBridgeRestart" or "uid-missing" or "uid-wrong")) return 2;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-");
@@ -62,9 +64,9 @@ internal static partial class OfficialBridgeLab
                     return 0;
                 }
             }
-            using var vault = automatic || multi || scenario is "library" or "revoked"
-                ? new OfficialBridgeVaultLab(folder.FullName, multi, scenario == "multi-extension",
-                    scenario is "multi-different" or "auto-multi-different") : null;
+            using var vault = automatic || multi || picc || scenario is "library" or "revoked"
+                ? new OfficialBridgeVaultLab(folder.FullName, multiple: multi, extension: scenario == "multi-extension",
+                    different: scenario is "multi-different" or "auto-multi-different", transportCardOnly: picc) : null;
             var plan = vault?.Plan ?? Project();
             string path = Path.Combine(folder.FullName, "check.rfPrj");
             Require(RfPrjSecretProtection.FindPlaintextSecretElements(plan.Project).Count == 0);
@@ -144,6 +146,11 @@ internal static partial class OfficialBridgeLab
                 if (scenario == "reconnect") return job;
                 current = "verify";
                 var report = OfficialBridgeReadback.Assess(job, session.Instance, Digest(), lookup);
+                if (picc)
+                {
+                    RequirePicc(job, scenario, vault!, rpc.CallbackCount, report);
+                    return job;
+                }
                 if (multi)
                 {
                     RequireMulti(job, scenario, vault!, rpc.CallbackCount, report);
@@ -210,6 +217,34 @@ internal static partial class OfficialBridgeLab
             CryptographicOperations.ZeroMemory(key);
             folder.Delete(recursive: true);
         }
+    }
+
+    // An individual PICC authentication says nothing about the list of applications,
+    // a factory state or the suitability of any other key.
+    private static void RequirePicc(OfficialBridgeCheckRun job, string scenario, OfficialBridgeVaultLab vault,
+        int callbacks, BridgeCheckReport report)
+    {
+        Require(job.Checks.Single() is { TaskType: "AuthenticateApplication", ApplicationId: "000000" } &&
+            callbacks == 1 && job.RequestsClosed);
+        var expected = scenario switch
+        {
+            "picc-ok" or "auto-picc" => BridgeCheckVerdict.Matched,
+            "picc-rejected" => BridgeCheckVerdict.AuthenticationRejected,
+            "picc-permission" => BridgeCheckVerdict.AccessDenied,
+            "picc-transport" => BridgeCheckVerdict.TransportError,
+            "picc-withheld" or "auto-picc-revoked" => BridgeCheckVerdict.KeyUnavailable,
+            _ => throw new InvalidDataException()
+        };
+        Require(report.Verdict == expected);
+        if (expected == BridgeCheckVerdict.KeyUnavailable)
+        {
+            Require(job.ConfirmedRequests == 0 && report.Tasks.Count == 0 &&
+                vault.RefusedAfterUpdate == (scenario == "auto-picc-revoked"));
+            return;
+        }
+        var task = report.Tasks.Single();
+        Require(job.ConfirmedRequests == 1 && task.Verdict == expected && task.ApplicationId == "000000" &&
+            task.FileNumber is null && task.Fields.Count == 0);
     }
 
     private static void RequireMulti(OfficialBridgeCheckRun job, string scenario, OfficialBridgeVaultLab vault,
@@ -445,8 +480,10 @@ internal static partial class OfficialBridgeLab
                         answer = synthetic.ToArray();
                         return true;
                     }
+                    if (scenario == "picc-withheld") return false;
                     bool revoke = scenario switch
                     {
+                        "auto-picc-revoked" => true,
                         "revoked" or "auto-revoked" => job.ConfirmedRequests == 1,
                         "multi-revoked" or "auto-multi-revoked" => check.ApplicationId == "040506",
                         _ => false

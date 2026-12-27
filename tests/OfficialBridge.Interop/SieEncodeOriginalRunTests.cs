@@ -40,12 +40,24 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("multi-different")]
     [InlineData("multi-revoked")]
     [InlineData("multi-extension")]
+    [InlineData("picc-ok")]
+    [InlineData("picc-rejected")]
+    [InlineData("picc-permission")]
+    [InlineData("picc-transport")]
+    [InlineData("picc-withheld")]
     public Task EndToEndReadOnly(string scenario) => StaTestRunner.RunOnStaThreadAsync(async () =>
     {
         var root = Directory.CreateTempSubdirectory("SieEncode-Original-Read-");
         try
         {
             var reader = TestCard(scenario == "different");
+            if (IsPicc(scenario)) reader.AuthenticationResult = scenario switch
+            {
+                "picc-rejected" => ERROR.AuthFailure,
+                "picc-permission" => ERROR.PermissionDenied,
+                "picc-transport" => ERROR.TransportError,
+                _ => ERROR.NoError
+            };
             using var scope = ReaderDeviceScope.Use(reader);
             Assert.Same(reader, ReaderDevice.Instance);
             var provider = new BridgeKeyProvider();
@@ -76,7 +88,7 @@ public sealed partial class SieEncodeOriginalTests
                 await RunStudioClientAsync(suffix, "afterBridgeRestart", root.FullName);
             }
 
-            Assert.Equal(1 + Applications(scenario).Sum(a => 2 + a.files.Length), host.Project.TaskCount);
+            Assert.Equal(ExpectedCount(scenario), host.Project.TaskCount);
             Assert.Same(reader, ReaderDevice.Instance);
             Assert.Equal(scenario == "revision" ? 0 : 1, execution.Starts);
             Assert.True(reader.ReadChipCalls > 0);
@@ -84,7 +96,8 @@ public sealed partial class SieEncodeOriginalTests
             // even if its key request is later refused. Record this boundary explicitly.
             int listings = reader.CallsOf("GetMiFareDESFireChipAppIDs").Count;
             Assert.Equal(scenario == "revision" ? 0 : 1, listings);
-            if (IsMulti(scenario)) AssertMultiRead(reader, scenario);
+            if (IsPicc(scenario)) AssertPiccRead(reader, scenario);
+            else if (IsMulti(scenario)) AssertMultiRead(reader, scenario);
             else if (scenario == "revoked")
             {
                 Assert.Single(reader.CallsOf("GetMifareDesfireAppSettings"));
@@ -202,6 +215,27 @@ public sealed partial class SieEncodeOriginalTests
         }
     };
 
+    private static bool IsPicc(string scenario) => scenario is
+        "picc-ok" or "picc-rejected" or "picc-permission" or "picc-transport" or
+        "picc-withheld" or "auto-picc" or "auto-picc-revoked";
+
+    private static int ExpectedCount(string scenario) =>
+        IsPicc(scenario) ? 2 : 1 + Applications(scenario).Sum(a => 2 + a.files.Length);
+
+    private static void AssertPiccRead(KeySlots.KeyRecordingReader reader, string scenario)
+    {
+        // The host's pre-task directory query remains distinct from our one explicit check.
+        bool withheld = scenario is "picc-withheld" or "auto-picc-revoked";
+        var calls = reader.Calls.Where(c => c.Method != "GetMiFareDESFireChipAppIDs").ToArray();
+        Assert.Equal(withheld ? 0 : 1, calls.Length);
+        Assert.Equal(withheld ? 0 : 1, reader.AuthCalls);
+        if (withheld) return;
+        Assert.Equal("AuthToMifareDesfireApplication", calls[0].Method);
+        Assert.True(calls[0].Keys.Count == 1 && calls[0].Keys[0].Length == 32);
+        Assert.Equal(0, reader.LastAuthAppId);
+        Assert.Equal(0, reader.LastAuthKeyNumber);
+    }
+
     private static bool IsMulti(string scenario) => scenario is
         "multi-library" or "multi-different" or "multi-revoked" or "multi-extension" or
         "auto-multi" or "auto-multi-different" or "auto-multi-revoked";
@@ -287,8 +321,7 @@ public sealed partial class SieEncodeOriginalTests
                 request.TaskDescriptors != null || !string.IsNullOrEmpty(request.ReportOutputPath))
                 throw new InvalidOperationException("Unexpected lab execution.");
             var all = request.TaskHandler.TaskCollection;
-            var applications = Applications(scenario);
-            Assert.Equal(1 + applications.Sum(a => 2 + a.files.Length), all.Count);
+            Assert.Equal(ExpectedCount(scenario), all.Count);
             var first = Assert.IsType<GenericChipTaskViewModel>(all[0]);
             Assert.Equal(TaskType_GenericChipTask.CheckUID, first.SelectedTaskType);
             Assert.Equal("$EXPECTEDUID", first.SelectedUIDOfChip);
@@ -301,20 +334,30 @@ public sealed partial class SieEncodeOriginalTests
                 variables!["$EXPECTEDUID"]);
             var tasks = all.Skip(1).Cast<MifareDesfireSetupViewModel>().ToArray();
             int position = 0;
-            foreach (var application in applications)
+            if (IsPicc(scenario))
             {
-                Assert.Equal(TaskType_MifareDesfireTask.ReadAppSettings, tasks[position].SelectedTaskType);
-                Assert.Equal(TaskType_MifareDesfireTask.CheckAppKeyCount, tasks[position + 1].SelectedTaskType);
-                for (int i = 0; i < application.files.Length; i++)
+                var card = Assert.Single(tasks);
+                Assert.Equal(TaskType_MifareDesfireTask.AuthenticateApplication, card.SelectedTaskType);
+                Assert.Equal(0, card.AppNumberCurrentAsInt);
+                Assert.Equal("DF_KEY_AES", card.SelectedDesfireAppKeyEncryptionTypeCurrent.ToString());
+            }
+            else
+            {
+                foreach (var application in Applications(scenario))
                 {
-                    var file = tasks[position + 2 + i];
-                    Assert.Equal(TaskType_MifareDesfireTask.CheckFileSettings, file.SelectedTaskType);
-                    Assert.Equal(application.files[i].ToString(System.Globalization.CultureInfo.InvariantCulture), file.FileNumberCurrent);
-                }
-                for (int i = 0; i < 2 + application.files.Length; i++, position++)
-                {
-                    Assert.Equal(application.aid, tasks[position].AppNumberCurrentAsInt);
-                    Assert.Equal(application.algorithm, tasks[position].SelectedDesfireAppKeyEncryptionTypeCurrent.ToString());
+                    Assert.Equal(TaskType_MifareDesfireTask.ReadAppSettings, tasks[position].SelectedTaskType);
+                    Assert.Equal(TaskType_MifareDesfireTask.CheckAppKeyCount, tasks[position + 1].SelectedTaskType);
+                    for (int i = 0; i < application.files.Length; i++)
+                    {
+                        var file = tasks[position + 2 + i];
+                        Assert.Equal(TaskType_MifareDesfireTask.CheckFileSettings, file.SelectedTaskType);
+                        Assert.Equal(application.files[i].ToString(System.Globalization.CultureInfo.InvariantCulture), file.FileNumberCurrent);
+                    }
+                    for (int i = 0; i < 2 + application.files.Length; i++, position++)
+                    {
+                        Assert.Equal(application.aid, tasks[position].AppNumberCurrentAsInt);
+                        Assert.Equal(application.algorithm, tasks[position].SelectedDesfireAppKeyEncryptionTypeCurrent.ToString());
+                    }
                 }
             }
             Assert.Equal(tasks.Length, tasks.Select(t => Assert.Single(t.KeyBindings).Reference).Distinct().Count());

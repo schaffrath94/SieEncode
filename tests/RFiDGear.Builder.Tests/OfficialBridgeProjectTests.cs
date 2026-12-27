@@ -43,6 +43,41 @@ internal static class OfficialBridgeProjectTests
         Reject(() => OfficialBridgeCheckPlan.CreateCardAuthentication(""));
         Reject(() => OfficialBridgeCheckPlan.CreateCardAuthentication("unknown"));
 
+        var source = new ProfileDefinition
+        {
+            Profile = new() { Id = "source", Kind = "base", Version = "1" }, Applications = [Example("010203")]
+        };
+        var addition = new ProfileDefinition
+        {
+            Profile = new() { Id = "addition", Kind = "customer", Version = "1" }, Applications = [Example("040506")]
+        };
+        var library = ProfileLibrary.FromProfiles([source, addition]);
+        var saved = new ProjectDefinition { Profiles = new() { Base = "source", Customers = ["addition"] } };
+        Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
+        ProfileBindingService.BindCurrent(saved, library);
+        var all = OfficialBridgeCheckPlan.CreateForBoundProject(library, saved);
+        Require(all.RequiresUid && all.TaskCount == 7 && all.Checks.Count(x => x.FileNumber == 3) == 2);
+        saved.Project.CardMode = CardOperationMode.ExtendExisting;
+        var incremental = OfficialBridgeCheckPlan.CreateForBoundProject(library, saved);
+        Require(incremental.TaskCount == 4 && incremental.Checks.All(check => check.ApplicationId == "040506"));
+        saved.Productive.PiccKey.Type = saved.Transport.PiccKey.Type = "DF_KEY_AES";
+        var slots = ProjectKeyLibraryResolution.RequiredSlots(saved, library);
+        var links = slots.Keys.Select(slot => new ProjectKeyLibraryBinding(slot, new(Guid.NewGuid(), 1))).ToArray();
+        var binding = new ProjectKeyLibrarySelection(Guid.NewGuid(), Guid.NewGuid(), links);
+        saved.Project.KeyLibrary = binding;
+        Require(OfficialBridgeCheckPlan.CreateForBoundProject(library, saved).TaskCount == 4);
+        saved.Project.KeyLibrary = binding with { Bindings = links[1..] };
+        Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
+        saved.Project.KeyLibrary = binding with { Bindings = [.. links[1..], links[0] with { Slot = "unrelated" }] };
+        Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
+        saved.Project.KeyLibrary = null;
+        var installed = library.Get("source");
+        installed.Profile.Version = "2";
+        Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
+        installed.Profile.Version = "1";
+        library.Get("addition").Applications[0].Files[0].Size++;
+        Reject(() => OfficialBridgeCheckPlan.CreateForBoundProject(library, saved));
+
         var first = Example("010203");
         var extra = Example("040506");
         var basis = new ProfileDefinition { Profile = new() { Kind = "base" }, Applications = [first] };
