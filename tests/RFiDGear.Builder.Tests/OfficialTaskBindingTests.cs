@@ -103,6 +103,24 @@ internal static class OfficialTaskBindingTests
             NoKeys(JsonSerializer.Serialize(result));
             Check(result.Preflight.Status == "OK" && result.Preflight.Projects.Count == (extension ? 6 : 7));
             var directory = result.ProjectDirectory;
+            var directoryBindings = result.Bindings.Where(b => b.TaskType == "AppExistCheck").ToArray();
+            Check(directoryBindings.Length == 3 && directoryBindings.All(b =>
+                b.Slot == "desfire.app.current" && b.Algorithm == fixture.Definition.Transport.PiccKey.Type));
+            var candidate = directoryBindings[0];
+            bool Accept(OfficialTaskBinding entry) => entry.MatchesRequest(candidate.Artifact,
+                candidate.TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), candidate.Slot,
+                candidate.Reference, "des", "authenticate", 0, 0, false);
+            Check(Accept(candidate) && !Accept(candidate with { Reference = directoryBindings[1].Reference }) &&
+                !Accept(candidate with { Slot = "desfire.picc.current" }) &&
+                !Accept(candidate with { TaskIndex = candidate.TaskIndex + 1 }) &&
+                !Accept(candidate with { Algorithm = "DF_KEY_AES" }) &&
+                !Accept(candidate with { Usage = "changeKeyNew" }) &&
+                !Accept(candidate with { Artifact = "Other.rfPrj" }) &&
+                !Accept(candidate with { ApplicationId = 0x010203 }) && !Accept(candidate with { KeyNumber = 1 }));
+            foreach (var request in new (long? Aid, int? Number, bool Interactive)[]
+                     { (null, 0, false), (0, null, false), (0, 0, true), (1L << 32, 0, false), (-1, 0, false) })
+                Check(!candidate.MatchesRequest(candidate.Artifact, candidate.TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    candidate.Slot, candidate.Reference, "des", "authenticate", request.Aid, request.Number, request.Interactive));
             Check(ProjectPreflight.InspectArtifacts(directory).Status == "OK" &&
                 !File.Exists(Path.Combine(directory, "Synthetic_CardRecognition_ReadOnly.rfPrj")));
             foreach (var path in Directory.EnumerateFiles(directory, "*.json")) NoKeys(File.ReadAllText(path));
@@ -117,7 +135,7 @@ internal static class OfficialTaskBindingTests
                     {
                         var reference = item.Element("Reference")!.Value;
                         Check(refs.Add(reference) && expected.Remove(reference, out var b) &&
-                            b.TaskType == TaskXml.Get(task, "SelectedTaskType") && b.Slot == item.Element("Slot")!.Value &&
+                            b.Artifact == Path.GetFileName(path) && b.TaskType == TaskXml.Get(task, "SelectedTaskType") && b.Slot == item.Element("Slot")!.Value &&
                             b.TaskIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) == TaskXml.Get(task, "CurrentTaskIndex"));
                     }
                 }
@@ -168,6 +186,21 @@ internal static class OfficialTaskBindingTests
             Inconsistent(manifest, n => n["features"]!["finalVerification"] = false);
             Inconsistent(manifest, n => n["features"]!["extensionExistingCard"] = true);
             var coding = Path.Combine(directory, "Synthetic_Kodierung.rfPrj");
+            void ChangeDirectoryRequest(string field, string value)
+            {
+                var document = RfPrjArchive.Load(coding);
+                TaskXml.Set(document.Tasks.First(t => TaskXml.Get(t, "SelectedTaskType") == "AppExistCheck"), field, value);
+                Reject(() => OfficialTaskBindings.Validate(document));
+            }
+            ChangeDirectoryRequest("AppNumberCurrent", "1");
+            ChangeDirectoryRequest("SelectedDesfireAppKeyNumberCurrent", "1");
+            ChangeDirectoryRequest("SelectedDesfireAppKeyEncryptionTypeCurrent", "DF_KEY_AES");
+            var generated = new MainProjectFactory(shells).BuildCoding(
+                fixture.Profiles.Compose(fixture.Definition.Profiles.Base, fixture.Definition.Profiles.Customers), fixture.Definition, directory);
+            var appCheck = generated.Tasks.First(t => TaskXml.Get(t, "SelectedTaskType") == "AppExistCheck");
+            Check(TaskXml.Get(appCheck, "DesfireAppKeyCurrent") == fixture.Definition.Transport.PiccKey.Value);
+            TaskXml.Set(appCheck, "DesfireAppKeyCurrent", fixture.Definition.Transport.ApplicationKeys[algorithm]);
+            Reject(() => OfficialTaskBindings.BindGenerated(generated, Path.GetFileName(coding)));
             void Mutate(Action<XElement> change)
             {
                 var doc = RfPrjArchive.Load(coding);
@@ -186,7 +219,7 @@ internal static class OfficialTaskBindingTests
             Mutate(t => TaskXml.Set(t, "SelectedTaskType", "PICCAuthCheck"));
             Mutate(t => TaskXml.Set(t, "SelectedDesfireAppKeySettingsCreateNewApp", "ChangeKeyUsingKeyNo"));
             Mutate(t => TaskXml.Set(t, "SelectedDesfireAppKeyEncryptionTypeTarget", "unknown"));
-            Reject(() => OfficialTaskBindings.BindGenerated(RfPrjArchive.Load(coding)));
+            Reject(() => OfficialTaskBindings.BindGenerated(RfPrjArchive.Load(coding), Path.GetFileName(coding)));
 
             var hostPath = Path.Combine(directory, "rfidgear.host-contract.json");
             var text = File.ReadAllText(hostPath);

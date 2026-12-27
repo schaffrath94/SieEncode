@@ -41,7 +41,7 @@ public sealed partial class SieEncodeOriginalTests
                     Assert.Equal(TaskXml.Get(document.Tasks[i], "CurrentTaskIndex"), item.CurrentTaskIndex);
                     string[] slots = type switch
                     {
-                        "AppExistCheck" => [],
+                        "AppExistCheck" => [SecureKeySlots.DesfireAppCurrent],
                         "CreateApplication" or "DeleteApplication" or "FormatDesfireCard" or "PICCMasterKeySettingsChangeover"
                             => [SecureKeySlots.DesfirePiccCurrent],
                         "PICCMasterKeyChangeover" => [SecureKeySlots.DesfirePiccCurrent, SecureKeySlots.DesfirePiccNew],

@@ -305,7 +305,7 @@ static void ValidateBuildInput(ProjectDefinition project, ProfileLibrary library
 
 static void SaveGenerated(string path, RfPrjDocument document)
 {
-    var bound = OfficialTaskBindings.BindGenerated(document);
+    var bound = OfficialTaskBindings.BindGenerated(document, Path.GetFileName(path));
     RfPrjArchive.Save(path, bound.Project);
 }
 

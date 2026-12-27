@@ -6,11 +6,13 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'RFiDGear.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)../RFiDGear.Builder.Tests/OfficialProjectFixture.cs" Link="OfficialProjectFixture.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTaskTests.cs" Link="SieEncodeOriginalTaskTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalProjectTests.cs" Link="SieEncodeOriginalProjectTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTests.cs" Link="SieEncodeOriginalTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalRunTests.cs" Link="SieEncodeOriginalRunTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalApprovalTests.cs" Link="SieEncodeOriginalApprovalTests.cs" />
     <Reference Include="RFiDGear.Builder.RfPrj" HintPath="$(SieEncodeClientDirectory)\RFiDGear.Builder.RfPrj.dll" />
+    <Reference Include="RFiDGear.Builder.Runtime" HintPath="$(SieEncodeClientDirectory)\RFiDGear.Builder.Runtime.dll" />
     <Reference Include="RFiDGear.Builder.Core" HintPath="$(SieEncodeClientDirectory)\RFiDGear.Builder.Core.dll" />
   </ItemGroup>
 </Project>

@@ -97,7 +97,7 @@ public sealed class ProjectBuildService
 
         void SaveSecretFree(string artifactName, RfPrjDocument document)
         {
-            var protectedProject = OfficialTaskBindings.BindGenerated(document);
+            var protectedProject = OfficialTaskBindings.BindGenerated(document, artifactName);
             bindings.AddRange(protectedProject.Bindings);
             RfPrjArchive.Save(Path.Combine(outputDirectory, artifactName), protectedProject.Project);
         }

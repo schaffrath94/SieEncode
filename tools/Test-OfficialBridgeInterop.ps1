@@ -8,6 +8,9 @@
   checks the bridge and submits a fixed read-only lab project over private
   pipes using only generated test material, including a temporary test vault.
   The card-approval cases also use the original window model with a test bootstrapper.
+  The command tests exercise each generated task separately with the original
+  BridgeKeyProvider, a private in-memory channel and KeyRecordingReader. They
+  repeat each task with a denied request. No installed provider is involved.
   No desktop executable, personal credential store or physical reader is used.
   On the reviewed source including #481, a second process also exercises
   upstream composition, extension discovery, WPF bindings and dialog selection.
@@ -17,6 +20,7 @@
 param(
     [Parameter(Mandatory)][string]$OriginalDirectory,
     [string]$OriginalDotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source,
+    [switch]$TaskCommandsOnly,
     [string]$OriginalNuGetConfig
 )
 $ErrorActionPreference = 'Stop'
@@ -72,71 +76,81 @@ try {
     $test = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
         '-p:PackExtension=false', "-p:SieEncodeClientDirectory=$clientBin",
         '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target")
-    $options = $test + @('--filter', 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.',
+    $suite = 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.'
+    if ($TaskCommandsOnly) { $suite += 'GeneratedTaskKeysUseFakeReader' }
+    $options = $test + @('--filter', $suite,
         '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
     if ($OriginalNuGetConfig) { $options += "-p:RestoreConfigFile=$OriginalNuGetConfig" }
     & $sdk @options
     if ($LASTEXITCODE) { throw 'Original interoperability test failed.' }
     [xml]$result = Get-Content -LiteralPath (Join-Path $lab 'interop.trx') -Raw
     $cases = @($result.TestRun.Results.UnitTestResult)
-    $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
-    $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
-    $cardRuns = @($cases | Where-Object { $_.testName -like '*.EndToEndCardApproval(*' })
-    $expectedSingle = @('reader-no-mode', 'match', 'different', 'file-policy', 'file-permission', 'file-no-data',
-        'denied', 'swapped', 'revision', 'reconnect',
-        'library', 'revoked', 'interrupted', 'lost-start', 'receipt-only', 'uid-missing', 'uid-wrong',
-        'multi-library', 'multi-different', 'multi-revoked', 'multi-extension',
-        'picc-ok', 'picc-rejected', 'picc-permission', 'picc-transport', 'picc-withheld')
-    foreach ($scenario in $expectedSingle) {
-        $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndReadOnly(scenario: "{0}")' -f $scenario
-        if ($scenarios.testName -cnotcontains $name) { throw "Missing Studio single-run case $scenario." }
+    $commands = @($cases | Where-Object { $_.testName -like '*.GeneratedTaskKeysUseFakeReader(*' })
+    if ($commands.Count -ne 6 -or @($commands.testName | Sort-Object -Unique).Count -ne 6 -or
+        @($commands | Where-Object outcome -ne 'Passed').Count) { throw 'Missing original fake-reader command tests.' }
+    if ($TaskCommandsOnly) {
+        if ($cases.Count -ne 6) { throw 'Unexpected additional command cases.' }
     }
-    $expectedCards = @('reader-only', 'reader-empty', 'auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
-        'auto-multi', 'auto-multi-different', 'auto-multi-revoked', 'auto-picc', 'auto-picc-revoked',
-        'auto-revoked-before-approval', 'auto-expired', 'auto-disconnect', 'auto-uid-missing', 'auto-uid-wrong',
-        'recheck-match', 'recheck-different', 'recheck-held', 'recheck-other', 'recheck-revoked')
-    foreach ($scenario in $expectedCards) {
-        $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
-        if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
-    }
-    $projectCases = @($cases | Where-Object { $_.testName -like '*.GeneratedProjectsLoadWithNativeSlots(*' })
-    if ($projectCases.Count -ne 6) { throw 'Missing generated project round trips.' }
-    if ($cases.Count -ne 79 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
-        $cardRuns.Count -ne $expectedCards.Count -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 79 -or @($cases | Where-Object {
-        $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
-    }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
-    if ($commit -eq $extensionRevision) {
-        # Run the reviewed upstream tests in a fresh testhost. Their MEF catalogs
-        # and extensions are local fixtures, never the installed extension folders.
-        $classes = [ordered]@{
-            MefHelperTests = 5
-            MefHelperLoadingTests = 15
-            ViewModelLocatorTests = 10
-            DialogBehaviorGenericTypeTests = 15
+    else {
+        $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
+        $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
+        $cardRuns = @($cases | Where-Object { $_.testName -like '*.EndToEndCardApproval(*' })
+        $expectedSingle = @('reader-no-mode', 'match', 'different', 'file-policy', 'file-permission', 'file-no-data',
+            'denied', 'swapped', 'revision', 'reconnect',
+            'library', 'revoked', 'interrupted', 'lost-start', 'receipt-only', 'uid-missing', 'uid-wrong',
+            'multi-library', 'multi-different', 'multi-revoked', 'multi-extension',
+            'picc-ok', 'picc-rejected', 'picc-permission', 'picc-transport', 'picc-withheld')
+        foreach ($scenario in $expectedSingle) {
+            $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndReadOnly(scenario: "{0}")' -f $scenario
+            if ($scenarios.testName -cnotcontains $name) { throw "Missing Studio single-run case $scenario." }
         }
-        $filter = ($classes.Keys | ForEach-Object { "FullyQualifiedName~RFiDGear.Tests.$_." }) -join '|'
-        $check = $test + @('--no-build', '--no-restore', '--filter', $filter,
-            '--logger', 'trx;LogFileName=extensions.trx', '--results-directory', $lab)
-        & $sdk @check
-        if ($LASTEXITCODE) { throw 'Original extension regression test failed.' }
-        [xml]$xml = Get-Content -LiteralPath (Join-Path $lab 'extensions.trx') -Raw
-        $results = @($xml.TestRun.Results.UnitTestResult)
-        if ($results.Count -ne 45 -or @($results.testName | Sort-Object -Unique).Count -ne 45 -or
-            @($results | Where-Object outcome -ne Passed).Count) { throw 'Missing, skipped or failed extension tests.' }
-        foreach ($class in $classes.Keys) {
-            if (@($results | Where-Object testName -CLike "RFiDGear.Tests.$class.*").Count -ne $classes[$class]) {
-                throw "Unexpected test coverage for $class."
+        $expectedCards = @('reader-only', 'reader-empty', 'auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
+            'auto-multi', 'auto-multi-different', 'auto-multi-revoked', 'auto-picc', 'auto-picc-revoked',
+            'auto-revoked-before-approval', 'auto-expired', 'auto-disconnect', 'auto-uid-missing', 'auto-uid-wrong',
+            'recheck-match', 'recheck-different', 'recheck-held', 'recheck-other', 'recheck-revoked')
+        foreach ($scenario in $expectedCards) {
+            $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
+            if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
+        }
+        $projectCases = @($cases | Where-Object { $_.testName -like '*.GeneratedProjectsLoadWithNativeSlots(*' })
+        if ($projectCases.Count -ne 6) { throw 'Missing generated project round trips.' }
+        if ($cases.Count -ne 85 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
+            $cardRuns.Count -ne $expectedCards.Count -or
+            @($cases.testName | Sort-Object -Unique).Count -ne 85 -or @($cases | Where-Object {
+            $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
+        }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
+        if ($commit -eq $extensionRevision) {
+            # Run the reviewed upstream tests in a fresh testhost. Their MEF catalogs
+            # and extensions are local fixtures, never the installed extension folders.
+            $classes = [ordered]@{
+                MefHelperTests = 5
+                MefHelperLoadingTests = 15
+                ViewModelLocatorTests = 10
+                DialogBehaviorGenericTypeTests = 15
             }
+            $filter = ($classes.Keys | ForEach-Object { "FullyQualifiedName~RFiDGear.Tests.$_." }) -join '|'
+            $check = $test + @('--no-build', '--no-restore', '--filter', $filter,
+                '--logger', 'trx;LogFileName=extensions.trx', '--results-directory', $lab)
+            & $sdk @check
+            if ($LASTEXITCODE) { throw 'Original extension regression test failed.' }
+            [xml]$xml = Get-Content -LiteralPath (Join-Path $lab 'extensions.trx') -Raw
+            $results = @($xml.TestRun.Results.UnitTestResult)
+            if ($results.Count -ne 45 -or @($results.testName | Sort-Object -Unique).Count -ne 45 -or
+                @($results | Where-Object outcome -ne Passed).Count) { throw 'Missing, skipped or failed extension tests.' }
+            foreach ($class in $classes.Keys) {
+                if (@($results | Where-Object testName -CLike "RFiDGear.Tests.$class.*").Count -ne $classes[$class]) {
+                    throw "Unexpected test coverage for $class."
+                }
+            }
+            "PASS 45/45 upstream extension and UI tests, upstream=$commit, installedExtensions=false, hardware=false"
         }
-        "PASS 45/45 upstream extension and UI tests, upstream=$commit, installedExtensions=false, hardware=false"
     }
     $changed = git -C $original status --porcelain --untracked-files=normal
     if ($LASTEXITCODE -or $changed -or (git -C $original rev-parse HEAD) -ne $commit) {
         throw 'Unexpected changes in upstream checkout.'
     }
     $hostBin = Join-Path $build 'bin/RFiDGear.Tests/release'
-    foreach ($assembly in 'RFiDGear.Builder.Core.dll', 'RFiDGear.Builder.RfPrj.dll') {
+    foreach ($assembly in 'RFiDGear.Builder.Core.dll', 'RFiDGear.Builder.RfPrj.dll', 'RFiDGear.Builder.Runtime.dll') {
         if ((Get-FileHash -LiteralPath (Join-Path $clientBin $assembly)).Hash -ne
             (Get-FileHash -LiteralPath (Join-Path $hostBin $assembly)).Hash) {
             throw 'The test host and Studio client used different Studio assemblies.'
@@ -144,7 +158,11 @@ try {
     }
     $loaded = Join-Path $hostBin 'RFiDGear.dll'
     $runtime = Join-Path $clientBin 'RFiDGear.Builder.Runtime.dll'
-    "PASS 79/79, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
+    if ($TaskCommandsOnly) {
+        "PASS 6/6 synthetic reader command cases, upstream=$commit, hardware=false"
+        return
+    }
+    "PASS 85/85, commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
 }
 finally {
     Pop-Location

@@ -5,7 +5,27 @@ using RFiDGear.Builder.Core;
 
 namespace RFiDGear.Builder.RfPrj;
 
-public sealed record OfficialTaskBinding(int TaskIndex, string TaskType, string Slot, string Algorithm, string Reference);
+public sealed record OfficialTaskBinding(int TaskIndex, string TaskType, string Slot, string Algorithm, string Reference,
+    string Artifact, uint ApplicationId, int KeyNumber, string Usage)
+{
+    // One necessary comparison only. A matching request does not authenticate
+    // the host, establish the loaded revision, approve a card or open a vault.
+    public bool MatchesRequest(string artifact, string? taskIndex, string? slot, string? reference,
+        string? algorithm, string? usage, long? applicationId, int? number, bool interactive)
+    {
+        var wireAlgorithm = Algorithm switch
+        {
+            "DF_KEY_AES" => "aes128",
+            "DF_KEY_DES" => "des",
+            "DF_KEY_3K3DES" => "tripleDes3K",
+            _ => null
+        };
+        return !interactive && wireAlgorithm is not null && wireAlgorithm == algorithm &&
+               Artifact == artifact && TaskIndex.ToString(CultureInfo.InvariantCulture) == taskIndex &&
+               Slot == slot && Reference == reference && Usage == usage &&
+               ApplicationId == applicationId && KeyNumber == number;
+    }
+}
 public sealed record OfficialBoundProject(RfPrjDocument Project, IReadOnlyList<OfficialTaskBinding> Bindings);
 
 /// <summary>
@@ -35,7 +55,10 @@ public static class OfficialTaskBindings
             task.Elements("SelectedTaskType").Count() != 1) throw Invalid();
         return TaskXml.Get(task, "SelectedTaskType") switch
         {
-            "AppExistCheck" => [],
+            "AppExistCheck" when TaskXml.Get(task, "AppNumberCurrent") == "0" &&
+                TaskXml.Get(task, "SelectedDesfireAppKeyNumberCurrent") == "0" &&
+                TaskXml.Get(task, "SelectedDesfireAppKeyEncryptionTypeCurrent") ==
+                TaskXml.Get(task, "SelectedDesfireMasterKeyEncryptionTypeCurrent") => [App],
             "CreateApplication" when TaskXml.Get(task, "AppNumberCurrent") == "0" => [Picc],
             "DeleteApplication" when TaskXml.Get(task, "SelectedDesfireDeleteAuthMethod") is "" or "PiccMasterKey" => [Picc],
             "FormatDesfireCard" or "PICCMasterKeySettingsChangeover" => [Picc],
@@ -56,6 +79,66 @@ public static class OfficialTaskBindings
             !int.TryParse(TaskXml.Get(task, "SelectedDesfireAppKeyNumberCurrent"), NumberStyles.None,
                 CultureInfo.InvariantCulture, out var number) || number is < 0 or > 13) throw Invalid();
         return mode == "ChangeKeyUsingMK" && number != 0 ? [App, Old, Target] : [App, Target];
+    }
+
+    private static string SingleValue(XElement task, string field)
+    {
+        if (task.Elements(field).Count() != 1) throw Invalid();
+        return TaskXml.Get(task, field);
+    }
+
+    private static int KeyNumber(XElement task, string field)
+    {
+        var value = SingleValue(task, field);
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
+            number is < 0 or > 13 || number.ToString(CultureInfo.InvariantCulture) != value) throw Invalid();
+        return number;
+    }
+
+    private static (uint Aid, int Number, string Usage) Scope(XElement task, string field)
+    {
+        var type = SingleValue(task, "SelectedTaskType");
+        var aidText = SingleValue(task, "AppNumberCurrent");
+        // AppExistCheck is special: its application slot authenticates to
+        // directory 0 with PICC key 0. AppNumberNew is only a comparison target.
+        var directory = type == "AppExistCheck";
+        var cardLevel = directory || field is Picc or "DesfireMasterKeyTarget";
+        uint aid = 0;
+        if (cardLevel)
+        {
+            if (aidText != "0") throw Invalid();
+            if (directory || type is "CreateApplication" or "DeleteApplication")
+            {
+                var target = SingleValue(task, "AppNumberNew");
+                if (!ValidApplication(target, out _)) throw Invalid();
+            }
+        }
+        else if (!ValidApplication(aidText, out aid)) throw Invalid();
+
+        var number = field switch
+        {
+            "DesfireReadKeyCurrent" => KeyNumber(task, "SelectedDesfireReadKeyNumber"),
+            "DesfireWriteKeyCurrent" => KeyNumber(task, "SelectedDesfireWriteKeyNumber"),
+            App when type == "ApplicationKeyChangeover" &&
+                SingleValue(task, "SelectedDesfireAppKeySettingsCreateNewApp") == "ChangeKeyUsingMK" => 0,
+            App or Old or Target => KeyNumber(task, "SelectedDesfireAppKeyNumberCurrent"),
+            _ => 0
+        };
+        if ((cardLevel || type is "CreateFile" or "ApplicationKeySettingsChangeover") && number != 0) throw Invalid();
+        var usage = field switch
+        {
+            Old => "changeKeyCurrent",
+            "DesfireMasterKeyTarget" or Target => "changeKeyNew",
+            _ => "authenticate"
+        };
+        return (aid, number, usage);
+    }
+
+    private static bool ValidApplication(string value, out uint aid)
+    {
+        aid = 0;
+        return value.Length == 8 && value.StartsWith("0x", StringComparison.Ordinal) &&
+            uint.TryParse(value.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out aid) && aid != 0;
     }
 
     private static string Algorithm(XElement task, string field)
@@ -83,9 +166,12 @@ public static class OfficialTaskBindings
             throw new InvalidDataException("Im Ausgabeordner liegt eine alte Kartenerkennung. Für das Original einen neuen Ausgabeordner verwenden.");
     }
 
-    public static OfficialBoundProject BindGenerated(RfPrjDocument source)
+    public static OfficialBoundProject BindGenerated(RfPrjDocument source, string artifact)
     {
         ArgumentNullException.ThrowIfNull(source);
+        if (string.IsNullOrWhiteSpace(artifact) || Path.GetFileName(artifact) != artifact ||
+            artifact.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            !artifact.EndsWith(".rfPrj", StringComparison.Ordinal)) throw Invalid();
         var document = RfPrjDocument.Create(source.ManifestVersion);
         var metadata = new List<OfficialTaskBinding>();
         foreach (var original in source.Tasks)
@@ -96,11 +182,15 @@ public static class OfficialTaskBindings
             foreach (var field in Required(task))
             {
                 var value = TaskXml.Get(task, field);
+                if (TaskXml.Get(task, "SelectedTaskType") == "AppExistCheck" &&
+                    !string.Equals(value, TaskXml.Get(task, Picc), StringComparison.OrdinalIgnoreCase)) throw Invalid();
                 if (!ProjectContractValidator.IsValidKey(value, Algorithm(task, field)) || !value.All(Uri.IsHexDigit)) throw Invalid();
                 var reference = "job/" + Guid.NewGuid().ToString("N");
                 if (!int.TryParse(TaskXml.Get(task, "CurrentTaskIndex"), NumberStyles.None, CultureInfo.InvariantCulture, out var index))
                     throw Invalid();
-                metadata.Add(new(index, TaskXml.Get(task, "SelectedTaskType"), Slots[field], Algorithm(task, field), reference));
+                var scope = Scope(task, field);
+                metadata.Add(new(index, TaskXml.Get(task, "SelectedTaskType"), Slots[field], Algorithm(task, field), reference,
+                    artifact, scope.Aid, scope.Number, scope.Usage));
                 bindings.Add(new XElement("KeyBindingEntry", new XElement("Slot", Slots[field]),
                     new XElement("ProviderId", OfficialBridgeCheckPlan.Provider), new XElement("Reference", reference)));
             }
@@ -139,6 +229,7 @@ public static class OfficialTaskBindings
             for (int i = 0; i < entries.Length; i++)
             {
                 _ = Algorithm(task, required[i]);
+                _ = Scope(task, required[i]);
                 var reference = TaskXml.Get(entries[i], "Reference");
                 if (!reference.StartsWith("job/", StringComparison.Ordinal) ||
                     !Guid.TryParseExact(reference.AsSpan(4), "N", out var id) || id == Guid.Empty ||

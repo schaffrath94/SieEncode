@@ -18,7 +18,7 @@ public sealed class MainProjectFactory(TaskShellLibrary shells)
 
             var preflight = shells.Create("AppExistCheck");
             TaskXml.SetMetadata(preflight, next, $"{application.Name}: Vorprüfung – Application {aid} darf noch nicht vorhanden sein");
-            SetAppExistCheck(preflight, application, project, transportKey);
+            SetAppExistCheck(preflight, application, project);
             if (referenceFile is not null) { TaskXml.SetFile(preflight, referenceFile); TaskXml.SetReadWriteKeys(preflight, application, referenceFile, currentKeys); }
             document.Append(preflight);
             var preflightIndex = next;
@@ -102,7 +102,7 @@ public sealed class MainProjectFactory(TaskShellLibrary shells)
 
             var postflight = shells.Create("AppExistCheck");
             TaskXml.SetMetadata(postflight, next, $"{application.Name}: Nachprüfung – Application {aid} vorhanden", previous, "NoError");
-            SetAppExistCheck(postflight, application, project, transportKey);
+            SetAppExistCheck(postflight, application, project);
             if (referenceFile is not null) { TaskXml.SetFile(postflight, referenceFile); TaskXml.SetReadWriteKeys(postflight, application, referenceFile, currentKeys); }
             document.Append(postflight);
             next += 10;
@@ -124,7 +124,7 @@ public sealed class MainProjectFactory(TaskShellLibrary shells)
             var referenceFile = application.Files.FirstOrDefault();
             var check = shells.Create("AppExistCheck");
             TaskXml.SetMetadata(check, next, $"{application.Name}: Preflight – Transport-Application {aid} vorhanden", previous, previous is null ? "Empty" : "NoError");
-            SetAppExistCheck(check, application, project, transportKey);
+            SetAppExistCheck(check, application, project);
             if (referenceFile is not null) { TaskXml.SetFile(check, referenceFile); TaskXml.SetReadWriteKeys(check, application, referenceFile, currentKeys); }
             document.Append(check);
             previous = next;
@@ -255,12 +255,15 @@ public sealed class MainProjectFactory(TaskShellLibrary shells)
         return document;
     }
 
-    private static void SetAppExistCheck(System.Xml.Linq.XElement task, ApplicationDefinition application, ProjectDefinition project, string transportKey)
+    private static void SetAppExistCheck(System.Xml.Linq.XElement task, ApplicationDefinition application, ProjectDefinition project)
     {
         TaskXml.SetApplication(task, application, project, application.TransportKeySettings);
         TaskXml.Set(task, "AppNumberCurrent", "0");
         TaskXml.Set(task, "AppNumberTarget", "0");
-        TaskXml.SetApplicationCredentials(task, application.KeyType, 0, transportKey);
+        // RFiDGear reads the directory on the PICC, before any PICC key change.
+        // Its AppExistCheck requests desfire.app.current at AID 0, key number 0.
+        var directoryKey = project.Transport.PiccKey;
+        TaskXml.SetApplicationCredentials(task, directoryKey.Type, 0, directoryKey.Value);
     }
 
     private static void SetPICCNumbersToZero(System.Xml.Linq.XElement task)
