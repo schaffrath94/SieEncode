@@ -1,5 +1,26 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Zweite Kartenprüfung nach dem Abnehmen
+
+[Prüfbericht und Reproduktion](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/7ae16f82208d19f73f153145cb7df52292057818)
+
+- Der aktive Laborclient prüft den Windows-Prozess vor der ersten
+  Nachricht. Die drei DESFire-Aufgaben setzen eine erfolgreiche
+  UID-Prüfung voraus. Der einzelne Auftrag kann bereits davor das
+  Kartenverzeichnis lesen.
+- Die zweite Prüfung braucht eine beobachtete Entfernung und eine
+  neue Freigabe. Der Test erkennt die abweichende Dateigröße und
+  blockiert eine liegen gebliebene Karte, eine andere UID und eine
+  lokal entzogene Berechtigung.
+- v2.1.1, `f70eaa9` und der lokale Entwurf aus #481 bis #484 bestanden
+  dieselben 51 Fälle mit simuliertem Reader. Studio bestand 101/101
+  Tests, 13 Bibliotheksphasen mit einem Windows-Profil und das lokale
+  HTTPS-Labor ohne SieTask.
+- Für den Kollegentest bleibt SieEncode.Runtime aktiv. Das Original
+  braucht für unbekannte Karten noch die [beiden Inventuren](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8104752619).
+  Die Prüfung der Installation, Weitergaberechte, getrennte Benutzer
+  und die Abnahme an Hardware bleiben offen.
+
 ## 27.12.2026 · Studio prüft die Freigabe je Karte im Labor
 
 [Prüfbericht und Reproduktion](RFIDGEAR-KARTENFREIGABE-2026-12-27.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/2cd8e513a4a4b4ce57b6dec6ed384c342db70e77)

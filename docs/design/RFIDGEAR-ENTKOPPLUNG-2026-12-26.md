@@ -1,8 +1,7 @@
 # RFiDGear getrennt betreiben · Vergleich vom 26.12.2026
 
-[Aktueller Prüfstand zur Freigabe je Karte](RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
-mit den Testergebnissen für die getrennte Bridge und den vier offenen
-Änderungen für RFiDGear 2.3.0.
+[Aktueller Prüfstand zu UID, Wiederauflage und Prozessbindung](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) ·
+[Erster Freigabelauf](RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
 
 **Die erste Verbindung mit dem Original ist belegt.** Ein Studio-Testclient
 unter .NET 8 hat den Bridge-Server des Originals unter .NET 10 in einem zweiten
@@ -280,10 +279,11 @@ Kein MSI, keine Änderung an der vorhandenen Installation.
    eines von Studio gestarteten Hosts und die Vertrauensentscheidung
    für die Weitergabe von Schlüsseln stehen aus.
 2. Der Testclient belegt den lesenden Einzelauftrag und den Wiederanlauf
-   nach einer unterbrochenen Schlüsselanfrage. Für die Freigabe je Karte
-   muss Studio die automatisch übermittelte Präsenz mit der genehmigten
-   Revision, dem Lauf und der Sitzung zusammenführen. Ein unklarer
-   Nachweis sperrt den Auftrag.
+   nach einer unterbrochenen Schlüsselanfrage. Die [Folgeprüfung vom
+   27.12.](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) ordnet im Labor die
+   Kartenpräsenz, Revision, Sitzung und den Lauf auch bei einer zweiten
+   Freigabe einander zu. Das Verhalten bei schnellem Kartenwechsel mit
+   dem vorgesehenen Reader bleibt zu prüfen.
 3. Die beiden Inventurergebnisse ergänzen oder die bisherige Runtime für die
    Analyse erhalten. Die Bedienoberfläche darf eine verweigerte oder teilweise
    Inventur niemals als leere Karte anzeigen.

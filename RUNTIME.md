@@ -14,6 +14,11 @@ Im [Test der Freigabe je Karte](docs/design/RFIDGEAR-KARTENFREIGABE-2026-12-27.m
 prüft der Studio-Testclient die Gruppenberechtigung vor der Freigabe und
 bei jeder Schlüsselanfrage. Nur die private Testverbindung darf diesen
 Ablauf mit einer simulierten Karte starten.
+Der [weiterführende Labortest](docs/design/RFIDGEAR-UID-PRUEFUNG-2026-12-27.md)
+bindet den aktiven Testclient vor dem ersten Aufruf an Prozess-ID, Startzeit,
+Windows-Sitzung und EXE-Pfad. Er verlangt `CheckUID` mit `$EXPECTEDUID`
+vor jeder Gruppe von Leseaufgaben. Eine zweite Prüfung setzt eine beobachtete
+Entfernung und eine eigene Freigabe voraus.
 
 ## Versionierter Hostvertrag V1.1
 

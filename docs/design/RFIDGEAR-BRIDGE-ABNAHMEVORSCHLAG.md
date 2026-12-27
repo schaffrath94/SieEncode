@@ -1,5 +1,12 @@
 # Vorschlag für einen gemeinsamen Bridge-Abnahmetest
 
+## Softwareprüfung vom 27.12.2026
+
+[UID-Prüfung, zweite Kartenfreigabe und Prozessbindung](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md)
+wurden mit der Original-Bridge und einem simulierten Reader geprüft.
+Die ursprünglichen Szenarien unten bleiben für die Hardwareabnahme
+und für die Einordnung früherer Originalversionen erhalten.
+
 Aktueller [Vergleich der SieEncode-Anpassungen mit beiden Originalständen](RFIDGEAR-ENTKOPPLUNG-2026-12-26.md).
 Die Abschnitte vom November dokumentieren den damaligen Stand der PRs.
 

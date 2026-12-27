@@ -1,5 +1,11 @@
 # RFiDGear separat betreiben · Kartenfreigabe vom 27.12.2026 (MEZ)
 
+**Fortsetzung am selben Tag**
+
+Der [Prüfbericht zu UID, Wiederauflage und Prozessbindung](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md)
+beschreibt die weiterentwickelten Prüfprojekte. Die folgenden 42 Fälle
+und Prüfsummen gehören zum früheren Stand `2cd8e51`.
+
 **Die Freigabe einer einzelnen Karte wurde für einen bekannten Aufbau im
 Softwarelabor geprüft.** Der Studio-Testclient verwendet die Bridge des Originals
 und eine verschlüsselte, eigens erzeugte Schlüsselbibliothek. Er erkennt eine
