@@ -1,5 +1,23 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Zwei Projektquellen nach dem Prozesswechsel
+
+- [Prüfprogramm `a471334`](https://github.com/schaffrath94/SieEncode/commit/a47133450532212f77ebf288d922f6a546f0a5e6)
+  mit einer Anwendung, einer Datei und getrennten Testidentitäten für
+  das persönliche Projekt und das Teamprojekt. Die [lokale Vorschau](SCHLUESSELBIBLIOTHEK-PROFILTEST.md#was-kann-ich-vor-dem-entsperren-sehen)
+  ergab je vier Aufgaben, während beide Vault-Dateien gesperrt waren.
+  Mit dem passenden Zugang bestand die vollständige Projektprüfung.
+  Nach dem Kundenwechsel blieben die Nord-Schlüssel gesperrt.
+- `Local` und `Prepare` bestanden jeweils alle 13 Phasen und beide
+  Bereinigungen. Der Standalone-Test für Windows x64 liegt lokal unter
+  `tmp/library-lab/SieEncode.KeyLibraryLab.exe` (72028665 Byte).
+  SHA-256 `E5E0089464C554CB32064BD4771BD86655F1AAD294AE250864D25CCC28F2CBF0`.
+  Die vorherige Prüfdatei vom 26.12. wurde mit ihrer ursprünglichen
+  Prüfsumme getrennt aufbewahrt.
+- Nachweis mit einem Windows-Profil und getrennten Testprozessen.
+  Der Neustart des installierten Studios, zwei Windows-Profile und die
+  Kartenprüfung bleiben offen. Keine Verbindung zu RFiDGear oder SieTask.
+
 ## 27.12.2026 · Kundenfreigaben für überlappende Teams
 
 - [Beispiel mit acht Personen](../SCHLUESSELBIBLIOTHEK-1.0.md#wer-kann-ein-projekt-mit-der-schlüsselbibliothek-verwenden)

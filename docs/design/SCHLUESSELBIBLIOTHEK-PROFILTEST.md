@@ -32,8 +32,9 @@ für `win-x64` im lokalen Cache liegen. Der Build nutzt die vorhandene `NuGet.Co
 `Test-CI.ps1` führt auf Windows mit PowerShell 7 nur `Local` aus. `Prepare` ist für
 die spätere Gastprüfung gedacht. Die Datei liegt unter
 `tmp/library-lab/SieEncode.KeyLibraryLab.exe`. Die ausgegebene SHA-256 gehört zum
-genau geprüften Build. Nach einer Änderung des Tests, des Kerns oder der
-Windows-Schutzklasse neu vorbereiten. Prüfdateien und Anmeldedaten gehören
+genau geprüften Build. Nach Änderungen am Test, an der Kernbibliothek, der
+Projektvorschau in `RFiDGear.Builder.RfPrj` oder der Windows-Schutzklasse
+neu vorbereiten. Prüfdateien und Anmeldedaten gehören
 weder ins Repository noch in die Kollegenausgabe.
 
 ## Zwei echte lokale Konten im Windows-Gast
@@ -83,10 +84,27 @@ verhindert das erfolgreiche Testergebnis.
 | Phase | Erwartetes Ergebnis |
 | --- | --- |
 | 1–3 · Einladung und Registrierung | Das Mitglied stellt sein öffentliches Gerätezertifikat bereit. Die Hauptverwaltung legt zwei Testkunden an und vergibt Zugriff auf Nord. Die Registrierung prüft den öffentlichen Verwaltungsfingerabdruck. |
-| 4–5 · Erster Abruf | Falsche Zuordnung von Signatur zu Gerät und wiederholte Einreichung derselben Anfrage werden abgelehnt. Nur Nord lässt sich öffnen. Anzeigen ist erlaubt, Kopieren und ein vollständiger Verwaltungszugriff sind gesperrt. Das Projekt enthält ausschließlich Versionsverweise. |
-| 6–8 · Wechsel auf Süd | Vor dem Abgleich funktioniert der alte Nord-Bestand offline. Der lokale signierte Anzeigenachweis ist nach einem Neustart lesbar. Das Mitglied ruft den neuen Stand ab. |
-| 9–10 · Unterbrechung und neuer Prozess | Nach Übernahme der neuen Richtlinie bleibt die alte Datei gesperrt. Ein frischer Prozess setzt den empfangenen Auftrag ohne neue Einsendung fort. Nur Süd ist verfügbar, Anzeige, Nord-Projekt und Rückkehr zur alten Zentralrevision sind gesperrt. |
+| 4–5 · Erster Abruf | Falsche Zuordnung von Signatur zu Gerät und wiederholte Einreichung derselben Anfrage werden abgelehnt. Nur Nord lässt sich öffnen. Anzeigen ist erlaubt, Kopieren und ein vollständiger Verwaltungszugriff sind gesperrt. Das Teamprojekt speichert nur Schlüsselverweise mit festen Versionen. Das persönliche Projekt erhält einen eigenen Vault und einen anderen Empfänger. |
+| 6–8 · Wechsel auf Süd | Ein neuer Prozess kann vor dem Abgleich beide Projekte offline für die Projektprüfung öffnen. Die vertauschten Identitäten werden abgewiesen. Der signierte Anzeigenachweis bleibt lesbar. Das Mitglied ruft den neuen Stand ab. |
+| 9–10 · Unterbrechung und neuer Prozess | Nach Übernahme der neuen Richtlinie bleibt die alte Datei gesperrt. Ein frischer Prozess setzt den empfangenen Auftrag ohne neue Einsendung fort. Nur Süd ist verfügbar. Der Zugriff auf Schlüssel des Nord-Projekts, die Anzeige von Schlüsseln und die Rückkehr zur alten Zentralrevision sind gesperrt. |
 | 11–13 · Entzug und Recovery | Die Hauptverwaltung deaktiviert das Mitglied, vergleicht beide Kundenbestände mit dem expliziten Recovery-Zugang und stellt die Verwaltung aus einer verschlüsselten Testsicherung wieder her. Eine alte Offline-Kopie bleibt im Mitgliedsprofil lesbar. Ein neuer signierter Abruf wird abgewiesen. |
+
+### Was kann ich vor dem Entsperren sehen?
+
+Das Labor bereitet in einem neuen Prozess dieselbe lokale RFiDGear-Prüfliste
+vor wie Studio. Dabei sind die Dateien des persönlichen Vaults und der
+Schlüsselbibliothek exklusiv gesperrt. Beide gespeicherten Testprojekte
+ergeben vier Aufgaben. Geprüft werden die Kartenkennung, die Einstellungen
+der Anwendung, die Schlüsselanzahl und die Einstellungen einer Datei.
+Die Aufgaben werden nur geplant. RFiDGear wird dabei nicht gestartet.
+
+Für beide Projekte meldet die vollständige Projektprüfung zunächst fehlende
+Schlüssel beziehungsweise eine noch gesperrte Bibliothekszuordnung.
+Mit dem jeweils richtigen persönlichen Zugang bestehen beide Prüfungen.
+Nach dem Wechsel von Nord nach Süd lässt sich der Umfang des Nord-Projekts
+weiterhin anzeigen. Der Zugriff auf die Nord-Schlüssel bleibt gesperrt.
+
+### Bereinigung und Nachweis
 
 Die beiden letzten Schritte `member-clean` und `lead-clean` entfernen die eigenen
 markierten Testordner. Der Gastlauf entfernt zusätzlich die kopierten
