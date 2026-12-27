@@ -113,14 +113,14 @@ public partial class MainWindow
         WorkplaceReloadButton.IsEnabled = !workplaceBusy && savedWorkplace?.Projects == ProjectsDirectoryText.Text.Trim()
             && savedWorkplace?.Profiles == ProfilesDirectoryText.Text.Trim();
         WorkplaceTab.Tag = changed ? "Pending" : null;
-        OpenRFiDGearSettingsButton.IsEnabled = !readerSetupBusy && !RuntimeChanged && rfidgearCapabilities is not null;
-        WorkplaceReaderCheckButton.IsEnabled = !readerSetupBusy && !RuntimeChanged && !string.IsNullOrEmpty(savedWorkplace?.Runtime);
-        WorkplaceReaderSteps.Visibility = ShowWhen(!string.IsNullOrEmpty(savedWorkplace?.Runtime));
+        OpenRFiDGearSettingsButton.IsEnabled = !readerSetupBusy && !RuntimeChanged && (OfficialHostAvailable || !detectInstalledHost && rfidgearCapabilities is not null);
+        WorkplaceReaderCheckButton.IsEnabled = !readerSetupBusy && !RuntimeChanged;
+        WorkplaceReaderSteps.Visibility = Visibility.Visible;
         WorkplaceChangeState.Foreground = workplaceError is not null ? Brushes.Firebrick :
             changed || workplaceBusy ? Brushes.SaddleBrown : (Brush)FindResource("MutedTextBrush");
         WorkplaceChangeState.Text = workplaceError ??
             (workplaceBusy ? (changed ? "Ungespeichert. " : "") + "Ordner und Programm erst nach Abschluss des Stationsvorgangs ändern." :
-             RuntimeChanged ? "Programmdatei geändert. Erst nach dem Speichern aktiv." :
+             RuntimeChanged ? "Abweichende Programmdatei. Bitte die Eingabe zurücksetzen." :
              changed ? "Ungespeicherte Eingaben. Die bisherigen Ordner gelten weiter." :
              "Gespeichert für dieses Windows-Konto.");
         NavSettingsButton.ToolTip = changed ? "Ungespeicherte Eingaben unter „Ordner und Leser“." :
@@ -144,6 +144,7 @@ public partial class MainWindow
         try
         {
             var fields = WorkplaceInputs();
+            if (RuntimeChanged) throw new InvalidOperationException("Die Programmdatei wird ausschließlich über die Originalinstallation ermittelt.");
             var candidate = new BuilderSettings
             {
                 ExpertMode = ExpertModeToggle.IsChecked == true,
@@ -190,6 +191,7 @@ public partial class MainWindow
 
     private void PresentRuntime(RFiDGearCapabilityReport? report, bool preview)
     {
+        if (!preview && report is null) { ShowOfficialInstallation(); return; }
         var prefix = preview ? "Vorschau · " : "";
         if (report is null)
         {
@@ -211,22 +213,20 @@ public partial class MainWindow
 
     private void UpdateRFiDGearVersion()
     {
-        var path = settings.RFiDGear.ExecutablePath;
         rfidgearCapabilities = null;
         stationReader = null;
-        try
-        {
-            if (File.Exists(path) && string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                rfidgearCapabilities = new RFiDGearCapabilityInspector().Inspect(path);
-                stationReader = RFiDGearSettingsInspection.Inspect();
-            }
-        }
-        finally { PresentActiveReader(); }
+        PresentActiveReader();
     }
 
     private void PresentActiveReader()
     {
+        if (rfidgearCapabilities is null)
+        {
+            ShowOfficialInstallation();
+            RefreshOperationButtons();
+            UpdatePilotOverview();
+            return;
+        }
         PresentRuntime(rfidgearCapabilities, false);
         var usable = rfidgearCapabilities?.Has(RFiDGearCapabilityId.CustomProjectFile) == true;
         if (!usable) WorkplaceRuntime.IsExpanded = true;

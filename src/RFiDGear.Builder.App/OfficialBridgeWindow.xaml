@@ -33,7 +33,7 @@
         <TextBlock TextWrapping="Wrap" Margin="0,6,0,10"
                    Text="Studio öffnet RFiDGear sichtbar und fragt den Status ab. Die externe Steuerung bleibt bis zum Schließen von RFiDGear aktiv."/>
         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
-                   Text="Studio überträgt weder Projekt noch Schlüssel. Die Kartenstationen verwenden weiterhin SieEncode.Runtime."/>
+                   Text="Dieser Test sendet weder Projekte noch Schlüssel. Die einmalige Readerabfrage erfolgt getrennt unter „Karten untersuchen“."/>
         <CheckBox x:Name="Prepared" IsEnabled="False" Checked="Prepared_Changed" Unchecked="Prepared_Changed"
                   Margin="0,18,0,10" VerticalContentAlignment="Top">
           <TextBlock TextWrapping="Wrap" Margin="5,0,4,0"

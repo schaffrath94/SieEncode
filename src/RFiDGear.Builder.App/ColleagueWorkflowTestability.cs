@@ -173,7 +173,7 @@ public partial class MainWindow
         finally { CloseScreen(); }
 
         // Recreate the window against the same saved files without reseeding the settings or the profile.
-        screen = new MainWindow("Home", store, trustDirectory, Identities, detectBundledRuntime: false);
+        screen = new MainWindow("Home", store, trustDirectory, Identities, detectInstalledHost: false);
         string session;
         try
         {

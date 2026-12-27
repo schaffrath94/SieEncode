@@ -76,7 +76,7 @@ public sealed class EnvironmentCheckService
             Directory.Exists(root) ? "Verzeichnis ist lesbar." : "Verzeichnis fehlt.", root);
         CheckFile(Path.Combine(root, "VERSION"), "Builder", "Versionsdatei", checks);
         CheckFile(request.LauncherPath, "Builder", "Startdatei", checks);
-        if (File.Exists(request.LauncherPath))
+        if (File.Exists(request.LauncherPath) && Path.GetExtension(request.LauncherPath).Equals(".cmd", StringComparison.OrdinalIgnoreCase))
         {
             var bytes = File.ReadAllBytes(request.LauncherPath);
             var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
@@ -148,22 +148,27 @@ public sealed class EnvironmentCheckService
     {
         var path = Full(executable);
         if (!File.Exists(path)) { Add(checks, Error, "RFiDGear", "Programmdatei", "RFiDGear.exe fehlt oder ist nicht konfiguriert.", path); return; }
-        var report = new RFiDGearCapabilityInspector().Inspect(path);
-        Add(checks, string.IsNullOrWhiteSpace(report.Error) ? Ok : Error, "RFiDGear", "Programmdatei",
-            string.IsNullOrWhiteSpace(report.Error) ? $"Binär lesbar; Version {report.Version.ProductVersion ?? "unbekannt"}." : report.Error!, path);
-        foreach (var capability in report.Capabilities)
+        if (!OperatingSystem.IsWindows() || !string.Equals(path, OfficialBridgeInspector.InstalledImage, StringComparison.OrdinalIgnoreCase))
         {
-            var required = capability.Id == RFiDGearCapabilityId.CustomProjectFile;
-            var status = capability.State == RFiDGearCapabilityState.Available ? Ok : required ? Error : Warning;
-            Add(checks, status, "RFiDGear-Fähigkeit", capability.Name, capability.State.ToString(), capability.Evidence);
+            Add(checks, Error, "RFiDGear", "Programmdatei", "Nur die separate Originalinstallation wird geprüft.", "");
+            return;
+        }
+        try
+        {
+            var files = OfficialBridgeInspector.InspectInstallationAsync().GetAwaiter().GetResult();
+            Add(checks, Ok, "RFiDGear", "Paketdateien", $"Original {files.Version} · {files.ProgramFiles + files.SharedExtensionFiles} Dateien geprüft.",
+                files.ProgramTreeSha256);
+        }
+        catch
+        {
+            Add(checks, Error, "RFiDGear", "Paketdateien", "Geprüfte Originalfassung nicht bestätigt.", "");
         }
     }
 
     private static void CheckReaderAndLogs(List<EnvironmentCheckItem> checks)
     {
-        var reader = RFiDGearSettingsInspection.Inspect();
-        Add(checks, reader.IsConfigured ? Ok : Warning, "RFiDGear", "Reader-Konfiguration",
-            reader.IsConfigured ? $"Provider {reader.Provider}; Port {reader.Port}; Reader {reader.ReaderName}." : reader.Error ?? "Kein Reader konfiguriert.", reader.SettingsPath);
+        Add(checks, Warning, "RFiDGear", "Kartenaktionen", "Der Umgebungstest prüft keine Verbindung und erteilt keine Kartenfreigabe.",
+            "Einmalige Readerabfrage unter „Karten untersuchen“.");
         var logDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RFiDGear", "log");
         if (!Directory.Exists(logDirectory)) Add(checks, Warning, "RFiDGear", "Logverzeichnis", "Noch kein Logverzeichnis vorhanden.", logDirectory);
         else

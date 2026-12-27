@@ -173,10 +173,10 @@
             <Border Style="{StaticResource CardBorder}" Padding="14">
               <StackPanel>
                 <DockPanel LastChildFill="True">
-                  <Button x:Name="TestAnalyzeCardButton" Content="Transponder analysieren" Click="AnalyzeCardWithoutProject_Click" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}"/>
+                  <Button x:Name="TestAnalyzeCardButton" Content="Transponder erkennen" Click="AnalyzeCardWithoutProject_Click" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}"/>
                   <StackPanel Margin="4,0,14,0" VerticalAlignment="Center">
                     <TextBlock Text="Transponder untersuchen" FontSize="18" FontWeight="SemiBold"/>
-                    <TextBlock Text="Eine Karte auflegen. Die Analyse liest nur und benötigt kein Projekt." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Text="Einmalige Readerabfrage im separat installierten RFiDGear. Ein Projekt oder Schlüssel wird dafür nicht benötigt." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <TextBlock x:Name="TestReaderHint" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="4,6,4,0"/>
@@ -187,7 +187,7 @@
                     <TextBlock x:Name="TestInspectionSummary" Text="Nur eine vollständige Inventur zeigt, ob die Karte Anwendungen enthält. Unlesbar bedeutet nie leer." Margin="0,5,0,0" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TestInventoryOverview" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                     <TextBlock Text="Als Nächstes" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Margin="0,10,0,1"/>
-                    <TextBlock x:Name="TestInspectionNextAction" Text="Für einen Projektvergleich zuerst die Prüfvorlage kontrollieren. Die unabhängige Analyse benötigt kein Projekt." TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TestInspectionNextAction" Text="Eine freigegebene Testkarte auflegen und „Transponder erkennen“ wählen. Die Inventur der Anwendungen steht noch aus." TextWrapping="Wrap"/>
                     <WrapPanel Margin="-4,4,0,-4">
                       <Button x:Name="TestDeepAnalyzeButton" Content="Application genauer lesen" Click="DeepAnalyzeApplication_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Nur nach vollständiger AID-Erkennung verfügbar. Fordert bei geschützten Applications den passenden Leseschlüssel an. Schreibt nichts."/>
                       <Button x:Name="TestOpenRecognitionResultButton" Content="Letzten Lesebericht öffnen" Click="OpenLatestTestReport_Click" IsEnabled="False" Visibility="Collapsed"/>
@@ -201,6 +201,7 @@
                 <TextBlock x:Name="TestProjectInfo" Text="Kein Projekt ausgewählt. Projekt wählen, eine Zeile markieren und mit „← Zurück“ hierher zurückkehren." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <WrapPanel>
                   <Button x:Name="TestChooseProjectButton" Content="Projekt wählen" Tag="Projects" Click="Navigate_Click"/>
+                  <Button x:Name="TestPreviewPlanButton" Content="Prüfumfang anzeigen" Click="PreviewStationPlan_Click" IsEnabled="False"/>
                   <Button x:Name="TestProjectRecognitionButton" Content="Struktur mit Projekt vergleichen" Click="TestProjectRecognition_Click" IsEnabled="False"/>
                 </WrapPanel>
                 <Expander x:Name="TestProjectFileActions" Header="Dateien, Einstellungen und Abnahmeplan" Margin="4,6,4,0" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}">
@@ -957,25 +958,22 @@
                     <StackPanel>
                       <TextBlock x:Name="RFiDGearReaderText" Foreground="{StaticResource TextBrush}" Margin="4,0,4,4" TextWrapping="Wrap" FontWeight="SemiBold"/>
                       <StackPanel x:Name="WorkplaceReaderSteps">
-                        <TextBlock Style="{StaticResource SetupNote}" Text="In RFiDGear Anbieter und bei Bedarf Port wählen, speichern und RFiDGear schließen. Anschließend die Konfiguration hier neu prüfen."/>
+                        <TextBlock Style="{StaticResource SetupNote}" Text="In RFiDGear den Reader einrichten, speichern und das Programm schließen. Den Verbindungstest unter „Transponder untersuchen“ starten."/>
                         <WrapPanel>
                           <Button x:Name="OpenRFiDGearSettingsButton" Content="Reader-Einstellungen in RFiDGear öffnen" Click="OpenRFiDGearSettings_Click"/>
-                          <Button x:Name="WorkplaceReaderCheckButton" Content="Leserkonfiguration neu prüfen" Click="RefreshReaderSetup_Click"
-                                  ToolTip="Prüft die aktive Programmdatei und die gespeicherte Leserkonfiguration. Keine Kartenaktion."/>
+                          <Button x:Name="WorkplaceReaderCheckButton" Content="Installation prüfen" Click="RefreshReaderSetup_Click"
+                                  ToolTip="Prüft die Dateien der Originalinstallation. Startet weder das Programm noch den Reader."/>
                         </WrapPanel>
                       </StackPanel>
                       <Expander x:Name="WorkplaceRuntime" Header="RFiDGear-Integration" Margin="5,8,0,0">
                         <StackPanel Margin="4,8,0,0">
                           <DockPanel>
                             <Label DockPanel.Dock="Left" Content="Programmdatei" Target="{Binding ElementName=RFiDGearExecutableText}" VerticalAlignment="Center"/>
-                            <Button x:Name="WorkplaceBrowseRuntimeButton" DockPanel.Dock="Right" Content="Datei wählen" Click="BrowseRFiDGear_Click"/>
-                            <TextBox x:Name="RFiDGearExecutableText" AutomationProperties.Name="RFiDGear-Programmdatei"/>
+                            <TextBox x:Name="RFiDGearExecutableText" AutomationProperties.Name="RFiDGear-Programmdatei" IsReadOnly="True"/>
                           </DockPanel>
-                          <Button x:Name="UseBundledRuntimeButton" Content="Gebündelte SieEncode Runtime verwenden" Click="UseBundledRuntime_Click"
-                                  HorizontalAlignment="Left" ToolTipService.ShowOnDisabled="True" ToolTip="Wählt die mit dem Installer gelieferte Runtime aus. Anschließend Einstellungen speichern."/>
                           <TextBlock x:Name="RFiDGearVersionText" TextWrapping="Wrap" Margin="4,6,4,0"/>
                           <TextBlock x:Name="RFiDGearEvidenceText" Style="{StaticResource SetupNote}"/>
-                          <Expander x:Name="SettingsCapabilityDetails" Header="Technische Fähigkeitsmatrix · Experten" Margin="4,8,4,0"><StackPanel><TextBlock Text="SieEncode prüft die verfügbaren Funktionen anhand der Programmdateien." Margin="4,6,4,5" TextWrapping="Wrap"/><DataGrid x:Name="RFiDGearCapabilitiesGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="270"><DataGrid.Columns><DataGridTextColumn Header="Fähigkeit" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Nachweis" Binding="{Binding Evidence}" Width="3*"/></DataGrid.Columns></DataGrid></StackPanel></Expander>
+                          <Expander x:Name="SettingsCapabilityDetails" Header="Technische Fähigkeitsmatrix · Experten" Margin="4,8,4,0"><StackPanel><TextBlock Text="Die Dateiprüfung belegt die Paketversion. Jede Kartenfunktion braucht einen eigenen Nachweis." Margin="4,6,4,5" TextWrapping="Wrap"/><DataGrid x:Name="RFiDGearCapabilitiesGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" MaxHeight="270"><DataGrid.Columns><DataGridTextColumn Header="Fähigkeit" Binding="{Binding Name}" Width="2*"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Nachweis" Binding="{Binding Evidence}" Width="3*"/></DataGrid.Columns></DataGrid></StackPanel></Expander>
                         </StackPanel>
                       </Expander>
                     </StackPanel>

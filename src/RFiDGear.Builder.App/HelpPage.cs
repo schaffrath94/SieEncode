@@ -14,7 +14,7 @@ public partial class MainWindow
         if (!settings.ExpertMode) return;
         try
         {
-            if (CurrentTrackedLaunch() is not null)
+            if (operationStartInProgress || CurrentTrackedLaunch() is not null)
                 throw new InvalidOperationException("Bitte zuerst den laufenden Kartenvorgang beenden.");
             var saved = selectedProject is not null && selectedProject == stationProject ? stationSource : selectedProject;
             new OfficialBridgeWindow(saved, projectsDirectory, profileStore) { Owner = this }.ShowDialog();
@@ -34,7 +34,7 @@ public partial class MainWindow
                 settings.RFiDGear.ExecutablePath,
                 Path.Combine(AppContext.BaseDirectory, "assets", "profiles"),
                 Path.Combine(AppContext.BaseDirectory, "assets", "task-shells"),
-                Path.Combine(root, "START_SieEncode.cmd"),
+                File.Exists(Path.Combine(root, "SieEncode.exe")) ? Path.Combine(root, "SieEncode.exe") : Path.Combine(root, "START_SieEncode.cmd"),
                 [Path.Combine(root, "README.md"), Path.Combine(root, "PARITY.md"), Path.Combine(root, "MIGRATION.md"), Path.Combine(root, "RUNTIME.md"), Path.Combine(root, "docs", "GRUNDPROFILE.md"), Path.Combine(root, "docs", "HARDWARE-ABNAHME.md"), Path.Combine(root, "docs", "OFFLINE-GRUPPEN-SCHNELLSTART.md")]);
             var reportDirectory = Path.Combine(Path.GetDirectoryName(settingsStore.SettingsPath)!, "reports", "environment");
             lastEnvironmentCheck = new EnvironmentCheckService().CreateReport(request, reportDirectory);

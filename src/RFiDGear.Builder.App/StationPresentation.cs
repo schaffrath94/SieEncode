@@ -138,7 +138,7 @@ public partial class MainWindow
         if (current && preparedSession is not null && !coding && !running && !tracked)
             PresentPreparedData(preparedSession, safety);
 
-        var reader = !autorun ? "Automatische Prüfung nicht verfügbar. Unter „Einstellungen“ → „Ordner und Leser“ die RFiDGear-Integration prüfen."
+        var reader = !autorun && rfidgearCapabilities is null ? OfficialReaderHint : !autorun ? "Automatische Prüfung nicht verfügbar. Unter „Einstellungen“ → „Ordner und Leser“ die RFiDGear-Integration prüfen."
             : stationReader?.IsConfigured == true ? $"Reader eingerichtet · {stationReader.Provider} · Verbindung ungeprüft"
             : "Unter „Einstellungen“ → „Ordner und Leser“ den Reader in RFiDGear auswählen und die Konfiguration neu prüfen.";
         StationReaderHint.Text = reader;
@@ -146,7 +146,7 @@ public partial class MainWindow
             : tracked ? "RFiDGear ist noch offen. Zuerst den Lauf abschließen."
             : prepared || coding ? "In „Karten kodieren“ zuerst den bereitgestellten Datensatz abschließen."
             : reader;
-        TestAnalyzeCardButton.Style = (Style)(operationAvailable && autorun
+        TestAnalyzeCardButton.Style = (Style)(operationAvailable && (OfficialHostAvailable || autorun)
             ? FindResource("PrimaryButton") : FindResource(typeof(Button)));
     }
 
@@ -183,7 +183,8 @@ public partial class MainWindow
         TestProjectInfo.Text = entry is null
             ? "„Projekt wählen“, eine Zeile in der Bibliothek markieren und mit „← Zurück“ hierher zurückkehren."
             : $"Prüfvorlage · {entry.Name} · {entry.BaseProfile}\n" +
-              (!entry.CanOpenStation ? "Für diese Prüfung wird ein einsatzbereites Kodierprojekt benötigt."
+              (!autorun && rfidgearCapabilities is null ? "Der Prüfumfang lässt sich lokal anzeigen. Für den Kartenvergleich fehlen noch die vollständigen Inventuren in RFiDGear."
+              : !entry.CanOpenStation ? "Für diese Prüfung wird ein einsatzbereites Kodierprojekt benötigt."
               : !available ? "Zuerst den laufenden Vorgang in SieEncode abschließen."
               : !autorun ? "RFiDGear unter „Einstellungen“ → „Ordner und Leser“ prüfen."
               : !TestProjectRecognitionButton.IsEnabled ? "Dieser Projektstand hat keine vollständige Erkennung. Die verfügbaren Einzelprüfungen stehen unten."

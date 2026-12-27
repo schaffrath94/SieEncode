@@ -19,7 +19,7 @@ namespace RFiDGear.Builder.App;
 public partial class MainWindow : Window
 {
     private static readonly string Version = AppIdentity.DisplayVersion;
-    private readonly bool detectBundledRuntime;
+    private readonly bool detectInstalledHost;
     private readonly string startupPage;
     private readonly BuilderSettingsStore settingsStore;
     private ProfileStore profileStore;
@@ -80,12 +80,12 @@ public partial class MainWindow : Window
     }
 
     internal MainWindow(string startupPage, BuilderSettingsStore startupSettingsStore, string? groupTrustDirectory = null,
-        Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null, bool detectBundledRuntime = true)
+        Func<IReadOnlyList<WindowsVaultIdentity>>? identityProvider = null, bool detectInstalledHost = true)
     {
         listPersonalIdentities = identityProvider ?? WindowsVaultIdentityService.List;
         localGroupTrustDirectory = Path.GetFullPath(groupTrustDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SieEncode", "GroupTrust"));
         this.startupPage = startupPage;
-        this.detectBundledRuntime = detectBundledRuntime;
+        this.detectInstalledHost = detectInstalledHost;
         InitializeComponent();
         // WPF picks the smallest ICO frame by default, which blurs at sidebar size.
         AppBrandIcon.Source = (Icon as System.Windows.Media.Imaging.BitmapFrame)?.Decoder?.Frames
@@ -125,7 +125,7 @@ public partial class MainWindow : Window
         RunStartupModeSelfTest();
         if (pages.Count != 11 || pages.Values.Any(page => page is null) || TutorialButton is null || HomeAnalyzeCardButton is null || HomePilotSetupState is null || HomePilotProjectState is null || HomePilotVaultState is null || HomePilotStationState is null) throw new InvalidOperationException("Navigationsseiten, Schnellstart, projektlose Analyse oder UI-Tutorial sind unvollständig.");
         if (TestAnalyzeCardButton is null || TestDeepAnalyzeButton is null || TestOpenRecognitionResultButton is null || TestProjectRecognitionButton is null || TestProjectTransportButton is null || TestProjectProductiveButton is null || TestProjectAcceptanceButton is null || TestHardwarePlanButton is null || TestRefreshOperationButton is null || TestCloseRFiDGearButton is null || TestFormatCardButton is null || TestAnalysisInfo is null || TestAnalysisTree is null || TestProjectInfo is null) throw new InvalidOperationException("Teststation ist unvollständig.");
-        if (StationFieldsControl is null || StationPrepareButton is null || StationOpenRFiDGearButton is null || StationStartAutoModeButton is null || StationCheckReadbacksButton is null || StationMasteringManualButton is null || StationApplicationAcceptanceButton is null || StationExtensionRollbackButton is null || StationRefreshOperationButton is null || StationCloseRFiDGearButton is null || StationOpenPreflightResultButton is null || StationReadProjectContentButton is null || StationMode is null || StationSeriesField is null || StationHistoryGrid is null || StationRetryButton is null || StationDiagnosticButton is null || StationTaskOutcomesGrid is null || StationRunEvidenceInfo is null || StationGuidanceBorder is null || StationGuidanceTitle is null || StationGuidanceExplanation is null || StationGuidanceNextAction is null || StationGuidanceEvidence is null || StationCardStep is null || StationSeriesStep is null || StationCodingStep is null || StationCompletionStep is null || StationProjectFolderButton is null || HardwareAcceptancePlanButton is null || RFiDGearReaderText is null || RFiDGearCapabilitiesGrid is null || RFiDGearEvidenceText is null || UseBundledRuntimeButton is null) throw new InvalidOperationException("Kodiersitzungs-/Capability-Bedienelemente sind unvollständig.");
+        if (StationFieldsControl is null || StationPrepareButton is null || StationOpenRFiDGearButton is null || StationStartAutoModeButton is null || StationCheckReadbacksButton is null || StationMasteringManualButton is null || StationApplicationAcceptanceButton is null || StationExtensionRollbackButton is null || StationRefreshOperationButton is null || StationCloseRFiDGearButton is null || StationOpenPreflightResultButton is null || StationReadProjectContentButton is null || StationMode is null || StationSeriesField is null || StationHistoryGrid is null || StationRetryButton is null || StationDiagnosticButton is null || StationTaskOutcomesGrid is null || StationRunEvidenceInfo is null || StationGuidanceBorder is null || StationGuidanceTitle is null || StationGuidanceExplanation is null || StationGuidanceNextAction is null || StationGuidanceEvidence is null || StationCardStep is null || StationSeriesStep is null || StationCodingStep is null || StationCompletionStep is null || StationProjectFolderButton is null || HardwareAcceptancePlanButton is null || RFiDGearReaderText is null || RFiDGearCapabilitiesGrid is null || RFiDGearEvidenceText is null || TestPreviewPlanButton is null || !RFiDGearExecutableText.IsReadOnly) throw new InvalidOperationException("Kodiersitzungs-/Capability-Bedienelemente sind unvollständig.");
         if (HomeVaultButton is null || ProjectEditButton is null || ProjectOpenStationButton is null || EditorProjectName is null || EditorCardMode is null || EditorCardModeGuidance is null || EditorProductivePiccPanel is null || EditorSaveButton is null || EditorAnalyzeButton is null || EditorBuildButton is null || EditorProductiveKeys is null || EditorKeyGuidance is null || EditorGenerateKeysButton is null || EditorUnlockVaultButton is null || EditorSaveVaultButton is null || EditorManageVaultAccessButton is null || EditorAuditVaultButton is null || ImportLegacyButton is null || DeleteProjectButton is null || QuickStartCodingButton is null) throw new InvalidOperationException("Projekteditor-/Migrations-Bedienelemente sind unvollständig.");
         if (AnalysisEditorButton is null || AnalysisSelectedButton is null || AnalysisFilesGrid is null || AnalysisMasteringGrid is null || AnalysisCodingGrid is null || AnalysisIssuesGrid is null || AnalysisExportPdfButton is null || AnalysisOpenReportButton is null || AnalysisOpenFolderButton is null) throw new InvalidOperationException("Analyse-Bedienelemente sind unvollständig.");
         if (DiffLeftProject is null || DiffRightProject is null || DiffLeftProfile is null || DiffRightProfile is null || DiffGrid is null || DiffOpenReportButton is null || DiffOpenFolderButton is null) throw new InvalidOperationException("Vergleichs-Bedienelemente sind unvollständig.");
@@ -164,16 +164,6 @@ public partial class MainWindow : Window
             throw new InvalidOperationException($"Fenstertitel entspricht nicht dem Startmodus: erwartet '{expectedTitle}', erhalten '{Title}'.");
     }
 
-    private void ConfigureBundledRuntimeWhenUnset()
-    {
-        var bundledRuntime = detectBundledRuntime ? FindBundledRuntime() : null;
-        UseBundledRuntimeButton.Visibility = ShowWhen(bundledRuntime is not null);
-        if (!string.IsNullOrWhiteSpace(settings.RFiDGear.ExecutablePath) || bundledRuntime is null ||
-            File.Exists(projectsDirectory) || File.Exists(settings.Profiles.Directory) || File.Exists(settings.VaultBackup.Directory)) return;
-        settings.RFiDGear.ExecutablePath = bundledRuntime;
-        settingsStore.Save(settings, createProjectsDirectory: false);
-    }
-
     private ProfileStore CreateProfileStore(BuilderSettings currentSettings)
     {
         var root = settingsStore.ProfilesDirectoryPath(currentSettings);
@@ -181,23 +171,13 @@ public partial class MainWindow : Window
             Path.Combine(root, "customer"), baseDirectory: Path.Combine(root, "base"));
     }
 
-    private static string? FindBundledRuntime()
-    {
-        var candidates = new[]
-        {
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Runtime", "SieEncode.Runtime.exe")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Runtime", "SieEncode.Runtime.exe")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Runtime", "RFiDGear.exe")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Runtime", "RFiDGear.exe"))
-        };
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
         {
             settings = settingsStore.Load();
+            // Old settings must never redirect a station to an executable supplied by a project or a previous installer.
+            settings.RFiDGear.ExecutablePath = DiscoverInstalledHost();
             suppressOperatingModeChange = true;
             ExpertModeToggle.IsChecked = settings.ExpertMode;
             suppressOperatingModeChange = false;
@@ -205,7 +185,6 @@ public partial class MainWindow : Window
             profileStore = CreateProfileStore(settings);
             projectsDirectory = ProjectPaths.ResolveLibrary(settings.Projects.Directory, AppContext.BaseDirectory);
             InitializeWorkplaceFolders();
-            ConfigureBundledRuntimeWhenUnset();
             DisplaySavedWorkplace();
             SettingsPathText.Text = "Einstellungsdatei: " + settingsStore.SettingsPath;
             RefreshProjects();
@@ -591,7 +570,8 @@ public partial class MainWindow : Window
         DeleteProjectButton.IsEnabled = !entry.ArtifactOnly;
         ProjectPreflightPanel.Visibility = Visibility.Collapsed;
         ProjectActionScroll.ScrollToTop();
-        QuickStartCodingButton.IsEnabled = !entry.ArtifactOnly;
+        QuickStartCodingButton.IsEnabled = false;
+        QuickStartCodingButton.ToolTip = BridgeWriteBlocked;
         CurrentProject.Text = entry.Name + " · " + entry.Kind;
         AcceptanceProject.Text = entry.Name;
         AcceptancePath.Text = entry.ProjectDirectory;
@@ -949,7 +929,8 @@ public partial class MainWindow : Window
     private void RefreshOperationButtons()
     {
         bool Has(RFiDGearOperationKind kind) => StationIsCurrent && operationCatalog?.Find(kind) is not null;
-        var executable = File.Exists(settings.RFiDGear.ExecutablePath);
+        // The historical capability simulation is isolated from the installed application.
+        var executable = !detectInstalledHost && File.Exists(settings.RFiDGear.ExecutablePath);
         var projectLaunch = executable && rfidgearCapabilities?.Has(RFiDGearCapabilityId.CustomProjectFile) == true;
         var autorun = executable && rfidgearCapabilities?.Has(RFiDGearCapabilityId.AutorunOnce) == true;
         var editable = selectedProject is { ArtifactOnly: false };
@@ -969,7 +950,8 @@ public partial class MainWindow : Window
         StationMasteringAutoButton.IsEnabled = libraryStationBasis is null && operationAvailable && autorun && editable &&
             Has(RFiDGearOperationKind.MasteringAutorun) && extensionAllowed;
         StationPreflightTransportButton.IsEnabled = operationAvailable && autorun && Has(RFiDGearOperationKind.CardPreflightTransport);
-        StationRecognitionButton.IsEnabled = operationAvailable && autorun && Has(RFiDGearOperationKind.CardRecognitionReadOnly);
+        StationRecognitionButton.IsEnabled = operationAvailable && (OfficialHostAvailable && StationIsCurrent ||
+            autorun && Has(RFiDGearOperationKind.CardRecognitionReadOnly));
         StationReadProjectContentButton.IsEnabled = operationAvailable && autorun && inspectionWithProject &&
             lastCardRecognitionReport?.Report is { ExpectedApplicationIds.Count: > 0 } recognition &&
             DescribeCardInspection(recognition).Complete &&
@@ -991,7 +973,8 @@ public partial class MainWindow : Window
         StationCloseRFiDGearButton.IsEnabled = !running && trackedProcessRunning;
         TestRefreshOperationButton.IsEnabled = StationRefreshOperationButton.IsEnabled;
         TestCloseRFiDGearButton.IsEnabled = StationCloseRFiDGearButton.IsEnabled;
-        TestAnalyzeCardButton.IsEnabled = operationAvailable && autorun;
+        TestAnalyzeCardButton.IsEnabled = operationAvailable && (OfficialHostAvailable || autorun);
+        TestPreviewPlanButton.IsEnabled = operationAvailable && selectedProject is { ArtifactOnly: false };
         TestFormatCardButton.IsEnabled = settings.ExpertMode && operationAvailable && autorun;
         TestDeepAnalyzeButton.IsEnabled = operationAvailable && autorun &&
             rfidgearCapabilities?.Has(RFiDGearCapabilityId.ApplicationFileInventory) == true &&
@@ -1032,7 +1015,7 @@ public partial class MainWindow : Window
     private async void MasteringManual_Click(object sender, RoutedEventArgs e) => await StartOperationAsync(RFiDGearOperationKind.MasteringManual);
     private async void MasteringAuto_Click(object sender, RoutedEventArgs e) => await StartOperationAsync(RFiDGearOperationKind.MasteringAutorun);
     private async void CardPreflightTransport_Click(object sender, RoutedEventArgs e) => await StartOperationAsync(RFiDGearOperationKind.CardPreflightTransport);
-    private async void CardRecognition_Click(object sender, RoutedEventArgs e) => await StartOperationAsync(RFiDGearOperationKind.CardRecognitionReadOnly);
+    private async void CardRecognition_Click(object sender, RoutedEventArgs e) => await ScanOfficialReaderAsync(fromStation: true);
     private async void ReadProjectCardContent_Click(object sender, RoutedEventArgs e)
     {
         if (!inspectionWithProject || lastCardRecognitionReport?.Report is not { ExpectedApplicationIds.Count: > 0 } report ||
@@ -1048,7 +1031,7 @@ public partial class MainWindow : Window
         var kind = operationCatalog?.Find(preferred) is not null ? preferred : fallback;
         await StartOperationAsync(kind);
     }
-    private async void AnalyzeCardWithoutProject_Click(object sender, RoutedEventArgs e) => await StartStandaloneCardRecognitionAsync();
+    private async void AnalyzeCardWithoutProject_Click(object sender, RoutedEventArgs e) => await ScanOfficialReaderAsync(fromStation: false);
 
     private async void TestProjectRecognition_Click(object sender, RoutedEventArgs e)
     {
@@ -1324,57 +1307,13 @@ public partial class MainWindow : Window
         finally { EndOperationStart(); }
     }
 
-    private async Task StartStandaloneCardRecognitionAsync()
+    private bool TryBeginOperationStart(bool coding = false, bool originalReader = false)
     {
-        if (!TryBeginOperationStart()) return;
-        RFiDGearHostRunV1? pendingOperationHostRun = null;
-        try
+        if (!originalReader && detectInstalledHost)
         {
-            RequireNoRunningRFiDGear("Eine Transponderanalyse kann nicht gestartet werden.");
-            if (!File.Exists(settings.RFiDGear.ExecutablePath)) throw new FileNotFoundException("RFiDGear Runtime ist nicht konfiguriert.", settings.RFiDGear.ExecutablePath);
-            var capabilities = new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath);
-            if (!capabilities.Has(RFiDGearCapabilityId.AutorunOnce)) throw new InvalidOperationException("Die konfigurierte Runtime unterstützt keinen nachgewiesenen Einmallauf.");
-            var reader = RFiDGearSettingsInspection.Inspect();
-            if (!reader.IsConfigured) throw new InvalidOperationException("In RFiDGear ist kein Reader-Provider ausgewählt.");
-            if (MessageBox.Show(this,
-                "Die Analyse liest die vollständige AID-Liste, die frei lesbaren PICC-Rechte und prüft ausschließlich DES-/AES-Standard-PICC-Schlüssel. Sie schreibt und formatiert nichts. Geschützte Application- oder File-Einstellungen bleiben ohne passende Schlüssel ausdrücklich unbekannt. Jetzt starten?",
-                "Transponder ohne Projekt analysieren", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
-
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SieEncode", "CardAnalysis",
-                DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", System.Globalization.CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(root);
-            var shells = TaskShellLibrary.Load(Path.Combine(AppContext.BaseDirectory, "assets", "task-shells"));
-            var document = new SupportProjectFactory(shells).BuildStandaloneCardRecognition();
-            var projectPath = Path.Combine(root, "Standalone_CardRecognition_ReadOnly.rfPrj");
-            RfPrjArchive.Save(projectPath, document);
-            var operation = new RFiDGearOperationArtifact(RFiDGearOperationKind.CardRecognitionReadOnly,
-                "Projektlose Transponderanalyse", projectPath, true, false, true, document.Summarize());
-            operationWorkspaceDirectory = root;
-            pendingOperationHostRun = hostContractService.Begin(root, projectPath, "Projektlose Transponderanalyse",
-                RFiDGearHostModeV1.Autorun, operation.Tasks, capabilities, operation: HostOperation(operation.Kind));
-            BeginReading("Transponderanalyse", project: false);
-            operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation);
-            operationHostRun = pendingOperationHostRun;
-            _ = hostContractService.MarkRunning(operationHostRun, operationSession.Launch);
-            operationFinalized = false;
-            operationTimer.Start();
-            Navigate("TestStation");
-            StationState.Text = "TRANSPONDERANALYSE LÄUFT";
-            StationStateDetail.Text = $"Prozess {operationSession.Launch.ProcessId} · strikt lesend · ohne Projekt";
-            StationStateBorder.Background = System.Windows.Media.Brushes.LemonChiffon;
+            SetStatus(BridgeWriteBlocked, true);
+            return false;
         }
-        catch (Exception exception)
-        {
-            if (pendingOperationHostRun is not null && operationHostRun is null)
-                try { _ = hostContractService.FailStart(pendingOperationHostRun, "RFiDGear-Prozessstart"); } catch { }
-            if (pendingOperationHostRun is not null) ShowUnconfirmedOperation();
-            ShowError(exception);
-        }
-        finally { EndOperationStart(); }
-    }
-
-    private bool TryBeginOperationStart(bool coding = false)
-    {
         if (operationStartInProgress || waitingForExit is not null || (!coding && preparedSession is not null) ||
             operationSession is { Operation.Autorun: true } && !operationFinalized) return false;
         operationStartInProgress = true;
@@ -1826,9 +1765,8 @@ public partial class MainWindow : Window
             ResetStationTaskEvidence();
             StationSeriesStep.IsExpanded = false;
             StationMasteringStep.IsExpanded = false;
-            rfidgearCapabilities = File.Exists(settings.RFiDGear.ExecutablePath)
-                ? new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath) : null;
-            stationReader = rfidgearCapabilities is null ? null : RFiDGearSettingsInspection.Inspect();
+            // Preparing a data set does not authorize either a legacy EXE or a new host.
+            if (detectInstalledHost) { rfidgearCapabilities = null; stationReader = null; }
             StationCheckReadbacksButton.IsEnabled = false;
             SetStatus("Kodiersitzung vorbereitet: " + sessionDefinition.ProjectName);
         }
@@ -2447,67 +2385,6 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog() == true && !initialSetup)
                 SetStatus("Zentrale Team-Empfängerliste gespeichert: " + new TeamVaultRecipientStore(directory).Path);
             UpdateVaultSetupStatus(dialog.InvitationSaved);
-        }
-        catch (Exception exception) { ShowError(exception); }
-    }
-
-    private void BrowseRFiDGear_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Title = "RFiDGear.exe auswählen", Filter = "RFiDGear (RFiDGear.exe)|RFiDGear.exe|Programme (*.exe)|*.exe" };
-        if (File.Exists(RFiDGearExecutableText.Text)) dialog.InitialDirectory = Path.GetDirectoryName(RFiDGearExecutableText.Text);
-        if (dialog.ShowDialog(this) != true) return;
-        try { PreviewRuntime(dialog.FileName); }
-        catch (Exception exception) { ShowError(exception); }
-    }
-
-    private void UseBundledRuntime_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var bundledRuntime = FindBundledRuntime()
-                ?? throw new FileNotFoundException("Die gebündelte SieEncode Runtime wurde neben der Studio-Installation nicht gefunden.");
-            PreviewRuntime(bundledRuntime);
-            SetStatus("Gebündelte SieEncode Runtime ausgewählt · zum dauerhaften Übernehmen Einstellungen speichern.");
-        }
-        catch (Exception exception) { ShowError(exception); }
-    }
-
-    private void OpenRFiDGearSettings_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (readerSetupBusy) { SetStatus("Zuerst den Stationsvorgang abschließen.", true); return; }
-            if (RuntimeChanged)
-            {
-                OpenWorkplace_Click(sender, e);
-                WorkplaceRuntime.IsExpanded = true;
-                WorkplaceRuntime.BringIntoView();
-                SetStatus("Die neue Programmdatei zuerst speichern oder die Eingaben zurücksetzen.", true);
-                return;
-            }
-            var executable = settings.RFiDGear.ExecutablePath;
-            if (!File.Exists(executable) || !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                OpenWorkplace_Click(sender, e);
-                WorkplaceRuntime.IsExpanded = true;
-                WorkplaceRuntime.BringIntoView();
-                SetStatus("Zuerst die Programmdatei unter „RFiDGear-Integration“ auswählen und speichern.", true);
-                return;
-            }
-            Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(executable)! });
-            SetStatus("RFiDGear ohne Projekt geöffnet. Reader auswählen, Einstellung speichern und RFiDGear danach schließen.");
-        }
-        catch (Exception exception) { ShowError(exception); }
-    }
-
-    private void RefreshReaderSetup_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (RuntimeChanged || readerSetupBusy) return;
-            UpdateRFiDGearVersion();
-            SetStatus(stationReader is null ? "RFiDGear-Programmdatei fehlt. Einstellungen prüfen." :
-                "Leserkonfiguration neu geprüft. Keine Verbindung zu Leser oder Karte hergestellt.", stationReader is null);
         }
         catch (Exception exception) { ShowError(exception); }
     }

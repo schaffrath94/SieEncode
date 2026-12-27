@@ -14,8 +14,9 @@ public partial class MainWindow
             if (selectedProject is null) throw new InvalidOperationException("Bitte zuerst ein Projekt in der Projektbibliothek auswählen.");
             var preflight = RunSelectedPreflight();
             var operations = operationService.Inspect(selectedProject.ProjectDirectory);
-            var capabilities = new RFiDGearCapabilityInspector().Inspect(settings.RFiDGear.ExecutablePath);
-            var reader = RFiDGearSettingsInspection.Inspect();
+            var capabilities = RFiDGearCapabilityInspector.ForSeparateHost(settings.RFiDGear.ExecutablePath);
+            var reader = new RFiDGearReaderSettingsInfo("", false, "", "", "", false,
+                "Der aktuelle Readerzustand muss separat in RFiDGear geprüft werden.");
             var codingProject = Directory.Exists(selectedProject.ProjectDirectory)
                 ? Directory.EnumerateFiles(selectedProject.ProjectDirectory, "*_Kodierung.rfPrj", SearchOption.TopDirectoryOnly).SingleOrDefault() ?? ""
                 : "";

@@ -60,7 +60,15 @@ public partial class MainWindow
                 screen.ProfilesDirectoryText.Text != local.Profiles.Directory || screen.VaultBackupDirectoryText.Text != local.VaultBackup.Directory ||
                 screen.OpenRFiDGearSettingsButton.IsEnabled || screen.WorkplaceChanged)
                 throw new InvalidOperationException("Nicht erreichbare Arbeitsplatzpfade wurden verdeckt oder ersetzt.");
+            if (screen.settings.RFiDGear.ExecutablePath != "" || screen.RFiDGearExecutableText.Text != "" ||
+                !screen.RFiDGearExecutableText.IsReadOnly || screen.TestAnalyzeCardButton.IsEnabled ||
+                ConcurrentFileWriter.Capture(screen.settingsStore.SettingsPath) != snapshot)
+                throw new InvalidOperationException("Alter Programmpfad wurde aktiviert oder beim Start überschrieben.");
+            // A file in place of a directory still has to fail the save and restore the old UI mode.
+            var projects = screen.settings.Projects.Directory;
+            screen.settings.Projects.Directory = screen.settingsStore.SettingsPath;
             screen.ExpertModeToggle.IsChecked = true;
+            screen.settings.Projects.Directory = projects;
             if (screen.settings.ExpertMode || screen.ExpertModeToggle.IsChecked == true ||
                 screen.TestMaintenanceActions.Visibility != Visibility.Collapsed || ConcurrentFileWriter.Capture(screen.settingsStore.SettingsPath) != snapshot)
                 throw new InvalidOperationException("Fehlgeschlagener Ansichtswechsel verändert Modus oder Einstellungen.");
@@ -71,7 +79,7 @@ public partial class MainWindow
             if (screen.WorkplaceChanged || screen.WorkplaceFolderProblem.IsVisible ||
                 screen.settingsStore.Load().Profiles.Directory != originalProfiles || !Directory.Exists(originalBackup))
                 throw new InvalidOperationException("Arbeitsplatz konnte nach Pfadfehlern nicht wiederhergestellt werden.");
-            checks.Add("Einstieg · Nicht erreichbare Profil- und Sicherungsordner sichtbar. Fehlender Programmstand verhindert unbeabsichtigten Moduswechsel. Korrektur gespeichert.");
+            checks.Add("Einstieg · Nicht erreichbare Profil- und Sicherungsordner sichtbar. Alter EXE-Pfad ignoriert, Modus bei Speicherfehler beibehalten. Korrektur gespeichert.");
         }
         finally
         {
@@ -121,8 +129,8 @@ public partial class MainWindow
         Click(HomeWorkplaceButton);
         Check(PageSettings.SelectedItem == WorkplaceTab && Breadcrumb.Text == "Ordner und Leser" &&
             !WorkplaceSaveButton.IsEnabled && !WorkplaceRevertButton.IsEnabled && !OpenRFiDGearSettingsButton.IsEnabled &&
-            WorkplaceBrowseRuntimeButton.IsVisible && !WorkplaceReaderSteps.IsVisible &&
-            WorkplaceBrowseRuntimeButton.TranslatePoint(new Point(0, WorkplaceBrowseRuntimeButton.ActualHeight), WorkplaceScroll).Y <= WorkplaceScroll.ViewportHeight,
+            WorkplaceReaderCheckButton.IsVisible && RFiDGearExecutableText.IsReadOnly &&
+            WorkplaceReaderCheckButton.TranslatePoint(new Point(0, WorkplaceReaderCheckButton.ActualHeight), WorkplaceScroll).Y <= WorkplaceScroll.ViewportHeight,
             "Arbeitsplatz ohne Laufzeit bietet eine falsche Aktion an.");
         var original = WorkplaceInputs();
         var before = ConcurrentFileWriter.Capture(settingsStore.SettingsPath);
@@ -249,6 +257,65 @@ public partial class MainWindow
         Click(HomeStationButton);
         Check(field == stationFields.Single() && field.Value == "000123", "Stationsrückkehr lädt den Auftrag ein zweites Mal.");
         checks.Add("Einstieg · Ordner bewusst gespeichert und neu geladen. Ausgewähltes Projekt direkt geladen, Stationswerte bei Rückkehr erhalten.");
+
+        Check(!detectInstalledHost && !StationRecognitionButton.IsEnabled && !TestAnalyzeCardButton.IsEnabled,
+            "Ein isoliertes Fenster darf keinen echten Reader verwenden.");
+        var stored = ConcurrentFileWriter.Capture(settingsStore.SettingsPath);
+        syntheticReaderImage = active;
+        var requests = 0;
+        syntheticReaderScan = () =>
+        {
+            Check(!TestAnalyzeCardButton.IsEnabled && !StationRecognitionButton.IsEnabled && !QuickStartCodingButton.IsEnabled &&
+                !StationMasteringAutoButton.IsEnabled && !StationStartAutoModeButton.IsEnabled,
+                "Gleichzeitiger Start während der Readerabfrage möglich.");
+            requests++;
+            return requests switch
+            {
+                1 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.OneCard, 0x5000)),
+                2 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.NoCard)),
+                3 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.MultipleCards)),
+                _ => Task.FromException<OfficialReaderScan>(new IOException("private-fixture"))
+            };
+        };
+        try
+        {
+            settings.RFiDGear.ExecutablePath = DiscoverInstalledHost();
+            DisplaySavedWorkplace();
+            UpdateRFiDGearVersion();
+            Click(StationRecognitionButton);
+            Check(requests == 1 && StationState.Text == "EINE KARTE ERKANNT" &&
+                TestInspectionSummary.Text.Contains("unbekannt") && !StationMasteringAutoButton.IsEnabled &&
+                !StationApplicationAcceptanceButton.IsEnabled && !StationRecoveryTransportButton.IsEnabled &&
+                !StationStartAutoModeButton.IsEnabled && !StationOpenRFiDGearButton.IsEnabled &&
+                operationSession is null && lastCardRecognitionReport is null && field.Value == "000123",
+                "Readerabfrage hat eine Inventur oder Schreibfreigabe ersetzt.");
+            Click(NavTestStationButton);
+            Check(TestPreviewPlanButton.IsEnabled && !TestProjectRecognitionButton.IsEnabled && !TestFormatCardButton.IsEnabled &&
+                !TestProjectProductiveButton.IsEnabled && !TestDeepAnalyzeButton.IsEnabled,
+                "Projektvorschau und Kartenrechte nicht getrennt.");
+            Click(TestAnalyzeCardButton);
+            Check(TestInspectionState.Text == "KEINE KARTE GEMELDET" &&
+                !TestInspectionSummary.Text.Contains("5000") && !TestOpenInventoryPdfButton.IsEnabled &&
+                StationState.Text == TestInspectionState.Text && !StationStateDetail.Text.Contains("5000"),
+                "Eine alte Karte oder ein alter Bericht blieb sichtbar.");
+            Click(TestAnalyzeCardButton);
+            Check(TestInspectionState.Text == "MEHRERE KARTEN GEMELDET", "Mehrere Karten als Einzelkarte eingeordnet.");
+            Click(TestAnalyzeCardButton);
+            Check(requests == 4 && TestInspectionState.Text == "ABFRAGE NICHT BESTÄTIGT" &&
+                !TestInspectionSummary.Text.Contains("private-fixture") && TestAnalyzeCardButton.IsEnabled &&
+                !operationStartInProgress && !TestOpenRecognitionResultButton.IsEnabled && operationSession is null &&
+                ConcurrentFileWriter.Capture(settingsStore.SettingsPath) == stored,
+                "Readerfehler wurde wiederholt, zeichnete Daten auf oder blockiert eine spätere ausdrückliche Anfrage.");
+            checks.Add("Originalstation · Zwei Einstiege, Einzelkarte, keine Karte, mehrere Karten und Abbruch ohne alten Befund oder Kartenfreigabe.");
+        }
+        finally
+        {
+            syntheticReaderImage = null;
+            syntheticReaderScan = null;
+            settings.RFiDGear.ExecutablePath = original.Runtime;
+            DisplaySavedWorkplace();
+            UpdateRFiDGearVersion();
+        }
 
         Click(NavHomeButton);
         Click(HomeNewProjectButton);
