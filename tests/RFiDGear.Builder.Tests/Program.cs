@@ -9,6 +9,11 @@ using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
 const string ContractPassphrase = "Cross-Runtime-Portable-Test";
+if (args is ["official-start-lab", ..])
+{
+    if (!OperatingSystem.IsWindows() || args is not [_, var fixture] || !Guid.TryParseExact(fixture, "N", out _)) return 2;
+    return OfficialBridgeTests.ServeStartupAsync(fixture).GetAwaiter().GetResult();
+}
 if (args is ["official-peer-lab", ..])
 {
     if (!OperatingSystem.IsWindows() || args is not [_, var fixture] || !Guid.TryParseExact(fixture, "N", out _)) return 2;
@@ -89,6 +94,8 @@ var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge launched lab peer matches process, session, start time and image before any request", OfficialBridgeTests.PeerIdentity),
+    ("Official bridge startup waits for idle status and rejects a different release, project, card or reader", OfficialBridgeTests.StartupContract),
+    ("Official bridge startup checks only the launched host and requires operator confirmation", OfficialBridgeTests.StartupProcess),
     ("Official bridge installation matches the complete MSI trees, denies modified content and user overrides", OfficialBridgeTests.Installation),
     ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
     ("Official bridge read-only admission and per-request correlation", OfficialBridgeRunTests.Binding),

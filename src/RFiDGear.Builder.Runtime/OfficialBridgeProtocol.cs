@@ -47,7 +47,13 @@ internal static class OfficialBridgeProtocol
     internal static Task<Session> OpenCardLabAsync(Stream pipe, CancellationToken token) =>
         HandshakeAsync(pipe, CardNotices, token);
 
-    private static async Task<Session> HandshakeAsync(Stream pipe, string[] events, CancellationToken token)
+    // Only the explicit, newly launched installation check waits for startup. It
+    // stays on this connection, subscribes to nothing and repeats only getStatus.
+    internal static async Task<OfficialBridgeObservation> ObserveStartupAsync(Stream pipe, string version, CancellationToken token) =>
+        (await HandshakeAsync(pipe, [], token, version).ConfigureAwait(false)).Status;
+
+    private static async Task<Session> HandshakeAsync(Stream pipe, string[] events, CancellationToken token,
+        string? launchedVersion = null)
     {
         try
         {
@@ -64,6 +70,7 @@ internal static class OfficialBridgeProtocol
                 protocol.GetProperty("minor").GetInt32() < 0 || info.GetProperty("events").GetArrayLength() != events.Length ||
                 !events.ToHashSet(StringComparer.Ordinal).SetEquals(info.GetProperty("events").EnumerateArray().Select(e => e.GetString() ?? "")))
                 throw Invalid();
+            if (launchedVersion is not null && Id(info, "appVersion") != launchedVersion) throw Invalid();
             var instance = Id(info, "instanceId");
             var connectionId = Id(info, "sessionId");
             int limit = Math.Min(MessageLimit, info.GetProperty("limits").GetProperty("maxMessageBytes").GetInt32());
@@ -76,27 +83,44 @@ internal static class OfficialBridgeProtocol
             if (!capabilities.Contains("session") || !capabilities.Contains("status"))
                 throw new InvalidDataException("Der Host bietet den benötigten Bridge-Status nicht an.");
 
-            var request = JsonSerializer.SerializeToUtf8Bytes(new
-                { jsonrpc = "2.0", id = 2, method = "getStatus", @params = new[] { new { } } });
-            if (request.Length > limit) throw Invalid();
-            await WriteAsync(pipe, request, token).ConfigureAwait(false);
-            using var status = await ReadAsync(pipe, limit, token).ConfigureAwait(false);
-            var state = Result(status, 2);
-            if (Id(state, "instanceId") != instance) throw Invalid();
-            bool busy = state.GetProperty("isRunning").GetBoolean() || Present(state, "activeRun");
-            if (Present(state, "autoMode"))
+            for (int id = 2; ; id++)
             {
-                var mode = state.GetProperty("autoMode");
-                busy |= mode.GetProperty("enabled").GetBoolean() || Present(mode, "pendingPresenceId");
-            }
-            else if (capabilities.Contains("autoMode")) throw Invalid();
+                var request = JsonSerializer.SerializeToUtf8Bytes(new
+                    { jsonrpc = "2.0", id, method = "getStatus", @params = new[] { new { } } });
+                if (request.Length > limit) throw Invalid();
+                await WriteAsync(pipe, request, token).ConfigureAwait(false);
+                using var status = await ReadAsync(pipe, limit, token).ConfigureAwait(false);
+                var state = Result(status, id);
+                if (Id(state, "instanceId") != instance) throw Invalid();
+                bool busy = state.GetProperty("isRunning").GetBoolean() || Present(state, "activeRun");
+                if (Present(state, "autoMode"))
+                {
+                    var mode = state.GetProperty("autoMode");
+                    busy |= mode.GetProperty("enabled").GetBoolean() || Present(mode, "pendingPresenceId");
+                }
+                else if (capabilities.Contains("autoMode")) throw Invalid();
 
-            var observation = new OfficialBridgeObservation(state.GetProperty("startupComplete").GetBoolean(), state.GetProperty("uiResponsive").GetBoolean(),
-                state.GetProperty("stale").GetBoolean(), state.GetProperty("readerInitializing").GetBoolean(), busy,
-                Required.Where(c => !capabilities.Contains(c)).ToArray(),
-                PerPresentation.Where(c => !capabilities.Contains(c)).ToArray());
-            if (events.Length != 0 && !observation.ApprovalCapabilitiesObserved) throw Invalid();
-            return new(instance, connectionId, limit, observation, events.Length != 0);
+                var observation = new OfficialBridgeObservation(state.GetProperty("startupComplete").GetBoolean(), state.GetProperty("uiResponsive").GetBoolean(),
+                    state.GetProperty("stale").GetBoolean(), state.GetProperty("readerInitializing").GetBoolean(), busy,
+                    Required.Where(c => !capabilities.Contains(c)).ToArray(),
+                    PerPresentation.Where(c => !capabilities.Contains(c)).ToArray());
+                if (events.Length != 0 && !observation.ApprovalCapabilitiesObserved) throw Invalid();
+                if (launchedVersion is null) return new(instance, connectionId, limit, observation, events.Length != 0);
+                if (busy || !observation.ApprovalCapabilitiesObserved || state.GetProperty("lastResultSeq").GetInt64() != 0)
+                    throw Invalid();
+                var project = state.GetProperty("project");
+                var reader = state.GetProperty("reader");
+                if (project.GetProperty("loaded").GetBoolean() || project.GetProperty("taskCount").GetInt32() != 0 ||
+                    Present(project, "path") || Present(project, "revision") || reader.GetProperty("hasCard").GetBoolean() ||
+                    reader.GetProperty("credentials").GetArrayLength() != 0) throw Invalid();
+                if (observation.IdleStatusObserved)
+                {
+                    if (reader.GetProperty("state").GetString() != "noReader") throw Invalid();
+                    return new(instance, connectionId, limit, observation);
+                }
+                if (id >= 61) throw new TimeoutException();
+                await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
