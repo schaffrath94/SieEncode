@@ -11,6 +11,28 @@ public partial class MainWindow
         "Kartenaufträge sind bis zur Prüfung der Inventur, der Schlüsselübergabe und des Rücklesens gesperrt.";
     private const string InventoryPending =
         "Die Readerabfrage ermittelt weder Anwendungen noch Dateien. Karteninhalt und Eignung zum Beschreiben sind unbekannt.";
+    private bool SeparateStation => detectInstalledHost || syntheticReaderScan is not null;
+    private const string LocalPreviewTitle = "DATEN LOKAL GEPRÜFT";
+
+    private void ClearLocalDataPreview()
+    {
+        if (StationState.Text != LocalPreviewTitle) return;
+        StationState.Text = "EINGABEN PRÜFEN";
+        StationStateDetail.Text = "Die bisherige Prüfung gilt nicht mehr.";
+        SetStationGuidance(StationState.Text, StationStateDetail.Text, "„Daten lokal prüfen“ wählen.",
+            BridgeWriteBlocked, Brushes.AliceBlue, StationPrepareButton);
+    }
+
+    private void ShowLocalDataPreview((int Payloads, int Bytes) result)
+    {
+        StationState.Text = LocalPreviewTitle;
+        StationStateDetail.Text = $"{result.Payloads} Nutzdatenblöcke · {result.Bytes} Byte. Keine Datei bereitgestellt, keine Nummer verbraucht.";
+        StationStateBorder.Background = Brushes.AliceBlue;
+        SetStationGuidance(LocalPreviewTitle, StationStateDetail.Text, "Die Werte lassen sich weiter bearbeiten.",
+            BridgeWriteBlocked, Brushes.AliceBlue, StationPrepareButton);
+        SetStatus("Lokale Prüfung abgeschlossen. Es wurde keine Karte gelesen oder beschrieben.");
+    }
+
     private string? syntheticReaderImage;
     private Func<Task<OfficialReaderScan>>? syntheticReaderScan;
 

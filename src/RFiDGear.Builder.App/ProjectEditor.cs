@@ -1509,8 +1509,6 @@ public partial class MainWindow
         preparedSession = null;
         secureOperationalSession?.Dispose();
         secureOperationalSession = null;
-        projectSecretServer?.Dispose();
-        projectSecretServer = null;
         toolSecretServer?.Dispose();
         toolSecretServer = null;
         if (editorProject is not null) ClearEditor();

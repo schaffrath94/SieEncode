@@ -282,6 +282,21 @@ public partial class MainWindow
             settings.RFiDGear.ExecutablePath = DiscoverInstalledHost();
             DisplaySavedWorkplace();
             UpdateRFiDGearVersion();
+            RefreshOperationButtons();
+            string[] Snapshot() => Directory.EnumerateFiles(sessionDefinition!.ProjectDirectory, "*", SearchOption.AllDirectories)
+                .Select(p => p + ":" + File.GetLastWriteTimeUtc(p).Ticks + ":" + new FileInfo(p).Length)
+                .Order(StringComparer.Ordinal).ToArray();
+            var beforePreview = Snapshot();
+            Check(StationPrepareButton.Content.ToString()!.Contains("Daten lokal prüfen") &&
+                !StationMasteringStep.IsVisible && !StationOpenRFiDGearButton.IsVisible, "Alte Stationswege angeboten.");
+            Click(StationPrepareButton);
+            Check(StationState.Text == LocalPreviewTitle && preparedSession is null && seriesService is null &&
+                beforePreview.SequenceEqual(Snapshot()) && !StationStartAutoModeButton.IsEnabled && requests == 0,
+                "Lokale Vorschau hat den Ordner geändert, eine Nummer belegt oder den Reader abgefragt.");
+            field.Value = "000124";
+            Check(StationState.Text != LocalPreviewTitle, "Die Eingabeänderung lässt ein altes Prüfergebnis stehen.");
+            field.Value = "000123";
+            checks.Add("Datensatz lokal geprüft · keine Bereitstellung, keine Nummer, kein Reader, keine alten Ergebnisse.");
             Click(StationRecognitionButton);
             Check(requests == 1 && StationState.Text == "EINE KARTE ERKANNT" &&
                 TestInspectionSummary.Text.Contains("unbekannt") && !StationMasteringAutoButton.IsEnabled &&

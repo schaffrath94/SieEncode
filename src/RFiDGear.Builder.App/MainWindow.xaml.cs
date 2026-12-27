@@ -45,7 +45,6 @@ public partial class MainWindow : Window
     private PreparedCodingSession? preparedSession;
     private RFiDGearOperationCatalog? operationCatalog;
     private SecureOperationalSession? secureOperationalSession;
-    private ProjectSecretPipeServer? projectSecretServer;
     private ProjectSecretPipeServer? toolSecretServer;
     private RFiDGearOperationSession? operationSession;
     private RFiDGearHostRunV1? operationHostRun;
@@ -788,7 +787,16 @@ public partial class MainWindow : Window
             StationAdvancedCardActions.IsExpanded = false;
             StationProjectMoreActions.IsExpanded = false;
             stationFields.Clear();
-            foreach (var field in sessionDefinition.CardFields) stationFields.Add(new CodingFieldInput(field));
+            foreach (var field in sessionDefinition.CardFields)
+            {
+                var input = new CodingFieldInput(field);
+                input.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(CodingFieldInput.Value) && stationFields.Contains(input))
+                        ClearLocalDataPreview();
+                };
+                stationFields.Add(input);
+            }
             StationSeriesField.ItemsSource = stationFields;
             StationSeriesField.SelectedIndex = stationFields.Count > 0 ? 0 : -1;
             seriesService = null;
@@ -818,9 +826,9 @@ public partial class MainWindow : Window
                 (stationEntry.SecureOnDemand ? " · geschützte lokale Sitzung" : entry.ArtifactOnly ? " · nur gebautes Projekt" : entry.HasVault ? " · Neubau mit Vault möglich" : " · vorhandener Build nutzbar, Neubau ohne Vault gesperrt") +
                 (stationEntry.HasRecognition ? " · Transponder-Erkennung verfügbar" : " · Altbuild ohne Transponder-Erkennung") +
                 (libraryStationBasis is { } basis ? $" · Bibliotheksrevision {basis.Library.CatalogRevision} · Gruppenstand {basis.Library.Policy.Revision} · {basis.SyncStatus}" : "");
-            StationRecognitionButton.Visibility = stationEntry.HasRecognition ? Visibility.Visible : Visibility.Collapsed;
-            StationLegacyTransportButton.Visibility = stationEntry.HasRecognition ? Visibility.Collapsed : Visibility.Visible;
-            StationCardStepExplanation.Text = stationEntry.HasRecognition
+            StationRecognitionButton.Visibility = ShowWhen(SeparateStation || stationEntry.HasRecognition);
+            StationLegacyTransportButton.Visibility = ShowWhen(!SeparateStation && !stationEntry.HasRecognition);
+            StationCardStepExplanation.Text = SeparateStation ? InventoryPending : stationEntry.HasRecognition
                 ? "Eine Karte auflegen. Die Erkennung liest die Anwendungen und prüft bekannte Kartenzugänge."
                 : "Dieses Projekt kann nur die erwarteten Dateien lesen. Es kann keine leere Karte bestätigen.";
             StationCompletionStep.Visibility = Visibility.Visible;
@@ -842,6 +850,15 @@ public partial class MainWindow : Window
                 "Die Projektprüfung benötigt keine Karte.",
                 "„Projekt prüfen“ wählen. Danach die Karte nur lesend prüfen.",
                 $"{profilesCount} Profil(e) · {payloadCount} erwartete Payload(s)", System.Windows.Media.Brushes.AliceBlue, StationPreflightButton);
+            if (SeparateStation)
+            {
+                StationProjectInfo.Text = $"{profilesCount} Profil(e) · {payloadCount} Nutzdatenblöcke · lokale Prüfung";
+                StationOperationInfo.Text = BridgeWriteBlocked;
+                StationStateDetail.Text = "Projekt und Eingaben lassen sich ohne Reader prüfen.";
+                SetStationGuidance("PROJEKT GELADEN", "„Projekt prüfen“ kontrolliert die Dateien und Zuordnungen.",
+                    "Danach die Eingaben mit „Daten lokal prüfen“ testen. Dabei wird keine Karte beschrieben.",
+                    BridgeWriteBlocked, System.Windows.Media.Brushes.AliceBlue, StationPreflightButton);
+            }
             if (forComparison) RefreshOperationButtons();
             else Navigate("Station");
             SetStatus("Kodierstation geladen: " + entry.Name);
@@ -858,8 +875,7 @@ public partial class MainWindow : Window
 
     private ProjectCatalogEntry MaterializeSecureStationEntry(ProjectCatalogEntry entry, Func<string?>? requestPassphrase = null)
     {
-        projectSecretServer?.Dispose();
-        projectSecretServer = null;
+
         secureOperationalSession?.Dispose();
         secureOperationalSession = null;
         libraryStationBasis = null;
@@ -877,7 +893,6 @@ public partial class MainWindow : Window
                 ConcurrentFileWriter.Capture(resolved.Basis.VaultPath) != resolved.Basis.Library.VaultFile ||
                 ProjectLibraryTrust(binding.LibraryId).LoadOffline().Checkpoint != resolved.Basis.Library.Policy)
                 throw new InvalidOperationException("Projekt oder Bibliothek wurde während der Sitzungsbereitstellung geändert.");
-            projectSecretServer = ProjectSecretPipeServer.Start(secureOperationalSession.Build.SessionSecrets);
             libraryStationBasis = resolved.Basis;
             return entry with
             {
@@ -915,7 +930,6 @@ public partial class MainWindow : Window
             var shells = TaskShellLibrary.Load(Path.Combine(AppContext.BaseDirectory, "assets", "task-shells"));
             secureOperationalSession = new SecureOperationalSessionService().Materialize(
                 hydrated, LoadProfileLibrary(), shells, entry.SourcePath, Version);
-            projectSecretServer = ProjectSecretPipeServer.Start(secureOperationalSession.Build.SessionSecrets);
             return entry with
             {
                 ProjectDirectory = secureOperationalSession.ProjectDirectory,
@@ -930,7 +944,7 @@ public partial class MainWindow : Window
     {
         bool Has(RFiDGearOperationKind kind) => StationIsCurrent && operationCatalog?.Find(kind) is not null;
         // The historical capability simulation is isolated from the installed application.
-        var executable = !detectInstalledHost && File.Exists(settings.RFiDGear.ExecutablePath);
+        var executable = !SeparateStation && File.Exists(settings.RFiDGear.ExecutablePath);
         var projectLaunch = executable && rfidgearCapabilities?.Has(RFiDGearCapabilityId.CustomProjectFile) == true;
         var autorun = executable && rfidgearCapabilities?.Has(RFiDGearCapabilityId.AutorunOnce) == true;
         var editable = selectedProject is { ArtifactOnly: false };
@@ -956,7 +970,7 @@ public partial class MainWindow : Window
             lastCardRecognitionReport?.Report is { ExpectedApplicationIds.Count: > 0 } recognition &&
             DescribeCardInspection(recognition).Complete &&
             (Has(RFiDGearOperationKind.CardPreflightTransport) || productiveExpectationAvailable && Has(RFiDGearOperationKind.CardPreflightProductive));
-        StationAdditionalReadOnlyActions.Visibility = ShowWhen(settings.ExpertMode || StationReadProjectContentButton.IsEnabled);
+        StationAdditionalReadOnlyActions.Visibility = ShowWhen(!SeparateStation && (settings.ExpertMode || StationReadProjectContentButton.IsEnabled));
         StationLegacyTransportButton.IsEnabled = selectedProject is { HasRecognition: false } && StationPreflightTransportButton.IsEnabled;
         StationPreflightProductiveButton.IsEnabled = operationAvailable && autorun && productiveExpectationAvailable && Has(RFiDGearOperationKind.CardPreflightProductive);
         StationApplicationAcceptanceButton.IsEnabled = operationAvailable && autorun &&
@@ -1282,7 +1296,7 @@ public partial class MainWindow : Window
                     "Karte bis zum Abschluss liegen lassen. Der Start bestätigt noch kein Ergebnis.",
                     "RFiDGear · Auswertung steht aus", System.Windows.Media.Brushes.LemonChiffon);
             }
-            operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation, secretServer: projectSecretServer);
+            operationSession = await operationService.StartAsync(settings.RFiDGear.ExecutablePath, operation);
             operationHostRun = pendingOperationHostRun;
             _ = hostContractService.MarkRunning(operationHostRun, operationSession.Launch);
             operationFinalized = !operation.Autorun;
@@ -1753,10 +1767,16 @@ public partial class MainWindow : Window
                 codingLaunch is not null || hostRun is not null || sender != StationRetryButton && !StationPrepareButton.IsEnabled)
                 throw new InvalidOperationException("Der aktuelle Vorgang muss zuerst abgeschlossen werden.");
             RequireNoRunningRFiDGear("Neue Kartendaten dürfen nicht vorbereitet werden, solange ein von SieEncode gestarteter Kartenprozess läuft.");
+            if (SeparateStation) ClearLocalDataPreview();
             if (sender != StationRetryButton) ApplySeriesInput();
             var preflight = RunSelectedPreflight();
             if (preflight.Status != "OK") throw new InvalidOperationException("Sitzung wird nicht vorbereitet.\n\n" + DescribePreflightFailure(preflight));
             var values = stationFields.ToDictionary(field => field.Id, field => field.Value ?? "", StringComparer.OrdinalIgnoreCase);
+            if (SeparateStation)
+            {
+                ShowLocalDataPreview(CodingSessionService.Preview(sessionDefinition, values));
+                return;
+            }
             var number = string.IsNullOrWhiteSpace(SeriesFieldId()) ? "" : values.GetValueOrDefault(SeriesFieldId(), "");
             var series = EnsureSeriesService();
             if (series.IsKnownSuccessful(number) && MessageBox.Show(this, $"Die Nummer '{number}' wurde bereits erfolgreich protokolliert. Trotzdem bewusst erneut bereitstellen?", "Doppelte Nummer", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -1817,6 +1837,10 @@ public partial class MainWindow : Window
                 SetStationGuidance("PROJEKT MUSS KORRIGIERT WERDEN", details,
                     "Zur Projektverwaltung wechseln, den angezeigten Reparaturschritt ausführen und danach erneut prüfen.",
                     $"{report.Issues.Count} Befund(e) · kein Reader- oder Kartenzugriff erfolgt", System.Windows.Media.Brushes.MistyRose);
+            else if (SeparateStation)
+                SetStationGuidance("PROJEKT LOKAL GEPRÜFT", "Die Projektdateien sind lesbar. Ein Kartenbefund steht aus.",
+                    "Eingaben mit „Daten lokal prüfen“ kontrollieren. Für die Erkennung ist eine freigegebene Testkarte erforderlich.",
+                    BridgeWriteBlocked, System.Windows.Media.Brushes.AliceBlue, StationPrepareButton);
             else if (legacyLimited)
                 SetStationGuidance("ALTPROJEKT VERWENDBAR",
                     "Die vorhandenen Betriebsartefakte sind strukturell gültig. Das Projekt kann mit seinem bisherigen Schlüsselstand weiter genutzt werden.",
@@ -1846,9 +1870,9 @@ public partial class MainWindow : Window
                 : $"{report.Projects.Count} RFiDGear-Projekt(e) und {report.Files.Count} zugehörige Datei(en) wurden geprüft. Es wurde kein Fehler gefunden."
             : $"{rows.Length} konkrete Befund(e) verhindern derzeit die Freigabe. In der Tabelle steht zu jedem Befund die betroffene Datei und der nächste Reparaturschritt.";
         ProjectPreflightNextAction.Text = rows.Length == 0
-            ? report.Limitations.Count > 0 ? "Hinweis: " + string.Join(" ", report.Limitations)
-                : StationIsCurrent ? "Projekt in der Kodierstation geöffnet. Mit „Zur Kodierstation“ zur Eingabe zurückkehren."
-                : "Nächster Schritt: Projekt in die Kodierstation laden."
+            ? (StationIsCurrent ? "Mit „Zur Kodierstation“ zu den Eingaben zurückkehren."
+                : selectedProject?.CanOpenStation == true ? "Projekt über „Zur Kodierstation“ laden." : "Die Projektdateien sind geprüft.") +
+                (report.Limitations.Count > 0 ? " " + string.Join(" ", report.Limitations) : "")
             : selectedProject?.ArtifactOnly == true
                 ? "Nächster Schritt: Das Bauartefakt als neuen bearbeitbaren Entwurf öffnen und vollständig neu bauen."
                 : "Nächster Schritt: Projekt bearbeiten, die markierten Punkte beheben und anschließend neu bauen.";
@@ -1954,7 +1978,7 @@ public partial class MainWindow : Window
                 sessionDefinition.ProjectName, autoMode ? RFiDGearHostModeV1.Automode : RFiDGearHostModeV1.Open,
                 preparedSession.TaskMap, capabilities);
             ResetInspection("NEUE PRÜFUNG ERFORDERLICH", "Ein Kodierlauf kann die Karte verändert haben.");
-            var result = await new RFiDGearLauncher().LaunchAsync(new RFiDGearLaunchRequest(settings.RFiDGear.ExecutablePath, sessionDefinition.CodingProjectPath, Autorun: false, AutoMode: autoMode, SecretServer: projectSecretServer));
+            var result = await new RFiDGearLauncher().LaunchAsync(new RFiDGearLaunchRequest(settings.RFiDGear.ExecutablePath, sessionDefinition.CodingProjectPath, Autorun: false, AutoMode: autoMode));
             codingLaunch = result;
             hostRun = pendingHostRun;
             codingTerminalPendingSince = null;

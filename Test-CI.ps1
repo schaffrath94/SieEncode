@@ -13,6 +13,7 @@ try {
     # A previous focused run must never silently reduce the milestone suite.
     $env:SIEENCODE_TEST_FILTER = $null
     if (!$LocalSyncOnly) {
+        & ./tools/Test-BridgeReadinessStatusParser.ps1
         & ./tools/Test-DistributionNoticesRegression.ps1
         & ./tools/Test-ReleaseInputsRegression.ps1
     }
@@ -33,6 +34,8 @@ try {
             & dotnet build $project -c Release --configfile NuGet.Config
             if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
         }
+        & dotnet run --project $tests -c Release --no-build --no-restore -- official-cli-build
+        if ($LASTEXITCODE -ne 0) { throw 'Original CLI archive checks failed.' }
     }
 
     # The real service is a separate child process. No installed application,

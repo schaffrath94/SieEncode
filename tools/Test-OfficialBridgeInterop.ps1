@@ -99,9 +99,11 @@ try {
         $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
         if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
     }
-    if ($cases.Count -ne 73 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
+    $projectCases = @($cases | Where-Object { $_.testName -like '*.GeneratedProjectsLoadWithNativeSlots(*' })
+    if ($projectCases.Count -ne 6) { throw 'Missing generated project round trips.' }
+    if ($cases.Count -ne 79 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
         $cardRuns.Count -ne $expectedCards.Count -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 73 -or @($cases | Where-Object {
+        @($cases.testName | Sort-Object -Unique).Count -ne 79 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     if ($commit -eq $extensionRevision) {
@@ -142,7 +144,7 @@ try {
     }
     $loaded = Join-Path $hostBin 'RFiDGear.dll'
     $runtime = Join-Path $clientBin 'RFiDGear.Builder.Runtime.dll'
-    "PASS 73/73, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
+    "PASS 79/79, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
 }
 finally {
     Pop-Location

@@ -86,7 +86,6 @@ public partial class MainWindow
         }
         finally
         {
-            projectSecretServer?.Dispose(); projectSecretServer = null;
             secureOperationalSession?.Dispose(); secureOperationalSession = null;
         }
         trust.AcceptUpdate(OfflineGroupPolicyService.Sign(policy with { Revision = 2, People = [policy.People[0] with { Enabled = false }] }, root));

@@ -67,8 +67,9 @@ public static class ProjectPreflight
         if (project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase)) expectedContracts.Add("coding.schema.json");
         foreach (var name in expectedContracts) InspectContract(project, configPath, root, name, report);
 
-        foreach (var name in ExpectedProjects(project)) InspectRfPrj(root, name, report);
-        if (scope == ProjectPreflightScope.Operational)
+        var bindings = InspectHostLayout(root, report, project);
+        foreach (var name in ExpectedProjects(project, bindings is not null)) InspectRfPrj(root, name, report, bindings);
+        if (scope == ProjectPreflightScope.Operational && bindings is null)
         {
             var additiveRecognitionFiles = report.Issues
                 .Where(IsMissingAdditiveRecognitionArtifact)
@@ -121,7 +122,8 @@ public static class ProjectPreflight
             .Order(StringComparer.OrdinalIgnoreCase).ToArray();
         if (rfPrjFiles.Length == 0)
             report.Issues.Add(new InspectionIssue("RFPRJ_MISSING", "Der Projektordner enthält kein RFiDGear-Projekt."));
-        foreach (var path in rfPrjFiles) InspectRfPrj(root, Path.GetFileName(path), report);
+        var bindings = InspectHostLayout(root, report, null);
+        foreach (var path in rfPrjFiles) InspectRfPrj(root, Path.GetFileName(path), report, bindings);
         return report;
     }
 
@@ -184,7 +186,45 @@ public static class ProjectPreflight
         catch (Exception exception) { report.Issues.Add(new InspectionIssue("JSON_INVALID", exception.Message, name)); }
     }
 
-    private static void InspectRfPrj(string root, string name, ProjectPreflightReport report)
+    // Older operational builds can lack the optional recognition pair. A partial new
+    // build must not inherit that compatibility exception or claim a full inventory.
+    private static HashSet<string>? InspectHostLayout(string root, ProjectPreflightReport report, ProjectDefinition? project)
+    {
+        JsonObject? Read(string file)
+        {
+            var path = Path.Combine(root, file);
+            return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null;
+        }
+        try
+        {
+            var manifest = Read("builder.manifest.json");
+            var host = Read("rfidgear.host-contract.json");
+            var recognition = Read("card-recognition.plan.json");
+            if (manifest?["hostContract"] is null && manifest?["schemaVersion"]?.GetValue<string>() != "2.0" &&
+                host?["schemaVersion"]?.GetValue<string>() != "2.0" && recognition?["schemaVersion"]?.GetValue<string>() != "2.0") return null;
+            if (manifest?["hostContract"]?.GetValue<string>() != OfficialHostContract.Id ||
+                manifest["schemaVersion"]?.GetValue<string>() != "2.0" || manifest["bundledRuntime"]?.GetValue<bool>() != false ||
+                host is null || !OfficialHostContract.IsHostPlan(host, report.ProjectName) ||
+                project is not null && !OfficialHostContract.MatchesProject(host, project) ||
+                recognition is null || !OfficialHostContract.IsReaderPlan(recognition, report.ProjectName) ||
+                File.Exists(Path.Combine(root, report.ProjectName + "_CardRecognition_ReadOnly.rfPrj")))
+                throw new InvalidDataException();
+            if (host["preparedProjects"] is not JsonArray list) throw new InvalidDataException();
+            var prepared = list.Select(p => p?["project"]?.GetValue<string>()).ToArray();
+            var names = Directory.EnumerateFiles(root, "*.rfPrj", SearchOption.TopDirectoryOnly).Select(Path.GetFileName);
+            if (prepared.Length == 0 || !prepared.Order(StringComparer.Ordinal).SequenceEqual(names.Order(StringComparer.Ordinal)))
+                throw new InvalidDataException();
+            report.Limitations.Add("Nur lokale Vorbereitung für das separate RFiDGear. Keine Karteninventur oder Freigabe zur Ausführung.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+            InvalidDataException or JsonException or ArgumentException)
+        {
+            report.Issues.Add(new InspectionIssue("HOST_LAYOUT", "Die Dateien für das separate RFiDGear sind unvollständig oder widersprüchlich. Projekt in einem neuen Ordner bauen."));
+        }
+        return new(StringComparer.Ordinal);
+    }
+
+    private static void InspectRfPrj(string root, string name, ProjectPreflightReport report, HashSet<string>? bindings)
     {
         var path = Path.Combine(root, name);
         var exists = File.Exists(path);
@@ -193,6 +233,9 @@ public static class ProjectPreflight
         try
         {
             var project = RfPrjArchive.Load(path);
+            if (bindings is not null) OfficialTaskBindings.Validate(project, bindings);
+            else if (project.Tasks.Any(t => t.Element("KeyBindings") is not null))
+                throw new InvalidDataException("Schlüsselbindungen ohne passenden Vertrag für das Original.");
             var plaintextSecrets = RfPrjSecretProtection.FindPlaintextSecretElements(project);
             if (plaintextSecrets.Count > 0)
             {
@@ -287,13 +330,13 @@ public static class ProjectPreflight
         }
     }
 
-    private static IEnumerable<string> ExpectedProjects(ProjectDefinition project)
+    private static IEnumerable<string> ExpectedProjects(ProjectDefinition project, bool separate)
     {
         var name = project.Project.Name;
         if (project.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase)) yield return name + "_Mastering.rfPrj";
         if (project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase)) yield return name + "_Kodierung.rfPrj";
         yield return name + "_CardPreflight_Transport.rfPrj";
-        yield return name + "_CardRecognition_ReadOnly.rfPrj";
+        if (!separate) yield return name + "_CardRecognition_ReadOnly.rfPrj";
         if (!CardOperationMode.IsExtension(project)) yield return name + "_Recovery_Format_TransportPICC.rfPrj";
         else yield return name + "_Erweiterung_Rueckbau.rfPrj";
         if (project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase))

@@ -39,8 +39,7 @@ public partial class MainWindow
 
     private void ShowStationLoadFailure()
     {
-        projectSecretServer?.Dispose();
-        projectSecretServer = null;
+
         secureOperationalSession?.Dispose();
         secureOperationalSession = null;
         libraryStationBasis = null;
@@ -90,7 +89,15 @@ public partial class MainWindow
         StationCardStep.Visibility = ShowWhen(current && (!prepared || settings.ExpertMode));
         StationCodingStep.Visibility = ShowWhen(current || prepared);
         StationOptions.Visibility = ShowWhen(current && (!prepared || settings.ExpertMode));
-        StationMasteringStep.Visibility = ShowWhen(libraryStationBasis is null && !prepared);
+        StationMasteringStep.Visibility = ShowWhen(!SeparateStation && libraryStationBasis is null && !prepared);
+        if (SeparateStation)
+        {
+            StationCodingStep.Header = "Kartendaten lokal prüfen";
+            StationPrepareButton.Content = "Daten lokal prüfen (Enter)";
+            StationAdvancedCardActions.Visibility = StationOpenRFiDGearButton.Visibility =
+                StationCompletionStep.Visibility = Visibility.Collapsed;
+            StationCardStepExplanation.Text = InventoryPending;
+        }
         StationOperationInfo.Visibility = ShowWhen(settings.ExpertMode);
         StationOpenRecognitionResultButton.IsEnabled = current && inspectionWithProject && File.Exists(lastCardRecognitionReport?.TextPath);
         StationOpenRecognitionResultButton.Visibility = ShowWhen(StationOpenRecognitionResultButton.IsEnabled);
@@ -116,6 +123,7 @@ public partial class MainWindow
             StationPayloadInfo.Text = failedSeriesItem ? "Unter „Abschluss und Sitzungsverlauf“ über die Fehlernummer entscheiden."
                 : !listReady ? stationQueue.Count > 0 ? "Liste vollständig bearbeitet. Sitzung abschließen oder neue Liste laden."
                     : "Unter „Serienmodus · Liste“ zuerst eine TXT- oder CSV-Datei laden."
+                : SeparateStation ? "Nur Eingaben prüfen. Kodierung und Kartenvorbereitung sind gesperrt."
                 : stationFields.Count == 0 ? "Keine kartenspezifischen Eingaben erforderlich." : "Das Bereitstellen schreibt keine Karte.";
         StationPrepareButton.Visibility = ShowWhen(!prepared);
         StationCheckReadbacksButton.Visibility = ShowWhen(coding && StationCheckReadbacksButton.IsEnabled);
@@ -130,7 +138,7 @@ public partial class MainWindow
         StationExportButton.IsEnabled = operationAvailable && seriesService is { Records.Count: > 0 };
         var safety = preparedSession is not null && rfidgearCapabilities is not null && File.Exists(settings.RFiDGear.ExecutablePath)
             ? RFiDGearKeyChangeSafety.Evaluate(rfidgearCapabilities, preparedSession.TaskMap) : null;
-        var launchable = current && !running && !tracked && !coding && safety?.Allowed == true;
+        var launchable = !SeparateStation && current && !running && !tracked && !coding && safety?.Allowed == true;
         StationStartAutoModeButton.Visibility = ShowWhen(prepared && !coding);
         StationOpenRFiDGearButton.IsEnabled = launchable && rfidgearCapabilities!.Has(RFiDGearCapabilityId.CustomProjectFile);
         StationStartAutoModeButton.IsEnabled = launchable && stationReader?.IsConfigured == true &&

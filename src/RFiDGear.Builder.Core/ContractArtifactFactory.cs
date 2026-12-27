@@ -28,11 +28,11 @@ public static class ContractArtifactFactory
         {
             ["recovery.plan.json"] = BuildRecoveryPlan(context, coding),
             ["card-preflight.plan.json"] = BuildCardPreflightPlan(context, coding),
-            ["card-recognition.plan.json"] = BuildCardRecognitionPlan(context, coding),
+            ["card-recognition.plan.json"] = BuildCardRecognitionPlan(context),
             ["project.definition.json"] = BuildProjectDefinition(context),
             ["builder.manifest.json"] = BuildManifest(context, coding),
             ["acceptance.plan.json"] = BuildAcceptancePlan(context, coding),
-            ["rfidgear.host-contract.json"] = BuildHostContract(context, coding)
+            ["rfidgear.host-contract.json"] = BuildHostContract(context.Project, Timestamp(context))
         };
         if (coding) artifacts["coding.schema.json"] = BuildCodingSchema(context);
         return artifacts;
@@ -73,24 +73,19 @@ public static class ContractArtifactFactory
         return plan;
     }
 
-    private static JsonObject BuildCardRecognitionPlan(ContractArtifactContext context, bool coding)
+    private static JsonObject BuildCardRecognitionPlan(ContractArtifactContext context)
     {
         var extension = CardOperationMode.IsExtension(context.Project);
         var plan = new JsonObject
         {
-        ["schemaVersion"] = "1.0",
-        ["projectName"] = context.Project.Project.Name,
-        ["generatedAt"] = Timestamp(context),
-        ["readOnly"] = true,
-        ["project"] = context.Project.Project.Name + "_CardRecognition_ReadOnly.rfPrj",
-        ["inventory"] = "complete-aid-list",
-        ["piccCredentialProbes"] = coding
-            ? new JsonArray("STANDARD_DES", "STANDARD_AES", "TRANSPORT", "PRODUCTIVE")
-            : new JsonArray("STANDARD_DES", "STANDARD_AES", "TRANSPORT"),
-        ["classificationRule"] = "Empty requires a successful inventory with exactly zero applications. Authentication failures alone never classify a card as empty.",
-        ["limitations"] = new JsonArray(
-            "PICC-KeySettings werden nur gelesen und niemals verändert.",
-            "Ein unbekannter PICC-Key bleibt UNKNOWN; es findet keine Schlüsselsuche statt.")
+            ["schemaVersion"] = "2.0",
+            ["projectName"] = context.Project.Project.Name,
+            ["generatedAt"] = Timestamp(context),
+            ["readOnly"] = true,
+            ["readerMethod"] = "scanReader",
+            ["inventory"] = "unavailable",
+            ["piccCredentialProbes"] = new JsonArray(),
+            ["classificationRule"] = "A reader observation does not classify the card contents or authorize an operation."
         };
         if (extension)
         {
@@ -177,7 +172,7 @@ public static class ContractArtifactFactory
         if (CardOperationMode.IsExtension(context.Project)) features["extensionExistingCard"] = true;
         return new JsonObject
         {
-            ["schemaVersion"] = "1.0",
+            ["schemaVersion"] = "2.0",
             ["builderVersion"] = context.BuilderVersion,
             ["projectName"] = context.Project.Project.Name,
             ["generatedAt"] = Timestamp(context),
@@ -185,8 +180,8 @@ public static class ContractArtifactFactory
             ["configSha256"] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(context.SourceConfigPath))),
             ["buildModes"] = new JsonArray(context.Project.Project.Build.Select(value => JsonValue.Create(value)).ToArray()),
             ["rfPrjManifestVersion"] = "2.0.6",
-            ["recommendedRFiDGearVersion"] = "2.0.10.0",
-            ["requiredRFiDGearVersion"] = usesChangeFileSettings ? "2.0.6.0" : null,
+            ["hostContract"] = OfficialHostContract.Id,
+            ["bundledRuntime"] = false,
             ["features"] = features,
             ["profiles"] = ProfileSummary(context)
         };
@@ -222,88 +217,64 @@ public static class ContractArtifactFactory
             ["profiles"] = ProfileSummary(context), ["applications"] = applications,
             ["verificationDirectory"] = coding ? "verification" : null,
             ["applicationAcceptanceProject"] = coding ? context.Project.Project.Name + "_Acceptance_Application_Productive.rfPrj" : null,
-            ["applicationAcceptanceEvidence"] = coding ? "acceptance/application-settings.result.json" : null,
-            ["fileSettingsCheckMode"] = coding ? "not verified: RFiDGear 2.0.10 cannot deserialize CheckFileSettings projects" : null,
+            ["applicationAcceptanceEvidence"] = null,
+            ["fileSettingsCheckMode"] = coding ? "CheckFileSettings / AllSelected / Equal" : null,
+            ["cardVerified"] = false,
             ["note"] = "Schlüsselwerte sind absichtlich nicht Bestandteil dieses Prüfplans."
         };
     }
 
-    private static JsonObject BuildHostContract(ContractArtifactContext context, bool coding)
+    // Describes what the Studio build prepared. A file in a project folder cannot
+    // grant permission, select a process or enable a card command.
+    internal static JsonObject BuildHostContract(ProjectDefinition project, string generatedAt)
     {
-        var name = context.Project.Project.Name;
-        var extension = CardOperationMode.IsExtension(context.Project);
-        var operations = new JsonArray(
-            new JsonObject { ["kind"] = "mastering", ["project"] = name + "_Mastering.rfPrj", ["modes"] = new JsonArray("open", "autorun") },
-            new JsonObject { ["kind"] = "card-preflight-transport", ["project"] = name + "_CardPreflight_Transport.rfPrj", ["modes"] = new JsonArray("autorun") },
-            new JsonObject { ["kind"] = "card-preflight-productive", ["project"] = coding ? name + "_CardPreflight_Productive.rfPrj" : null, ["modes"] = coding ? new JsonArray("autorun") : new JsonArray() },
-            new JsonObject { ["kind"] = "application-acceptance-productive", ["project"] = coding ? name + "_Acceptance_Application_Productive.rfPrj" : null, ["modes"] = coding ? new JsonArray("autorun") : new JsonArray() },
-            new JsonObject { ["kind"] = "coding", ["project"] = coding ? name + "_Kodierung.rfPrj" : null, ["modes"] = coding ? new JsonArray("open", "automode") : new JsonArray() },
-            new JsonObject { ["kind"] = "recovery-transport", ["project"] = extension ? null : name + "_Recovery_Format_TransportPICC.rfPrj", ["modes"] = extension ? new JsonArray() : new JsonArray("autorun") },
-            new JsonObject { ["kind"] = "recovery-productive", ["project"] = !extension && coding ? name + "_Recovery_Format_ProductivePICC_ToTransport.rfPrj" : null, ["modes"] = !extension && coding ? new JsonArray("autorun") : new JsonArray() });
-        if (extension)
-            operations.Add(new JsonObject { ["kind"] = "extension-rollback", ["project"] = name + "_Erweiterung_Rueckbau.rfPrj", ["modes"] = new JsonArray("autorun") });
-        var approvedKeyChangeBuilds = new JsonArray();
-        foreach (var build in RFiDGearTrustedBuildCatalog.KeyChangeBuilds)
+        var name = project.Project.Name;
+        var coding = project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase);
+        var extension = CardOperationMode.IsExtension(project);
+        var projects = new JsonArray();
+        void Add(string kind, string suffix) =>
+            projects.Add(new JsonObject { ["kind"] = kind, ["project"] = name + suffix + ".rfPrj" });
+        if (project.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase))
+            Add("mastering", "_Mastering");
+        Add("card-preflight-transport", "_CardPreflight_Transport");
+        if (extension) Add("extension-rollback", "_Erweiterung_Rueckbau");
+        else Add("recovery-transport", "_Recovery_Format_TransportPICC");
+        if (coding)
         {
-            approvedKeyChangeBuilds.Add(new JsonObject
-            {
-                ["name"] = build.Name,
-                ["productVersion"] = build.ProductVersion,
-                ["evidenceSha256"] = build.EvidenceSha256,
-                ["sourceCommit"] = build.SourceCommit
-            });
+            Add("card-preflight-productive", "_CardPreflight_Productive");
+            Add("application-acceptance-productive", "_Acceptance_Application_Productive");
+            Add("coding", "_Kodierung");
+            if (!extension) Add("recovery-productive", "_Recovery_Format_ProductivePICC_ToTransport");
         }
         return new JsonObject
         {
-            ["schemaVersion"] = "1.1",
-            ["contractId"] = "de.rfidgear.host.v1",
+            ["schemaVersion"] = "2.0",
+            ["contractId"] = OfficialHostContract.Id,
             ["projectName"] = name,
-            ["generatedAt"] = Timestamp(context),
-            ["adapterStatus"] = "builder-process-adapter",
-            ["ownership"] = new JsonObject
-            {
-                ["builder"] = new JsonArray("profiles", "project-definition", "key-vault", "payloads", "workflow", "acceptance"),
-                ["rfidgear"] = new JsonArray("reader-provider", "card-polling", "task-engine", "card-commands", "task-results")
-            },
-            ["transport"] = new JsonObject
-            {
-                ["current"] = "CUSTOMPROJECTFILE plus structured-log and project-local readbacks",
-                ["target"] = "IRFiDGearHostV1",
-                ["requestDirectory"] = "integration/host-v1/runs",
-                ["resultDirectory"] = "integration/host-v1/runs"
-            },
-            ["operations"] = operations,
-            ["correlation"] = new JsonObject
-            {
-                ["requestId"] = "GUID",
-                ["engineRunId"] = "privacy-safe SHA-256 of structured RFiDGear RunId",
-                ["projectIdentity"] = "rfPrj SHA-256",
-                ["taskIdentity"] = "TaskPosition, CurrentTaskIndex, type and key-free task-plan SHA-256",
-                ["terminalEvents"] = new JsonArray("TaskLoop.Success", "TaskLoop.Failure"),
-                ["completionEvidence"] = new JsonArray("ordered-structured-task-outcomes", "single-run-id", "terminal-event", "consumer-acceptance")
-            },
+            ["generatedAt"] = generatedAt,
+            ["transport"] = "RFiDGear.ExternalControl",
+            ["readerMethod"] = "scanReader",
+            ["keyProvider"] = "bridge-client",
+            ["preparedProjects"] = projects,
+            ["executionApproved"] = false,
+            ["inventoryComplete"] = false,
             ["resultSemantics"] = new JsonObject
             {
-                ["stateOwner"] = "RFiDGear engine terminal result",
-                ["acceptanceStateOwner"] = "Builder consumer verification",
-                ["accepted"] = "state=successful AND acceptanceState=successful",
-                ["terminalEngineResultImmutable"] = true
+                ["terminalEngineResultImmutable"] = true,
+                ["independentReadbackRequired"] = true,
+                ["unconfirmedIsSuccess"] = false
             },
             ["safety"] = new JsonObject
             {
-                ["keyChangeRequiresPostAuthentication"] = true,
-                ["knownBlocker"] = "c3rebro/RFiDGear#178",
-                ["unknownCapabilityPolicy"] = "fail-closed",
-                ["keyChangeReleasePolicy"] = "implementation markers plus exact hardware-approved EXE/DLL evidence fingerprint from the Builder trust catalog",
-                ["approvedKeyChangeBuilds"] = approvedKeyChangeBuilds
+                ["requireCardApproval"] = true,
+                ["requireProjectRevision"] = true,
+                ["requireKeyContext"] = true,
+                ["retryUnknownRun"] = false
             },
             ["privacy"] = new JsonObject
             {
                 ["requestContainsKeys"] = false,
-                ["resultContainsKeys"] = false,
-                ["requestContainsCardData"] = false,
-                ["resultContainsCardData"] = false,
-                ["rfPrjMayContainKeys"] = true
+                ["rfPrjMayContainKeys"] = false
             }
         };
     }

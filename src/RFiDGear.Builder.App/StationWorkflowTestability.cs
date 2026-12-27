@@ -68,6 +68,15 @@ public partial class MainWindow
         // non-executable. Neither an installed runtime nor a configured device is required.
         var marker = Path.Combine(root, "nur-anzeige.fixture");
         File.WriteAllText(marker, "synthetic");
+        // New projects use scanReader and contain no executable legacy inventory.
+        // Continue testing the old comparison presentation with a non-runnable marker.
+        Check(operationCatalog is not null && operationCatalog.Find(RFiDGearOperationKind.CardRecognitionReadOnly) is null,
+            "Ein neuer Build hat eine alte Inventur als startbaren Auftrag eingetragen.");
+        operationCatalog = operationCatalog! with
+        {
+            Operations = [.. operationCatalog!.Operations, new RFiDGearOperationArtifact(
+                RFiDGearOperationKind.CardRecognitionReadOnly, "synthetic", marker, true, false, false, [])]
+        };
         settings.RFiDGear.ExecutablePath = marker;
         rfidgearCapabilities = new RFiDGearCapabilityReport(marker, new(marker, null, null, false), [],
             Enum.GetValues<RFiDGearCapabilityId>().Select(id =>

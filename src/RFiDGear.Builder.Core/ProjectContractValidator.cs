@@ -78,7 +78,7 @@ public static partial class ProjectContractValidator
         return issues;
     }
 
-    private static bool IsValidKey(string? value, string keyType)
+    public static bool IsValidKey(string? value, string keyType)
     {
         var expectedLength = keyType switch { "DF_KEY_DES" or "DF_KEY_AES" => 32, "DF_KEY_3K3DES" => 48, _ => -1 };
         return expectedLength > 0 && value is not null && value.Length == expectedLength && HexRegex().IsMatch(value);

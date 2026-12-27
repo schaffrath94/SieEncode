@@ -38,6 +38,9 @@ static async Task<int> RunAsync(string[] args)
                 var source = Path.GetFullPath(args[1]);
                 var target = Path.GetFullPath(args.Length == 3 ? args[2] : args[1]);
                 var project = RfPrjArchive.Load(source);
+                if (project.Tasks.Any(t => t.Element("KeyBindings") is not null) ||
+                    RfPrjSecretProtection.FindPlaintextSecretElements(project).Count != 0)
+                    throw new InvalidDataException("Diese historische Konvertierung ist nur für alte, bereits geschützte Projekte geeignet.");
                 var removed = ApplicationAcceptanceCompatibilityService.RemoveUnsupportedFileSettingsTasks(project);
                 RfPrjArchive.Save(target, project);
                 Console.WriteLine($"Abnahmeprojekt kompatibilisiert: {removed} nicht ladbare CheckFileSettings-Task(s) entfernt; {project.Tasks.Count} ausführbare Task(s).");
@@ -48,24 +51,24 @@ static async Task<int> RunAsync(string[] args)
                 var library = ProfileLibrary.Load(args[1]);
                 var shells = TaskShellLibrary.Load(args[2]);
                 var project = ProjectJson.Load(args[3]);
+                ValidateBuildInput(project, library);
                 var composed = library.Compose(project.Profiles.Base, project.Profiles.Customers);
                 var outputDirectory = Path.GetFullPath(args[4]);
+                OfficialTaskBindings.EnsureNoLegacyRecognition(outputDirectory, project.Project.Name);
                 Directory.CreateDirectory(outputDirectory);
                 var factory = new SupportProjectFactory(shells);
                 var name = project.Project.Name;
-                RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_CardRecognition_ReadOnly.rfPrj"),
-                    factory.BuildCardRecognition(project, project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase)));
-                RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_CardPreflight_Transport.rfPrj"), factory.BuildCardPreflight(composed, project, outputDirectory, productive: false));
+                SaveGenerated(Path.Combine(outputDirectory, name + "_CardPreflight_Transport.rfPrj"), factory.BuildCardPreflight(composed, project, outputDirectory, productive: false));
                 if (!CardOperationMode.IsExtension(project))
-                    RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_Recovery_Format_TransportPICC.rfPrj"), factory.BuildRecovery(project, productive: false));
+                    SaveGenerated(Path.Combine(outputDirectory, name + "_Recovery_Format_TransportPICC.rfPrj"), factory.BuildRecovery(project, productive: false));
                 else
-                    RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_Erweiterung_Rueckbau.rfPrj"), factory.BuildExtensionRollback(composed, project));
+                    SaveGenerated(Path.Combine(outputDirectory, name + "_Erweiterung_Rueckbau.rfPrj"), factory.BuildExtensionRollback(composed, project));
                 if (project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase))
                 {
-                    RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_CardPreflight_Productive.rfPrj"), factory.BuildCardPreflight(composed, project, outputDirectory, productive: true));
-                    RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_Acceptance_Application_Productive.rfPrj"), factory.BuildApplicationAcceptance(composed, project));
+                    SaveGenerated(Path.Combine(outputDirectory, name + "_CardPreflight_Productive.rfPrj"), factory.BuildCardPreflight(composed, project, outputDirectory, productive: true));
+                    SaveGenerated(Path.Combine(outputDirectory, name + "_Acceptance_Application_Productive.rfPrj"), factory.BuildApplicationAcceptance(composed, project));
                     if (!CardOperationMode.IsExtension(project))
-                        RfPrjArchive.Save(Path.Combine(outputDirectory, name + "_Recovery_Format_ProductivePICC_ToTransport.rfPrj"), factory.BuildRecovery(project, productive: true));
+                        SaveGenerated(Path.Combine(outputDirectory, name + "_Recovery_Format_ProductivePICC_ToTransport.rfPrj"), factory.BuildRecovery(project, productive: true));
                 }
                 return 0;
             }
@@ -74,8 +77,10 @@ static async Task<int> RunAsync(string[] args)
                 var library = ProfileLibrary.Load(args[1]);
                 var shells = TaskShellLibrary.Load(args[2]);
                 var project = ProjectJson.Load(args[3]);
+                ValidateBuildInput(project, library);
                 var composed = library.Compose(project.Profiles.Base, project.Profiles.Customers);
                 var outputDirectory = Path.GetFullPath(args[4]);
+                OfficialTaskBindings.EnsureNoLegacyRecognition(outputDirectory, project.Project.Name);
                 Directory.CreateDirectory(outputDirectory);
                 Directory.CreateDirectory(Path.Combine(outputDirectory, "payloads"));
                 Directory.CreateDirectory(Path.Combine(outputDirectory, "verification"));
@@ -84,9 +89,9 @@ static async Task<int> RunAsync(string[] args)
                 MasteringInitializationService.Prepare(composed, outputDirectory);
                 var factory = new MainProjectFactory(shells);
                 if (project.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase))
-                    RfPrjArchive.Save(Path.Combine(outputDirectory, project.Project.Name + "_Mastering.rfPrj"), factory.BuildMastering(composed, project, outputDirectory));
+                    SaveGenerated(Path.Combine(outputDirectory, project.Project.Name + "_Mastering.rfPrj"), factory.BuildMastering(composed, project, outputDirectory));
                 if (project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase))
-                    RfPrjArchive.Save(Path.Combine(outputDirectory, project.Project.Name + "_Kodierung.rfPrj"), factory.BuildCoding(composed, project, outputDirectory));
+                    SaveGenerated(Path.Combine(outputDirectory, project.Project.Name + "_Kodierung.rfPrj"), factory.BuildCoding(composed, project, outputDirectory));
                 return 0;
             }
             case "build-contract-artifacts" when args.Length == 5:
@@ -288,6 +293,20 @@ static async Task<int> RunAsync(string[] args)
         Console.Error.WriteLine(exception.Message);
         return 1;
     }
+}
+
+static void ValidateBuildInput(ProjectDefinition project, ProfileLibrary library)
+{
+    ProfileBindingService.EnsureBuildCompatible(project, library);
+    if (project.Project.KeyLibrary is not null ||
+        ProjectContractValidator.Validate(project, library, project.Project.Build.Contains("Coding", StringComparer.OrdinalIgnoreCase)).Count != 0)
+        throw new InvalidDataException("Projekt oder Schlüsselzuordnung vor dem lokalen Build in Studio prüfen.");
+}
+
+static void SaveGenerated(string path, RfPrjDocument document)
+{
+    var bound = OfficialTaskBindings.BindGenerated(document);
+    RfPrjArchive.Save(path, bound.Project);
 }
 
 static string ReadPassphrase()

@@ -105,7 +105,7 @@ public sealed class SupportProjectFactory(TaskShellLibrary shells)
 
             var settings = AcceptanceTask("ReadAppSettings", application, project, keys[0]);
             TaskXml.SetMetadata(settings, index, $"[ABNAHME NUR LESEN] {application.Name}: AID {aid} KeySettings exakt prüfen");
-            TaskXml.Set(settings, "IsAppSettingsExactMatch", "true");
+            TaskXml.Set(settings, "AppSettingsCompareMode", "Exact");
             document.Append(settings);
             index += 10;
 
@@ -114,11 +114,14 @@ public sealed class SupportProjectFactory(TaskShellLibrary shells)
             document.Append(count);
             index += 10;
 
-            // RFiDGear 2.0.10 exposes implementation markers for CheckFileSettings,
-            // but its project enum cannot deserialize that task type. Generating it
-            // would make RFiDGear silently execute an empty task loop. File metadata
-            // therefore remains explicitly "not verified" until a compatible,
-            // execution-tested runtime is available.
+            foreach (var file in application.Files)
+            {
+                var check = AcceptanceTask("CheckFileSettings", application, project, keys[0]);
+                TaskXml.SetMetadata(check, index, $"[ABNAHME NUR LESEN] AID {aid} Datei {file.Id} Einstellungen prüfen");
+                OfficialBridgeCheckPlan.SetExactFileComparison(check, file);
+                document.Append(check);
+                index += 10;
+            }
         }
         return document;
     }

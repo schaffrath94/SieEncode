@@ -9,6 +9,11 @@ using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
 
 const string ContractPassphrase = "Cross-Runtime-Portable-Test";
+if (args is ["official-cli-build"])
+{
+    OfficialCliBuildTests.Verify().GetAwaiter().GetResult();
+    return 0;
+}
 if (args is ["official-start-lab", ..])
 {
     if (!OperatingSystem.IsWindows() || args is not [_, var fixture] || !Guid.TryParseExact(fixture, "N", out _)) return 2;
@@ -94,6 +99,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge reader scan is explicit, key-free, single-shot and never a card inventory", OfficialBridgeTests.ReaderContract),
+    ("Official bridge native bindings cover every generated project and reject misplaced keys", OfficialTaskBindingTests.Verify),
     ("Official bridge launched lab peer matches process, session, start time and image before any request", OfficialBridgeTests.PeerIdentity),
     ("Official bridge startup waits for idle status and rejects a different release, project, card or reader", OfficialBridgeTests.StartupContract),
     ("Official bridge startup checks only the launched host and requires operator confirmation", OfficialBridgeTests.StartupProcess),
@@ -3028,8 +3034,9 @@ static void TestRealAssets(string profileDirectory, string projectTemplate, stri
 
     var contracts = ContractArtifactFactory.Build(new ContractArtifactContext(project, withCustomer, projectTemplate, "11.0-test", new DateTime(2026, 1, 2, 3, 4, 5)));
     Assert(contracts.Count == 8 && contracts.ContainsKey("coding.schema.json") && contracts.ContainsKey("rfidgear.host-contract.json") && contracts.ContainsKey("card-recognition.plan.json"), "Vertragsdateisatz ist unvollständig.");
-    Assert(contracts["rfidgear.host-contract.json"]["schemaVersion"]!.GetValue<string>() == "1.1" &&
-           contracts["rfidgear.host-contract.json"]["contractId"]!.GetValue<string>() == "de.rfidgear.host.v1" &&
+    Assert(contracts["rfidgear.host-contract.json"]["schemaVersion"]!.GetValue<string>() == "2.0" &&
+           contracts["rfidgear.host-contract.json"]["contractId"]!.GetValue<string>() == OfficialHostContract.Id &&
+           !contracts["rfidgear.host-contract.json"]["executionApproved"]!.GetValue<bool>() &&
            contracts["rfidgear.host-contract.json"]["resultSemantics"]!["terminalEngineResultImmutable"]!.GetValue<bool>() &&
            contracts["rfidgear.host-contract.json"]["privacy"]!["requestContainsKeys"]!.GetValue<bool>() == false,
         "Versionierter RFiDGear-Hostvertrag fehlt oder verletzt den Keyausschluss.");
@@ -3040,7 +3047,8 @@ static void TestRealAssets(string profileDirectory, string projectTemplate, stri
     Assert(!contractText.Contains(new string('A', 32), StringComparison.Ordinal) && !contractText.Contains(new string('B', 32), StringComparison.Ordinal), "Vertragsdatei enthält produktive Schlüsselwerte.");
     Assert(contracts["card-preflight.plan.json"]["files"]!.AsArray().Count == 11, "Karten-Preflight-Plan enthält nicht alle Files.");
     Assert(contracts["card-recognition.plan.json"]["readOnly"]!.GetValue<bool>() &&
-           contracts["card-recognition.plan.json"]["piccCredentialProbes"]!.AsArray().Count == 4,
+           contracts["card-recognition.plan.json"]["readerMethod"]!.GetValue<string>() == "scanReader" &&
+           contracts["card-recognition.plan.json"]["piccCredentialProbes"]!.AsArray().Count == 0,
         "Transponder-Erkennungsvertrag ist nicht vollständig read-only definiert.");
     Assert(contracts["acceptance.plan.json"]["applications"]!.AsArray().Count == 4, "Abnahmeplan enthält nicht alle Applications.");
     Assert(contracts["coding.schema.json"]["payloads"]!.AsArray().Count == 4, "Kodierschema enthält nicht alle Payloads.");
@@ -3076,12 +3084,12 @@ static void TestRealAssets(string profileDirectory, string projectTemplate, stri
     Assert(productiveRecovery.Tasks.Count == 2 && productiveRecovery.Summarize()[1].ConditionIndex == "10" && productiveRecovery.Summarize()[1].ConditionLevel == "NoError", "Produktiv-Recovery setzt den PICC-Key nicht bedingt zurück.");
     Assert(transportPreflight.Tasks.Count == 11 && transportPreflight.Summarize().All(task => task.Type == "ReadData"), "Transport-Karten-Preflight ist nicht strikt read-only oder unvollständig.");
     Assert(productivePreflight.Tasks.Count == 11 && productivePreflight.Summarize().All(task => task.Type == "ReadData"), "Produktiv-Karten-Preflight ist nicht strikt read-only oder unvollständig.");
-    Assert(applicationAcceptance.Tasks.Count == withCustomer.Applications.Count * 2 &&
+    Assert(applicationAcceptance.Tasks.Count == withCustomer.Applications.Count * 2 + 11 &&
            applicationAcceptance.Summarize().Count(task => task.Type == "ReadAppSettings") == withCustomer.Applications.Count &&
            applicationAcceptance.Summarize().Count(task => task.Type == "CheckAppKeyCount") == withCustomer.Applications.Count &&
-           applicationAcceptance.Summarize().All(task => task.Type is "ReadAppSettings" or "CheckAppKeyCount"),
-        "Anwendungs-Abnahme enthält nicht genau die von RFiDGear 2.0.10 ausführbaren read-only Prüfaufgaben.");
-    Assert(applicationAcceptance.Tasks.Where(task => TaskXml.Get(task, "SelectedTaskType") == "ReadAppSettings").All(task => TaskXml.Get(task, "IsAppSettingsExactMatch") == "true") &&
+           applicationAcceptance.Summarize().Count(task => task.Type == "CheckFileSettings") == 11,
+        "Anwendungs-Abnahme enthält nicht die vollständigen Prüfaufgaben des Originals.");
+    Assert(applicationAcceptance.Tasks.Where(task => TaskXml.Get(task, "SelectedTaskType") == "ReadAppSettings").All(task => TaskXml.Get(task, "AppSettingsCompareMode") == "Exact") &&
            applicationAcceptance.Tasks.All(task => TaskXml.Get(task, "SelectedDesfireAppKeyNumberCurrent") == "0"),
         "Kartenstruktur-Abnahme erzwingt nicht Exact-Match und produktiven Keyslot 0.");
 
@@ -3117,8 +3125,9 @@ static void TestRealAssets(string profileDirectory, string projectTemplate, stri
         var result = new ProjectBuildService().Build(project, library, shells, sourcePath, buildRoot, "11.0-preview28-test");
         using (var afterBuild = WorkspaceLease.Acquire(result.ProjectDirectory, "Prüfung nach Build"))
             Assert(afterBuild.IsHeld, "Projektbuild gab die Arbeitsbereichs-Lease nicht frei.");
-        Assert(result.Preflight.Status == "OK" && result.Preflight.Projects.Count == 8, "Zentraler C#-Buildservice besteht seinen Abschluss-Preflight nicht.");
-        Assert(result.SessionSecrets.Count > 0, "Schlüsselfreier Build liefert keine flüchtige Referenzauflösung für die Laufzeit.");
+        Assert(result.Preflight.Status == "OK" && result.Preflight.Projects.Count == 7, "Zentraler C#-Buildservice besteht seinen Abschluss-Preflight nicht.");
+        Assert(result.Bindings.Count > 0 && result.Bindings.All(b => b.Reference.StartsWith("job/", StringComparison.Ordinal)),
+            "Schlüsselfreier Build enthält keine Originalbindungen.");
         foreach (var protectedRfPrjPath in Directory.EnumerateFiles(result.ProjectDirectory, "*.rfPrj", SearchOption.TopDirectoryOnly))
         {
             var protectedDocument = RfPrjArchive.Load(protectedRfPrjPath);
@@ -3144,18 +3153,13 @@ static void TestRealAssets(string profileDirectory, string projectTemplate, stri
         var recognitionPlan = Path.Combine(result.ProjectDirectory, "card-recognition.plan.json");
         var recognitionProject = Path.Combine(result.ProjectDirectory, "BuildServiceTest_CardRecognition_ReadOnly.rfPrj");
         var recognitionPlanBytes = File.ReadAllBytes(recognitionPlan);
-        var recognitionProjectBytes = File.ReadAllBytes(recognitionProject);
+        Assert(!File.Exists(recognitionProject), "Die Readerabfrage darf kein altes Inventurprojekt erzeugen.");
         File.Delete(recognitionPlan);
-        File.Delete(recognitionProject);
-        var legacyOperational = ProjectPreflight.Inspect(ProjectJson.Load(sourcePath), library, sourcePath, result.ProjectDirectory, ProjectPreflightScope.Operational);
-        Assert(legacyOperational.Status == "OK" && legacyOperational.Limitations.Any(item => item.StartsWith("Kompatibler Altbuild:", StringComparison.Ordinal)) &&
-               legacyOperational.Projects.Count == 7,
-            "Ein ansonsten vollständiger Altbuild wird wegen des rein additiven RC15-Erkennungsmoduls vollständig gesperrt.");
-        var legacyArtifact = ProjectPreflight.InspectArtifacts(result.ProjectDirectory);
-        Assert(legacyArtifact.Status == "OK" && legacyArtifact.Limitations.Any(item => item.Contains("card-recognition.plan.json", StringComparison.Ordinal)),
-            "Ein reines Altartefakt behandelt die fehlende additive Transponder-Erkennung nicht als dokumentierte Einschränkung.");
+        var incomplete = ProjectPreflight.Inspect(ProjectJson.Load(sourcePath), library, sourcePath, result.ProjectDirectory, ProjectPreflightScope.Operational);
+        Assert(incomplete.Issues.Any(i => i.Code == "HOST_LAYOUT") &&
+               ProjectPreflight.InspectArtifacts(result.ProjectDirectory).Issues.Any(i => i.Code == "HOST_LAYOUT"),
+            "Neuer Originalbuild ohne Erkennungsplan wurde als Altprojekt akzeptiert.");
         File.WriteAllBytes(recognitionPlan, recognitionPlanBytes);
-        File.WriteAllBytes(recognitionProject, recognitionProjectBytes);
         Assert(File.Exists(Path.Combine(result.ProjectDirectory, "coding.schema.json")) && File.Exists(Path.Combine(result.ProjectDirectory, "BuildServiceTest_Kodierung.rfPrj")), "Buildservice erzeugt Coding-Vertrag oder rfPrj nicht.");
         Assert(File.Exists(Path.Combine(result.ProjectDirectory, "BuildServiceTest_Acceptance_Application_Productive.rfPrj")), "Buildservice erzeugt das Application-Abnahmeprojekt nicht.");
         var secureRoot = Path.Combine(buildRoot, "local-sessions");
@@ -3168,10 +3172,10 @@ static void TestRealAssets(string profileDirectory, string projectTemplate, stri
             Assert(File.Exists(Path.Combine(secure.ProjectDirectory, "BuildServiceTest_Kodierung.rfPrj")) &&
                    File.Exists(Path.Combine(secureDirectory, ".sieencode-session")),
                 "Sichere Betriebssitzung enthält nicht alle Laufartefakte oder keinen Löschmarker.");
-            Assert(secure.Build.SessionSecrets.Count > 0 &&
+            Assert(secure.Build.Bindings.Count > 0 &&
                    RfPrjSecretProtection.FindPlaintextSecretElements(
                        RfPrjArchive.Load(Path.Combine(secure.ProjectDirectory, "BuildServiceTest_Kodierung.rfPrj"))).Count == 0,
-                "Sichere Betriebssitzung hält Schlüssel nicht ausschließlich als flüchtige Referenzauflösung.");
+                "Sichere Betriebssitzung enthält keine gültigen Originalbindungen.");
         }
         Assert(!Directory.Exists(secureDirectory), "Temporärer produktiver Betriebsbuild blieb nach Sitzungsende erhalten.");
         var masteringInputs = RfPrjArchive.Load(Path.Combine(result.ProjectDirectory, "BuildServiceTest_Mastering.rfPrj")).Summarize()

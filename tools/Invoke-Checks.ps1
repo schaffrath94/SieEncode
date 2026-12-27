@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Core','RuntimeStartup','AppSelf','AppSmoke','AppDialogs')]
-    [string[]]$Suite = @('Core','RuntimeStartup'),
+    [ValidateSet('Core','AppSelf','AppSmoke','AppDialogs')]
+    [string[]]$Suite = @('Core'),
     [string]$Executable = '',
     [switch]$Plan,
     [switch]$Force,
@@ -11,7 +11,6 @@ $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 required for bounded process-tree cleanup.' }
 $repo = Split-Path -Parent $PSScriptRoot
 if ($Executable) { $Executable = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Executable) }
-$runtime = Join-Path (Split-Path -Parent $repo) 'SieEncode.Runtime'
 $evidence = Join-Path $repo 'artifacts/checks'
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $runRoot = Join-Path $evidence $runId
@@ -34,12 +33,12 @@ function Get-InputHash([string]$Name) {
         $files = @(Get-ChildItem -LiteralPath $appRoot -Recurse -File | Sort-Object FullName)
         foreach ($file in $files) { $lines.Add($file.FullName.Substring($appRoot.Length) + '|' + (Get-FileHash -LiteralPath $file.FullName).Hash) }
     } else {
-        $inputRoot = if ($Name -eq 'Core') { $repo } else { $runtime }
+        $inputRoot = $repo
         # Tracked source + untracked code; gitignored build outputs/data are excluded.
         $paths = @(& git -c "safe.directory=$inputRoot" -C $inputRoot ls-files --cached --others --exclude-standard)
         if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate source inputs' }
         foreach ($relative in ($paths | Sort-Object -Unique)) {
-            if ($relative -match '^(docs|legal)/' -or $relative -match '\.(md|log)$') { continue }
+            if ($relative -match '^docs/' -or ($relative -notmatch '^legal/' -and $relative -match '\.(md|log)$')) { continue }
             $path = Join-Path $inputRoot $relative
             $hash = if (Test-Path -LiteralPath $path -PathType Leaf) { (Get-FileHash -LiteralPath $path).Hash } else { 'DELETED' }
             $lines.Add($relative + '|' + $hash)
@@ -81,10 +80,6 @@ foreach ($name in ($Suite | Select-Object -Unique)) {
             if ($name -eq 'Core') {
                 $psi.FileName=$shell
                 $psi.Arguments='-NoProfile -NonInteractive -File "' + (Join-Path $repo 'Test-CI.ps1') + '"'
-            } elseif ($name -eq 'RuntimeStartup') {
-                $psi.FileName=(Get-Command dotnet).Source
-                $psi.WorkingDirectory=$runtime
-                $psi.Arguments='test RFiDGear.Tests/RFiDGear.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~UpdaterTests|FullyQualifiedName~StartupArgumentProcessorTests" --logger "console;verbosity=normal"'
             } else {
                 # Never manipulate an existing user window; the application's test switches seed isolated fixtures.
                 if (Get-Process -Name SieEncode -ErrorAction SilentlyContinue) { throw 'Close SieEncode before AppSelf/AppSmoke; no running user instance will be controlled.' }
@@ -117,7 +112,11 @@ foreach ($name in ($Suite | Select-Object -Unique)) {
                     $smokePath=Join-Path $stage 'TMP/SieEncode/ui-smoke/ui-smoke-result.json'
                     if (-not (Test-Path -LiteralPath $smokePath)) { throw 'Fresh UI smoke report missing' }
                     $smoke=Get-Content -LiteralPath $smokePath -Raw | ConvertFrom-Json
-                    if ($smoke.status -ne 'OK') { throw 'UI smoke report did not pass' }
+                    if ($smoke.status -ne 'OK' -or $smoke.compatibilityMatrix.scenarios -ne 5 -or
+                        $smoke.compatibilityMatrix.hardwareEvidence -ne $false -or
+                        !($smoke.checks -like 'Originalstation*') -or !($smoke.checks -like 'Datensatz lokal geprüft*')) {
+                        throw 'Expected separate-host UI and local data checks missing.'
+                    }
                 }
                 if ($name -eq 'AppDialogs') {
                     $dialogReport=Get-Content -LiteralPath (Join-Path $stage 'TMP/native-dialog-result.json') -Raw | ConvertFrom-Json

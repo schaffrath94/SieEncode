@@ -890,8 +890,36 @@ public partial class MainWindow
 
             var recognitionPlan = Path.Combine(editable.ProjectDirectory, "card-recognition.plan.json");
             var recognitionProject = Path.Combine(editable.ProjectDirectory, editable.Name + "_CardRecognition_ReadOnly.rfPrj");
+            if (File.Exists(recognitionProject))
+                throw new InvalidOperationException("Neuer Build erzeugt eine alte Kartenerkennung.");
             File.Delete(recognitionPlan);
-            File.Delete(recognitionProject);
+            if (!ProjectPreflight.InspectArtifacts(editable.ProjectDirectory).Issues.Any(i => i.Code == "HOST_LAYOUT"))
+                throw new InvalidOperationException("Der fehlende Readerplan im neuen Build muss die Prüfung sperren.");
+            checks.Add("Originalprojekt · unvollständiger Readerplan bleibt auch ohne Quelldatei gesperrt.");
+
+            // Keep the historical compatibility check independent. Convert only this
+            // temporary UI fixture into the pre-recognition, reference-only format.
+            if (editable.Name != "UI-Bearbeitbar" || !Path.GetFullPath(editable.ProjectDirectory).StartsWith(
+                    Path.GetFullPath(libraryRoot) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Falscher Ordner für die synthetische Altprojektprüfung.");
+            var oldManifestPath = Path.Combine(editable.ProjectDirectory, "builder.manifest.json");
+            var oldManifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(oldManifestPath))!.AsObject();
+            oldManifest.Remove("hostContract");
+            oldManifest.Remove("bundledRuntime");
+            oldManifest["schemaVersion"] = "1.0";
+            File.WriteAllText(oldManifestPath, oldManifest.ToJsonString());
+            File.WriteAllText(Path.Combine(editable.ProjectDirectory, "rfidgear.host-contract.json"),
+                JsonSerializer.Serialize(new { projectName = editable.Name, schemaVersion = "1.1", contractId = "de.rfidgear.host.v1" }));
+            foreach (var path in Directory.EnumerateFiles(editable.ProjectDirectory, "*.rfPrj"))
+            {
+                var old = RfPrjArchive.Load(path);
+                foreach (var task in old.Tasks.Where(t => t.Element("KeyBindings") is not null))
+                {
+                    task.Element("KeyBindings")!.Remove();
+                    TaskXml.Set(task, "DesfireAppKeyCurrent", RfPrjSecretProtection.ReferencePrefix + "synthetic");
+                }
+                RfPrjArchive.Save(path, old);
+            }
             RefreshProjects();
             var legacy = projects.Single(entry => entry.Name == "UI-Bearbeitbar" && !entry.ArtifactOnly);
             if (!legacy.HasOperationalBuild || legacy.HasRecognition || legacy.Kind != "Altbuild nutzbar" || legacy.KeyState != "Neubau gesperrt")

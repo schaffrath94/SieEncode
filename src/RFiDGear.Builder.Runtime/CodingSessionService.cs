@@ -103,6 +103,36 @@ public sealed class CodingSessionService
             applications.Values.Sum(application => application.Files.Count), profiles, projectValues, keySetIdentity);
     }
 
+    // Exercise the same input and payload rules as preparation, without a lease,
+    // a log snapshot, pending readbacks, disk writes or a reserved series number.
+    public static (int Payloads, int Bytes) Preview(CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(cardValues);
+        var (_, payloads) = ValidateAndEncode(definition, cardValues);
+        try { return (payloads.Count, payloads.Sum(p => p.Bytes.Length)); }
+        finally
+        {
+            foreach (var payload in payloads) System.Security.Cryptography.CryptographicOperations.ZeroMemory(payload.Bytes);
+        }
+    }
+
+    private static (Dictionary<string, string> Values, IReadOnlyList<PayloadArtifact> Payloads) ValidateAndEncode(
+        CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues)
+    {
+        var normalizedCardValues = new Dictionary<string, string>(cardValues, StringComparer.OrdinalIgnoreCase);
+        foreach (var variable in definition.Profiles.Variables)
+        {
+            var source = string.Equals(variable.Scope, "project", StringComparison.OrdinalIgnoreCase) ? definition.ProjectValues : normalizedCardValues;
+            source.TryGetValue(variable.Id, out var value);
+            value = string.IsNullOrEmpty(value) ? variable.Default ?? "" : value.Trim();
+            ValidateValue(variable, value);
+            if (string.Equals(variable.Scope, "card", StringComparison.OrdinalIgnoreCase)) normalizedCardValues[variable.Id] = value;
+        }
+        var payloads = PayloadEngine.BuildAll(definition.Profiles, definition.ProjectValues, normalizedCardValues);
+        return (normalizedCardValues, payloads);
+    }
+
     public PreparedCodingSession Prepare(CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues, string? logDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -112,16 +142,7 @@ public sealed class CodingSessionService
         {
             workspaceLease = WorkspaceLease.Acquire(definition.ProjectDirectory, "Kodiersitzung");
             payloadState.InvalidateUnderHeldLease(definition, "Neue Sitzung wird vorbereitet; vorherige Payloads sind nicht mehr freigegeben.");
-            var normalizedCardValues = new Dictionary<string, string>(cardValues, StringComparer.OrdinalIgnoreCase);
-            foreach (var variable in definition.Profiles.Variables)
-            {
-                var source = string.Equals(variable.Scope, "project", StringComparison.OrdinalIgnoreCase) ? definition.ProjectValues : normalizedCardValues;
-                source.TryGetValue(variable.Id, out var value);
-                value = string.IsNullOrEmpty(value) ? variable.Default ?? "" : value.Trim();
-                ValidateValue(variable, value);
-                if (string.Equals(variable.Scope, "card", StringComparison.OrdinalIgnoreCase)) normalizedCardValues[variable.Id] = value;
-            }
-            var payloads = PayloadEngine.BuildAll(definition.Profiles, definition.ProjectValues, normalizedCardValues);
+            var (normalizedCardValues, payloads) = ValidateAndEncode(definition, cardValues);
             Directory.CreateDirectory(SafeChild(definition.ProjectDirectory, definition.VerificationDirectory, "Verification-Ordner"));
             var expectations = CodingRunEvaluator.CaptureBaseline(definition.ProjectDirectory, definition.VerificationDirectory, payloads);
             var logSnapshot = logMonitor.Snapshot(logDirectory);

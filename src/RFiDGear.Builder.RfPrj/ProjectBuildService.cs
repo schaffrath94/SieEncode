@@ -5,7 +5,7 @@ namespace RFiDGear.Builder.RfPrj;
 public sealed record ProjectBuildResult(
     string ProjectDirectory,
     ProjectPreflightReport Preflight,
-    IReadOnlyDictionary<string, string> SessionSecrets);
+    IReadOnlyList<OfficialTaskBinding> Bindings);
 
 public sealed class ProjectBuildService
 {
@@ -38,6 +38,7 @@ public sealed class ProjectBuildService
         var outputDirectory = ProjectPaths.ResolveBuiltProject(runtimeProject, projectsDirectory);
         Directory.CreateDirectory(outputDirectory);
         using var workspaceLease = WorkspaceLease.Acquire(outputDirectory, "Projektbuild");
+        OfficialTaskBindings.EnsureNoLegacyRecognition(outputDirectory, runtimeProject.Project.Name);
         Directory.CreateDirectory(Path.Combine(outputDirectory, "payloads"));
         Directory.CreateDirectory(Path.Combine(outputDirectory, "verification"));
         Directory.CreateDirectory(Path.Combine(outputDirectory, "readback"));
@@ -48,9 +49,9 @@ public sealed class ProjectBuildService
         var extension = CardOperationMode.IsExtension(runtimeProject);
         var main = new MainProjectFactory(shells);
         var support = new SupportProjectFactory(shells);
-        var sessionSecrets = new Dictionary<string, string>(StringComparer.Ordinal);
-        SaveSecretFree(name + "_CardRecognition_ReadOnly.rfPrj",
-            support.BuildCardRecognition(runtimeProject, requiresProductiveSecrets));
+        var bindings = new List<OfficialTaskBinding>();
+        // Recognition is one key-free scanReader call. Never emit unsupported inventory
+        // or credential-probe tasks for the separate host.
         if (runtimeProject.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase))
             SaveSecretFree(name + "_Mastering.rfPrj", main.BuildMastering(composition, runtimeProject, outputDirectory));
         else
@@ -92,14 +93,12 @@ public sealed class ProjectBuildService
         if (preflight.Issues.Count > 0)
             throw new InvalidDataException("Build wurde erzeugt, hat den abschließenden Preflight aber nicht bestanden:\n" +
                 string.Join("\n", preflight.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
-        return new ProjectBuildResult(outputDirectory, preflight, sessionSecrets);
+        return new ProjectBuildResult(outputDirectory, preflight, bindings.AsReadOnly());
 
         void SaveSecretFree(string artifactName, RfPrjDocument document)
         {
-            var protectedProject = RfPrjSecretProtection.Protect(document, artifactName);
-            foreach (var secret in protectedProject.Secrets)
-                if (!sessionSecrets.TryAdd(secret.Key, secret.Value))
-                    throw new InvalidDataException($"Doppelte Sitzungsreferenz: {secret.Key}");
+            var protectedProject = OfficialTaskBindings.BindGenerated(document);
+            bindings.AddRange(protectedProject.Bindings);
             RfPrjArchive.Save(Path.Combine(outputDirectory, artifactName), protectedProject.Project);
         }
     }

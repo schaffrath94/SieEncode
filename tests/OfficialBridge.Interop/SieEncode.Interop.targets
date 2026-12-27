@@ -5,6 +5,8 @@
     <SieEncodeClientDirectory>$(MSBuildThisFileDirectory)..\RFiDGear.Builder.Tests\bin\Release\net8.0</SieEncodeClientDirectory>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'RFiDGear.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)../RFiDGear.Builder.Tests/OfficialProjectFixture.cs" Link="OfficialProjectFixture.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalProjectTests.cs" Link="SieEncodeOriginalProjectTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTests.cs" Link="SieEncodeOriginalTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalRunTests.cs" Link="SieEncodeOriginalRunTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalApprovalTests.cs" Link="SieEncodeOriginalApprovalTests.cs" />

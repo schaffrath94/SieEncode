@@ -13,7 +13,7 @@ public sealed record OfficialBridgeCheck(
 }
 
 /// <summary>
-/// Offline preparation for the optional official host. Only generates independent checks
+/// Offline preparation for the separate official host. Only generates independent checks
 /// of a single card-level credential or known applications and files. Does not
 /// export, register a provider, or execute a run.
 /// </summary>
@@ -135,14 +135,20 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
             foreach (var file in application.Files)
             {
                 var task = Add("CheckFileSettings", file);
-                TaskXml.SetFile(task, file);
-                TaskXml.Set(task, "FileSettingsCompareMode", "AllSelected");
-                TaskXml.Set(task, "FileSizeRelation", "Equal");
-                foreach (var field in new[] { "Type", "Size", "CommunicationMode", "ReadRight", "WriteRight", "ReadWriteRight", "ChangeRight" })
-                    TaskXml.Set(task, "IsFile" + field + "Compared", "true");
+                SetExactFileComparison(task, file);
             }
         }
         return Capture(document, checks);
+    }
+
+
+    internal static void SetExactFileComparison(XElement task, FileDefinition file)
+    {
+        TaskXml.SetFile(task, file);
+        TaskXml.Set(task, "FileSettingsCompareMode", "AllSelected");
+        TaskXml.Set(task, "FileSizeRelation", "Equal");
+        foreach (var field in new[] { "Type", "Size", "CommunicationMode", "ReadRight", "WriteRight", "ReadWriteRight", "ChangeRight" })
+            TaskXml.Set(task, "IsFile" + field + "Compared", "true");
     }
 
     // Build from structured metadata only. Copying an old shell or a complete

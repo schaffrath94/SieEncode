@@ -18,6 +18,8 @@ public static class RfPrjSecretProtection
         "ClassicMADKeyAKeyCurrent", "ClassicMADKeyBKeyCurrent", "ClassicMADKeyAKeyTarget", "ClassicMADKeyBKeyTarget"
     };
 
+    internal static bool IsSecretElement(string name) => SecretElements.Contains(name);
+
     public static RfPrjSecretProtectionResult Protect(RfPrjDocument project, string projectArtifactName)
     {
         ArgumentNullException.ThrowIfNull(project);

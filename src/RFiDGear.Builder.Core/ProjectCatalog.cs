@@ -138,7 +138,8 @@ public sealed class ProjectCatalog
     }
 
     private static bool HasRecognitionBuild(string projectName, string directory)
-        => File.Exists(Path.Combine(directory, "card-recognition.plan.json")) &&
+        => OfficialHostContract.HasReaderPlan(directory, projectName) ||
+           File.Exists(Path.Combine(directory, "card-recognition.plan.json")) &&
            File.Exists(Path.Combine(directory, projectName + "_CardRecognition_ReadOnly.rfPrj"));
 
     private static string RelativeFolder(string root, string directory)

@@ -473,39 +473,32 @@ public partial class MainWindow
             try
             {
                 var materialized = MaterializeSecureStationEntry(stationEntry, () => passphrase);
-                if (secureOperationalSession is null || projectSecretServer is null ||
-                    secureOperationalSession.Build.SessionSecrets.Count == 0 ||
-                    materialized.ProjectDirectory == stationEntry.ProjectDirectory ||
-                    !Directory.EnumerateFiles(materialized.ProjectDirectory, "*.rfPrj", SearchOption.AllDirectories)
-                        .Any(file => RFiDGear.Builder.RfPrj.RfPrjArchive.Load(file).Tasks.Any(task => task.ToString().Contains("secret://", StringComparison.Ordinal))))
-                    throw new InvalidOperationException("Passphrasen-Station stellt keine geschützte Sitzung mit Secretverweisen bereit.");
-                projectSecretServer.AuthorizeClient(Environment.ProcessId);
-                using (var pipe = new System.IO.Pipes.NamedPipeClientStream(".", projectSecretServer.Descriptor.PipeName, System.IO.Pipes.PipeDirection.InOut))
+                if (secureOperationalSession is null || secureOperationalSession.Build.Bindings.Count == 0 ||
+                    materialized.ProjectDirectory == stationEntry.ProjectDirectory)
+                    throw new InvalidOperationException("Passphrasen-Station stellt keine geschützte Sitzung für das Original bereit.");
+                var refs = secureOperationalSession.Build.Bindings.Select(b => b.Reference).ToHashSet(StringComparer.Ordinal);
+                foreach (var file in Directory.EnumerateFiles(materialized.ProjectDirectory, "*.rfPrj"))
                 {
-                    pipe.Connect(5000);
-                    using var reader = new StreamReader(pipe, leaveOpen: true);
-                    using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-                    var secret = secureOperationalSession.Build.SessionSecrets.First();
-                    writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { Reference = secret.Key }));
-                    var response = reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-                    using var json = System.Text.Json.JsonDocument.Parse(response!);
-                    if (!json.RootElement.GetProperty("Success").GetBoolean() || json.RootElement.GetProperty("Secret").GetString() != secret.Value)
-                        throw new InvalidOperationException("Stations-Secretserver liefert den freigegebenen synthetischen Schlüssel nicht.");
+                    var document = RFiDGear.Builder.RfPrj.RfPrjArchive.Load(file);
+                    RFiDGear.Builder.RfPrj.OfficialTaskBindings.Validate(document);
+                    foreach (var binding in document.Tasks.SelectMany(t => t.Descendants("KeyBindingEntry")))
+                        if (!refs.Remove(binding.Element("Reference")!.Value))
+                            throw new InvalidOperationException("Unbekannte oder doppelte Bindung im Passphrasen-Projekt.");
                 }
+                if (refs.Count != 0) throw new InvalidOperationException("Nicht alle erwarteten Bindungen im Passphrasen-Projekt.");
                 try { MaterializeSecureStationEntry(stationEntry, () => "Incorrect-Synthetic-Passphrase!"); throw new InvalidOperationException("Falsche Passphrase akzeptiert."); }
                 catch (CryptographicException) { }
-                if (projectSecretServer is not null || secureOperationalSession is not null)
+                if (secureOperationalSession is not null)
                     throw new InvalidOperationException("Fehlgeschlagenes Entsperren behält eine alte Schlüsselsitzung.");
                 try { MaterializeSecureStationEntry(stationEntry, () => null); throw new InvalidOperationException("Abbruch ignoriert."); }
                 catch (OperationCanceledException) { }
-                if (projectSecretServer is not null || secureOperationalSession is not null ||
+                if (secureOperationalSession is not null ||
                     !File.ReadAllBytes(path).SequenceEqual(savedSource) || !File.ReadAllBytes(vault).SequenceEqual(savedVault))
                     throw new InvalidOperationException("Stationsentsperren verändert Quelle/Vault oder hinterlässt nach Abbruch Schlüssel.");
-                checks.Add("Passphrasen-Station v2: geschützte Sitzung/Secretserver ohne Identität, falsche Passphrase und Abbruch ohne alte Sitzung; Quelle/Vault bytegleich.");
+                checks.Add("Passphrasen-Station v2: alle Originalbindungen ohne Identität geprüft, falsche Passphrase und Abbruch ohne alte Sitzung, Quelle und Vault bytegleich.");
             }
             finally
             {
-                projectSecretServer?.Dispose(); projectSecretServer = null;
                 secureOperationalSession?.Dispose(); secureOperationalSession = null;
                 loadEditorVaultIdentities = oldIdentities;
             }
