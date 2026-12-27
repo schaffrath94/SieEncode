@@ -1,6 +1,7 @@
 # RFiDGear getrennt betreiben · Vergleich vom 26.12.2026
 
-[Aktueller Prüfstand zu UID, Wiederauflage und Prozessbindung](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) ·
+[Separat installiertes Original starten und prüfen](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md) ·
+[UID, Wiederauflage und Prozessbindung](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) ·
 [Erster Freigabelauf](RFIDGEAR-KARTENFREIGABE-2026-12-27.md)
 
 **Die erste Verbindung mit dem Original ist belegt.** Ein Studio-Testclient
@@ -141,6 +142,12 @@ bei verweigerter Bereitstellung geprüft.
 
 ## Zwei konkrete Fragen für den Entwickler
 
+**Aktualisierung vom 27.12.2026** · Für beide Fragen liegt jetzt ein
+[Entwurf](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108471158) vor.
+Die [Prüffälle für die spätere Umsetzung](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md#prüffälle-für-die-nächste-originalversion)
+halten die Abgrenzung zwischen Listen und einzelnen Metadaten fest.
+Wir haben der [Reihenfolge nach 2.3.0 zugestimmt](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8108557656).
+
 Beide Fragen wurden [direkt im Originalprojekt gestellt](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8104752619).
 
 1. **Welche Anwendungen sind für die aktuelle Karte sichtbar?** Könnte ein
@@ -275,9 +282,9 @@ Kein MSI, keine Änderung an der vorhandenen Installation.
 
 1. Der [Leselauf und die Gegenprobe an der Installation](RFIDGEAR-LESELAUF-2026-12-26.md)
    belegen den Status einer vom Bediener gestarteten Instanz, die drei
-   Dateiprüfsummen und den Vergleich mit dem GitHub-Paket. Die Prüfung
-   eines von Studio gestarteten Hosts und die Vertrauensentscheidung
-   für die Weitergabe von Schlüsseln stehen aus.
+   Dateiprüfsummen und den Vergleich mit dem GitHub-Paket. Der [Start durch Studio](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md)
+   wurde inzwischen mit der installierten Version 2.1.1 ohne Reader geprüft.
+   Die Vertrauensentscheidung für die Weitergabe von Schlüsseln steht aus.
 2. Der Testclient belegt den lesenden Einzelauftrag und den Wiederanlauf
    nach einer unterbrochenen Schlüsselanfrage. Die [Folgeprüfung vom
    27.12.](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) ordnet im Labor die

@@ -1,5 +1,33 @@
 # SieEncode · Entwicklungsstand
 
+## 27.12.2026 · Getrennte RFiDGear-Installation geprüft und einmal gestartet
+
+[Prüfbericht und Reproduktion](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md) · [Anleitung](../STARTSEITE-UND-EINSTELLUNGEN.md#separates-rfidgear-prüfen)
+
+- 281 Programmdateien und 22 gemeinsam installierte Erweiterungsdateien
+  der Standardinstallation 2.1.1 entsprachen dem veröffentlichten x64-MSI.
+  Unbekannte Dateistände oder zusätzliche Benutzererweiterungen sperren
+  den optionalen Start.
+- Die [Studio-CLI](https://github.com/schaffrath94/SieEncode/commit/ab3c1fd705d3d619de7355ac45fc9094029b5b47)
+  startete das echte Original sichtbar. Die benutzergebundene Pipe gehörte
+  zur neuen Instanz. Status aktuell, Leerlauf ohne Projekt und Reader,
+  erwartete Fähigkeiten vorhanden. Kein Scan, keine Schlüsselübergabe und
+  kein Kartenauftrag. Das Programm wurde anschließend geschlossen.
+- Der Einstieg über **Hilfe → Werkzeuge · Experten → Separates
+  RFiDGear prüfen** trennt den Dateivergleich vom bestätigungspflichtigen
+  Start. Der isolierte UI-Test bestand mit 127 Prüfpunkten und fünf
+  synthetischen Projekten. Studio bestand 104/104 Tests, 13 lokale
+  Bibliotheksphasen mit einem Profil und den lokalen HTTPS-Test ohne SieTask.
+- Parallele Tests blockierten zuerst dieselbe Client-Bibliothek. Getrennte
+  Build-Ordner und feste Compilerpfade erlaubten anschließend 51/51
+  gemeinsame Tests je Originalstand (2.1.1 und `f70eaa9`) mit demselben
+  Studio-Testclient. Alle Kartenabläufe waren simuliert.
+- [Reihenfolge mit dem Entwickler abgestimmt](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8108557656).
+  Nach 2.3.0 die AID-Liste mit #427 und danach die Dateiliste auf `master`
+  prüfen. [Vier technische Antworten](https://github.com/c3rebro/RFiDGear/issues/232#issuecomment-8108553762)
+  übermittelt. Der Entwurf ist noch keine verfügbare Schnittstelle.
+  SieEncode.Runtime bleibt für den Kollegentest aktiv.
+
 ## 27.12.2026 · Zweite Kartenprüfung nach dem Abnehmen
 
 [Prüfbericht und Reproduktion](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) · [Geprüfter Quellstand](https://github.com/schaffrath94/SieEncode/commit/7ae16f82208d19f73f153145cb7df52292057818)

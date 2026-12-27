@@ -1,5 +1,11 @@
 # Vorschlag für einen gemeinsamen Bridge-Abnahmetest
 
+## Installationsprüfung vom 27.12.2026
+
+[Studio hat das installierte Original gestartet und dessen Status geprüft](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md).
+Der Reader war abgezogen. Für Kartenaktionen bleibt die unabhängige
+Hardwareabnahme offen.
+
 ## Softwareprüfung vom 27.12.2026
 
 [UID-Prüfung, zweite Kartenfreigabe und Prozessbindung](RFIDGEAR-UID-PRUEFUNG-2026-12-27.md)

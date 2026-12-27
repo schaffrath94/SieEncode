@@ -2,6 +2,10 @@
 
 Stand 27.12.2026 (MEZ) · [Studio 7ae16f8](https://github.com/schaffrath94/SieEncode/commit/7ae16f82208d19f73f153145cb7df52292057818)
 
+Die [Folgeprüfung an der installierten Version 2.1.1](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md)
+belegt einen sichtbaren Programmstart und die Statusabfrage ohne Reader.
+Die folgenden Kartenprüfungen bleiben auf das Labor beschränkt.
+
 **Entscheidung für den Kollegentest.** Kartenaktionen verwenden weiter
 SieEncode.Runtime. Die folgenden Abläufe wurden mit synthetischen
 Schlüsseln, Testbibliothek und simuliertem Reader an der Original-Bridge

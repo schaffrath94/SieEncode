@@ -33,6 +33,18 @@ Zum Üben führt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) von
 5. „Reader-Einstellungen in RFiDGear öffnen“ wählen. In RFiDGear Anbieter und bei Bedarf den Port auswählen, dort speichern und RFiDGear schließen. „Leserkonfiguration neu prüfen“ liest die Einstellungen. Die Verbindung zu Leser und Karte muss separat geprüft werden.
 6. Bei einem laufenden Vorgang oder bereitgestellten Datensatz bleiben Änderungen der Ordner und der aktiven Programmdatei bis zum Abschluss gesperrt. Zur [Kodierstation](KODIERSTATION-UND-ANALYSE.md) zurückkehren und den Status prüfen.
 
+## Separates RFiDGear prüfen
+
+Der optionale Test ist für die x64-Standardinstallation von RFiDGear 2.1.1 bestimmt. Für die tägliche Arbeit oder die Einrichtung des Readers ist er nicht erforderlich. Beide Kartenstationen verwenden weiter SieEncode.Runtime.
+
+1. Den Schalter oben rechts auf „Erweiterte Ansicht“ stellen und „Hilfe“ öffnen.
+2. Unter „Werkzeuge · Experten“ auf „Separates RFiDGear prüfen“ klicken. Studio prüft 281 Programmdateien und 22 Dateien im gemeinsamen Erweiterungsordner. Zum reinen Dateiabgleich können Sie das Fenster jetzt schließen.
+3. Für den Statustest RFiDGear schließen, den Reader abziehen und sicherstellen, dass RFiDGear beim Öffnen kein Projekt automatisch lädt. Erst danach das Bestätigungsfeld markieren.
+4. „RFiDGear zum Statustest starten“ anklicken. Das separat installierte Programm öffnet sich sichtbar. Warten Sie auf „Statustest bestanden“. Der Test überträgt weder Schlüssel noch ein Projekt.
+5. **RFiDGear selbst schließen.** Die externe Steuerung für diesen Start endet erst dann. Danach können Sie das Studio-Prüffenster schließen und den Reader wieder anschließen.
+
+Bei „Installation nicht bestätigt“ unterbleibt der Start. Lassen Sie vorhandene Dateien und Erweiterungen unverändert. Eine andere Version oder zusätzliche Erweiterungen müssen vor einem solchen Test geprüft werden. Bei „Statustest nicht bestanden“ das geöffnete RFiDGear schließen. Weitere Hinweise enthält der [Prüfbericht](design/RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md).
+
 ## Zugang und Zuständigkeit
 
 - **Teammitglied** – Unter „Mein Zugang“ den persönlichen Zugang einrichten oder den vorhandenen verwenden. Die [Anleitung für Offline-Gruppen](OFFLINE-GRUPPEN-SCHNELLSTART.md) beschreibt den sicheren Abgleich von Einladung und signiertem Gruppenstand.

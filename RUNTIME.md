@@ -3,7 +3,14 @@
 `RFiDGear.Builder.Runtime` trennt Prozess- und Laufzeitauswertung vollständig
 von einer späteren Bedienoberfläche.
 
-Die [optionale Statusprüfung der offiziellen RFiDGear-Bridge](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
+Der [optionale Starttest](docs/design/RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md)
+vergleicht die x64-Standardinstallation mit den Dateien des geprüften
+Originalpakets 2.1.1. Nur nach Bestätigung startet er eine eigene
+sichtbare Instanz mit `EXTERNALCONTROL=1`. Bis zum Schließen durch
+den Bediener bleibt die externe Steuerung für diesen Start aktiv.
+Die regulären Kartenstationen bleiben bei SieEncode.Runtime.
+
+Die [passive Statusprüfung einer laufenden Originalinstanz](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
 ist getrennt vom Ausführungspfad. Sie sendet nur `hello` und `getStatus`
 an eine bereits laufende, ausdrücklich ausgewählte Installation. Keiner
 der nachfolgenden Start- oder Freigabeverträge wird dadurch geändert.
