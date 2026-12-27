@@ -2,13 +2,16 @@
 param(
     [string]$LegalRoot,
     [string]$Studio,
-    [string]$Runtime
+    [string]$Runtime,
+    [switch]$StudioOnly
 )
 
 # A check of the shipped files and their notices, not legal clearance.
 $ErrorActionPreference = 'Stop'
 if (!$LegalRoot) { $LegalRoot = Join-Path $PSScriptRoot '../legal' }
-if ([bool]$Studio -ne [bool]$Runtime) { throw 'Supply both Studio and Runtime for a payload check.' }
+if ($StudioOnly) {
+    if (!$Studio -or $PSBoundParameters.ContainsKey('Runtime')) { throw 'StudioOnly requires Studio without Runtime.' }
+} elseif ([bool]$Studio -ne [bool]$Runtime) { throw 'Supply both Studio and Runtime for a payload check.' }
 
 function Get-NoticeHash([string]$Path) {
     # Git text checkouts may use CRLF. Files under components/ retain their original bytes.
@@ -77,6 +80,7 @@ function Test-PublishedFiles([string]$Folder, [string]$App, [string[]]$Projects)
             if ($project -eq $App -and $assets -contains "$App.dll") { $appFound = $true }
             continue
         }
+        if ($StudioOnly -and $meta.type -ne 'runtimepack') { throw "Non-framework package in separate host build: $key" }
         $id = $key -replace '^runtimepack\.', ''
         $pkg = $packages[$id]
         if (!$pkg) { throw "Unreviewed package: $key" }
@@ -98,6 +102,12 @@ function Test-PublishedFiles([string]$Folder, [string]$App, [string[]]$Projects)
         $checked++
     }
     if (!$appFound -or !$hasRuntimePack) { throw "Incomplete dependency manifest: $App" }
+    if ($StudioOnly) {
+        foreach ($required in @('SieEncode.exe', 'SieEncode.runtimeconfig.json') + @($Projects | ForEach-Object { "$_.dll" })) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $required) -PathType Leaf) -or
+                ($required.EndsWith('.dll') -and !$allowed.ContainsKey($required))) { throw "Missing Studio file: $required" }
+        }
+    }
     foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
         if ($file.Extension -notin '.dll','.exe','.rfext','.ocx','.so','.dylib','.nupkg','.msi','.msix') { continue }
         $relative = $file.FullName.Substring($root.Length + 1)
@@ -110,6 +120,25 @@ function Test-PublishedFiles([string]$Folder, [string]$App, [string[]]$Projects)
     Write-Host "$App checked against notices: $checked external packages with assets."
 }
 
+if ($StudioOnly) {
+    $prefix = (Get-Item -LiteralPath $Studio).FullName.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+    foreach ($item in Get-ChildItem -LiteralPath $Studio -Recurse -Force) {
+        $relative = $item.FullName.Substring($prefix.Length).Replace('\','/')
+        if (!$item.PSIsContainer -and $item.Extension -eq '.json' -and
+            $relative -notin 'SieEncode.deps.json','SieEncode.runtimeconfig.json','Legal/components.json','assets/test-fixtures/Synthetic-AES-Mixed.base.json') {
+            throw 'Unexpected host, private data or executable payload in Studio.'
+        }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+            ($item.PSIsContainer -and $item.Name -in 'Runtime','RFiDGear') -or
+            $item.Name -match '^(?:SieEncode\.Runtime\.|RFiDGear\.(?:exe$|dll$|Bridge\.|deps\.|runtimeconfig\.)|liblogicalaccess.*\.(?:config|dll)$)' -or
+            $item.Name -match '\.(?:pfx|p12|key|pem|rfext|rfprj|seproj|vault\.json|group-private\.json|zip|7z|cmd|ps1)$') {
+            throw 'Unexpected host, private data or executable payload in Studio.'
+        }
+    }
+    Test-PublishedFiles $Studio 'SieEncode' @('SieEncode','RFiDGear.Builder.Core','RFiDGear.Builder.RfPrj','RFiDGear.Builder.Runtime')
+    return
+}
+# Historical bundle checks still require both payloads and the reviewed license.
 if ((Get-NoticeHash (Join-Path $Runtime 'LICENSE')) -ne $catalog.sha256.'RFiDGear-MIT-LICENSE.txt') {
     throw 'Runtime LICENSE does not match the reviewed RFiDGear MIT notice.'
 }

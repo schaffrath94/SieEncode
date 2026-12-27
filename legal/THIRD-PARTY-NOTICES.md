@@ -15,9 +15,15 @@ Erweiterungen.
 
 ## So lässt sich eine Datei zuordnen
 
-Die Tabelle nennt die geprüften Paketstände für Windows x64. Welche davon
-eine konkrete Installation verwendet, zeigen `SieEncode.deps.json` in Studio
-und `SieEncode.Runtime.deps.json` in Runtime. Maßgeblich sind die Dateien des
+Das aktuelle Studio-Paket enthält weder die Anwendung RFiDGear noch
+SieEncode.Runtime. Die Studio-Bibliothek `RFiDGear.Builder.Runtime.dll` ist der
+Adapter zur getrennten Anwendung. Für RFiDGear gelten die Hinweise der jeweiligen
+separaten Installation.
+
+Die Tabelle umfasst auch historische Paketstände für Windows x64. Welche davon
+eine konkrete Installation verwendet, zeigt `SieEncode.deps.json` in Studio.
+Bei früheren Paketen mit eigener Runtime kommt `SieEncode.Runtime.deps.json`
+hinzu. Maßgeblich sind die Dateien des
 ausgewählten Laufzeitziels. Der [Katalog](components.json) ordnet jeder
 Paketversion ihre Textdateien zu. Identische Hinweise sind einmal enthalten.
 

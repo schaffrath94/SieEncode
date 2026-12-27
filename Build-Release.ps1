@@ -10,17 +10,24 @@ param(
     [switch]$RequireSignature,
     [switch]$AcceptanceCandidateRuntime,
     [switch]$SkipPortable,
+    [switch]$InstallerProbe,
     [switch]$CheckInputsOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($PSScriptRoot)
-if ([string]::IsNullOrWhiteSpace($RuntimeSource)) {
-    throw 'RuntimeSource muss explizit auf die zuvor getestete und identifizierte Runtime zeigen.'
-}
 . (Join-Path $root 'tools/ReleaseInputs.ps1')
-$RuntimeSource = Resolve-SieEncodeBuildPath $RuntimeSource
+# Old build callers must never accidentally stage a second card engine.
+if ($PSBoundParameters.ContainsKey('RuntimeSource') -or $AcceptanceCandidateRuntime) {
+    throw 'Only the separate RFiDGear installation is supported. Remove RuntimeSource and AcceptanceCandidateRuntime.'
+}
+if ($InstallerProbe -and ($ArtifactsPath -or $RequireSignature -or $CodeSigningCertificateThumbprint -or $CheckInputsOnly)) {
+    throw 'InstallerProbe requires an isolated, unsigned test without release output.'
+}
 $artifacts = [IO.Path]::GetFullPath((Join-Path $root 'artifacts'))
+if ($InstallerProbe) {
+    $ArtifactsPath = Join-Path $artifacts ('installer-probe-' + [guid]::NewGuid().ToString('N'))
+}
 if (-not [string]::IsNullOrWhiteSpace($ArtifactsPath)) {
     $candidateArtifacts = Resolve-SieEncodeBuildPath $ArtifactsPath
     if (-not $candidateArtifacts.StartsWith($artifacts + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
@@ -31,7 +38,6 @@ if (-not [string]::IsNullOrWhiteSpace($ArtifactsPath)) {
 $release = [IO.Path]::GetFullPath((Join-Path $artifacts 'release'))
 $package = [IO.Path]::GetFullPath((Join-Path $artifacts 'package'))
 $studio = Join-Path $release 'Studio'
-$runtime = Join-Path $release 'Runtime'
 $wixWork = Join-Path $artifacts 'wix'
 if ($PackageVersion -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z') {
     throw 'Eine ausdrückliche Paketversion angeben (-PackageVersion).'
@@ -41,28 +47,24 @@ if ($PackageVersion -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0
 $previousMsi = [version]'1.3.0'
 $nextMsi = Get-SieEncodeMsiVersion $MsiProductVersion
 if ($nextMsi -lt $previousMsi) { throw "MSI downgrade: $nextMsi < $previousMsi" }
-if ($nextMsi -eq $previousMsi) { Write-Warning 'Gleichversioniertes MSI. Für eine eindeutige Upgradefolge eine höhere MSI-Version wählen.' }
+if ($nextMsi -eq $previousMsi -and !$CheckInputsOnly) { throw 'MSI version already used. Select a newer version.' }
 $upgradeCode = '{3AEDCDB0-0E05-4D4F-AEF7-5436C27CB880}'
 [xml]$wixDefinition = Get-Content -LiteralPath (Join-Path $root 'installer/Product.wxs') -Raw
 if ([guid]$wixDefinition.Wix.Product.UpgradeCode -ne [guid]$upgradeCode) {
     throw 'UpgradeCode passt nicht zur SieEncode-Produktfamilie.'
 }
-$portableParent = Join-Path $artifacts 'portable'
-$testKitParent = Join-Path $artifacts 'pilot-testkit-package'
-$outputs = @($release, $package, $wixWork, $testKitParent)
-if (!$SkipPortable) { $outputs += $portableParent }
-Assert-SieEncodeReleasePaths $RuntimeSource (Join-Path $root 'artifacts') $outputs
-$runtimeIdentity = Get-SieEncodeRuntimeIdentity $RuntimeSource
-if ($runtimeIdentity.sourceHadUncommittedChanges -or !$runtimeIdentity.testsExecuted) {
-    Write-Warning 'Die Runtime meldet lokale Änderungen oder ausgelassene Buildtests. Die Prüfsummen allein sind keine Freigabe.'
-}
+Assert-SieEncodeStudioLayout $wixDefinition
+$outputs = @($release, $package, $wixWork)
+Assert-SieEncodeReleasePaths (Join-Path $root 'src') (Join-Path $root 'artifacts') $outputs
 if ($CheckInputsOnly) {
     [pscustomobject]@{
         packageVersion = $PackageVersion
         msiProductVersion = $MsiProductVersion
         upgradeCode = $upgradeCode
         versionIncreases = $nextMsi -gt $previousMsi
-        runtime = $runtimeIdentity
+        hostMode = 'SeparateRFiDGear'
+        bundledRuntime = $false
+        portable = $false
     }
     return
 }
@@ -95,30 +97,14 @@ function Sign-And-Verify([string]$path) {
     if ($LASTEXITCODE -ne 0) { throw "Authenticode-Prüfung fehlgeschlagen: $path" }
 }
 
-function Remove-DirectoryWithRetry([string]$Path, [int]$Attempts = 6) {
-    if (-not (Test-Path -LiteralPath $Path)) { return }
-    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
-        try {
-            Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
-            return
-        }
-        catch {
-            if ($attempt -eq $Attempts) { throw }
-            Start-Sleep -Milliseconds (250 * $attempt)
-        }
-    }
+# Never replace previous builds, acceptance evidence or an existing package directory.
+foreach ($path in $outputs) {
+    if (Test-Path -LiteralPath $path) { throw 'Output exists. Choose a new -ArtifactsPath below artifacts.' }
 }
-
-foreach ($path in @($release, $package, $wixWork)) {
-    if (-not $path.StartsWith($artifacts + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Releasepfad verlaesst den Artefaktordner: $path"
-    }
-    Remove-DirectoryWithRetry $path
+foreach ($path in $outputs) {
     New-Item -ItemType Directory -Path $path | Out-Null
 }
 
-$env:DOTNET_CLI_HOME = Join-Path $root '.dotnet-home'
-$env:NUGET_PACKAGES = Join-Path $root '.nuget-packages'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 
@@ -128,175 +114,96 @@ $publishArguments = @(
     '--runtime', 'win-x64',
     '--self-contained', 'true',
     '--output', $studio,
-    '--source', 'https://api.nuget.org/v3/index.json',
+    '--configfile', (Join-Path $root 'NuGet.Config'),
     "-p:Version=$PackageVersion"
 )
-if ($AcceptanceCandidateRuntime) { $publishArguments += '-p:DefineConstants=SIEENCODE_ACCEPTANCE' }
 & dotnet @publishArguments
 if ($LASTEXITCODE -ne 0) { throw "SieEncode Studio Publish fehlgeschlagen: $LASTEXITCODE" }
 
-Copy-Item -LiteralPath $RuntimeSource -Destination $runtime -Recurse
-Assert-SieEncodeRuntimeCopy $runtime $runtimeIdentity
-Copy-Item -LiteralPath (Join-Path $root 'legal') -Destination (Join-Path $studio 'Legal') -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination (Join-Path $studio 'Docs') -Recurse
-foreach ($releaseDocument in @('VERSION','LICENSE.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md')) {
-    Copy-Item -LiteralPath (Join-Path $root $releaseDocument) -Destination (Join-Path $studio $releaseDocument)
+# Copy only the documents used by the installed application and the reviewed notices.
+# Do not sweep up local reports, test scripts, assets or historical pilot kits.
+$documents = @(
+    'LICENSE.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md',
+    'docs/ERSTES-PROJEKT.md','docs/SCHLUESSELBIBLIOTHEK-1.0.md','docs/VAULT-EINFACH-1.0.md',
+    'docs/STARTSEITE-UND-EINSTELLUNGEN.md','docs/KODIERSTATION-UND-ANALYSE.md','docs/GRUNDPROFILE.md',
+    'docs/HARDWARE-ABNAHME.md','docs/DATENBAUSTEINE.md','docs/OFFLINE-GRUPPEN-SCHNELLSTART.md',
+    'docs/design/RFIDGEAR-RECHTE-2026-12-26.md','legal/THIRD-PARTY-NOTICES.md','legal/components.json',
+    'legal/GPL-3.0.rtf','legal/GPL-3.0.txt','legal/LGPL-3.0.txt'
+)
+& (Join-Path $root 'tools/Test-DistributionNotices.ps1') -LegalRoot (Join-Path $root 'legal')
+$noticeCatalog = Get-Content -LiteralPath (Join-Path $root 'legal/components.json') -Raw | ConvertFrom-Json
+$documents += @($noticeCatalog.base + $noticeCatalog.packages.texts | Sort-Object -Unique | ForEach-Object { "legal/$_" })
+foreach ($document in $documents) {
+    $source = Get-Item -Force -LiteralPath (Join-Path $root $document)
+    if ($source.PSIsContainer -or (Test-SieEncodeLink $source)) { throw "Invalid package document: $document" }
+    $target = Join-Path $studio ($document -creplace '^docs/', 'Docs/' -creplace '^legal/', 'Legal/')
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+    Copy-Item -LiteralPath $source.FullName -Destination $target
 }
 $PackageVersion | Set-Content -LiteralPath (Join-Path $studio 'VERSION') -Encoding UTF8
-foreach ($requiredReleaseDocument in @('VERSION','LICENSE.md','Legal\THIRD-PARTY-NOTICES.md','Legal\components.json','Docs\design\RFIDGEAR-RECHTE-2026-12-26.md','Docs\ERSTES-PROJEKT.md','Docs\SCHLUESSELBIBLIOTHEK-1.0.md','Docs\VAULT-EINFACH-1.0.md','README.md','PARITY.md','MIGRATION.md','RUNTIME.md','Docs\GRUNDPROFILE.md','Docs\HARDWARE-ABNAHME.md','Docs\DATENBAUSTEINE.md','Docs\OFFLINE-GRUPPEN-SCHNELLSTART.md')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $studio $requiredReleaseDocument) -PathType Leaf)) {
-        throw "Release-Dokument fehlt im publizierten Studio: $requiredReleaseDocument"
-    }
-}
 
-# Validate the actual staged payload before signing, WiX harvesting or portable packaging.
-& (Join-Path $root 'tools\Test-DistributionNotices.ps1') -LegalRoot (Join-Path $studio 'Legal') -Studio $studio -Runtime $runtime
+# Verify the actual payload before signing or harvesting.
+& (Join-Path $root 'tools\Test-DistributionNotices.ps1') -LegalRoot (Join-Path $studio 'Legal') -Studio $studio -StudioOnly
 
 if ($signingEnabled) {
     $script:signTool = Find-SignTool
     Sign-And-Verify (Join-Path $studio 'SieEncode.exe')
-    Sign-And-Verify (Join-Path $runtime 'SieEncode.Runtime.exe')
-    $runtimeIdentity['preSigningExecutableSha256'] = $runtimeIdentity.executable.sha256
-    $runtimeIdentity['executable'] = Get-SieEncodeRuntimeFile $runtime 'SieEncode.Runtime.exe'
 }
-$runtimeIdentity | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runtime 'BUILD-IDENTITY.json') -Encoding UTF8
-Assert-SieEncodeRuntimeCopy $runtime $runtimeIdentity
 
 $heat = Join-Path $wixBin 'heat.exe'
 $candle = Join-Path $wixBin 'candle.exe'
 $light = Join-Path $wixBin 'light.exe'
 $studioWxs = Join-Path $wixWork 'StudioFiles.wxs'
-$runtimeWxs = Join-Path $wixWork 'RuntimeFiles.wxs'
 
 & $heat dir $studio -cg StudioComponents -dr StudioFolder -srd -sfrag -sreg -scom -ag -var var.StudioSource -out $studioWxs
 if ($LASTEXITCODE -ne 0) { throw "WiX Heat (Studio) fehlgeschlagen: $LASTEXITCODE" }
-& $heat dir $runtime -cg RuntimeComponents -dr RuntimeFolder -srd -sfrag -sreg -scom -ag -var var.RuntimeSource -out $runtimeWxs
-if ($LASTEXITCODE -ne 0) { throw "WiX Heat (Runtime) fehlgeschlagen: $LASTEXITCODE" }
 
 $productWxs = Join-Path $root 'installer\Product.wxs'
-$candleDefinitions = @('-nologo','-arch','x64',"-dProjectRoot=$root","-dStudioSource=$studio","-dRuntimeSource=$runtime","-dProductVersion=$MsiProductVersion")
-foreach ($source in @($productWxs, $studioWxs, $runtimeWxs)) {
+$candleDefinitions = @('-nologo','-arch','x64',"-dProjectRoot=$root","-dStudioSource=$studio","-dProductVersion=$MsiProductVersion")
+if ($InstallerProbe) { $candleDefinitions += '-dSieEncodeTestOnly=1' }
+foreach ($source in @($productWxs, $studioWxs)) {
     $objectPath = Join-Path $wixWork (([IO.Path]::GetFileNameWithoutExtension($source)) + '.wixobj')
     & $candle @candleDefinitions -out $objectPath $source
     if ($LASTEXITCODE -ne 0) { throw "WiX Candle fehlgeschlagen fuer $source`: $LASTEXITCODE" }
 }
 
-$msi = Join-Path $package ("SieEncode_{0}_internal_x64.msi" -f $packageVersionFilePart)
+$msi = if ($InstallerProbe) { Join-Path $wixWork 'noninstallable-test.msi' }
+       else { Join-Path $package ("SieEncode_{0}_internal_x64.msi" -f $packageVersionFilePart) }
 $lightProcess = Start-Process -FilePath $light -ArgumentList @(
     '-nologo',
     '-ext', 'WixUIExtension',
     '-b', ('"{0}"' -f $root),
     '-out', ('"{0}"' -f $msi),
     ('"{0}"' -f (Join-Path $wixWork 'Product.wixobj')),
-    ('"{0}"' -f (Join-Path $wixWork 'StudioFiles.wixobj')),
-    ('"{0}"' -f (Join-Path $wixWork 'RuntimeFiles.wixobj'))
+    ('"{0}"' -f (Join-Path $wixWork 'StudioFiles.wixobj'))
 ) -NoNewWindow -Wait -PassThru
 if ($lightProcess.ExitCode -ne 0) { throw "WiX Light fehlgeschlagen: $($lightProcess.ExitCode)" }
 Sign-And-Verify $msi
 
-# Den tatsaechlichen MSI-Vertrag pruefen, nicht nur die WiX-Quelldatei. Das ist
-# bewusst derselbe ProgramMenu-/HKCU-Komponentenvertrag wie im aktuellen,
-# nachweislich funktionierenden RFiDGear-WiX-Installer.
-$windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
-$msiDatabase = $windowsInstaller.OpenDatabase($msi, 0)
-function Get-MsiValues([string]$query, [int]$fieldCount) {
-    $view = $msiDatabase.OpenView($query)
-    try {
-        [void]$view.Execute()
-        $record = $view.Fetch()
-        if (-not $record) { return $null }
-        return @(for ($field = 1; $field -le $fieldCount; $field++) { $record.StringData($field) })
-    }
-    finally { [void]$view.Close() }
-}
-$versionValues = @(Get-MsiValues "SELECT Value FROM Property WHERE Property='ProductVersion'" 1)
-if ($versionValues.Count -ne 1 -or $versionValues[0] -ne $MsiProductVersion) {
-    throw "MSI-Pruefung fehlgeschlagen: ProductVersion ist nicht $MsiProductVersion."
-}
-$upgradeValues = @(Get-MsiValues "SELECT Value FROM Property WHERE Property='UpgradeCode'" 1)
-if ($upgradeValues.Count -ne 1 -or $upgradeValues[0] -ne $upgradeCode) {
-    throw 'MSI-Pruefung fehlgeschlagen: abweichender UpgradeCode.'
-}
-$componentValues = @(Get-MsiValues "SELECT Directory_,KeyPath FROM Component WHERE Component='StartMenuShortcuts'" 2)
-if ($componentValues.Count -ne 2 -or $componentValues[0] -ne 'ApplicationProgramsFolder' -or -not $componentValues[1]) {
-    throw 'MSI-Pruefung fehlgeschlagen: RFiDGear-kompatible StartMenuShortcuts-Komponente fehlt.'
-}
-$featureValues = @(Get-MsiValues "SELECT Feature_ FROM FeatureComponents WHERE Component_='StartMenuShortcuts'" 1)
-if ($featureValues.Count -ne 1 -or $featureValues[0] -ne 'StartMenu') {
-    throw 'MSI-Pruefung fehlgeschlagen: StartMenuShortcuts ist nicht dem StartMenu-Feature zugeordnet.'
-}
-foreach ($expectedShortcut in @(
-    @{ Id = 'StudioShortcut'; Arguments = '' }
-)) {
-    $values = @(Get-MsiValues "SELECT Directory_,Component_,Target,Arguments,Icon_ FROM Shortcut WHERE Shortcut='$($expectedShortcut.Id)'" 5)
-    if ($values.Count -ne 5 -or
-        $values[0] -ne 'ApplicationProgramsFolder' -or
-        $values[1] -ne 'StartMenuShortcuts' -or
-        $values[2] -ne '[StudioFolder]SieEncode.exe' -or
-        $values[3] -ne $expectedShortcut.Arguments -or
-        $values[4] -ne 'StartMenuIcon.exe') {
-        throw "MSI-Pruefung fehlgeschlagen: $($expectedShortcut.Id) entspricht nicht dem RFiDGear-Shortcutvertrag."
-    }
-}
-$stationShortcut = @(Get-MsiValues "SELECT Shortcut FROM Shortcut WHERE Shortcut='StationShortcut'" 1 | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-if ($stationShortcut.Count -ne 0) { throw 'MSI-Pruefung fehlgeschlagen: redundante Station-Verknuepfung ist noch enthalten.' }
-Write-Host 'OK: MSI-Startmenuevertrag entspricht dem bewaehrten RFiDGear-EXE-Muster.' -ForegroundColor Green
+$payloadCount = Test-SieEncodeInstallerDatabase -Msi $msi -Studio $studio -MsiProductVersion $MsiProductVersion `
+    -UpgradeCode $upgradeCode -InstallerProbe:$InstallerProbe
+Write-Host 'OK: Studio-Dateien, Upgradegrenzen, Transaktion und Startmenü geprüft.' -ForegroundColor Green
 
-$releasePackages = @($msi)
-if (-not $SkipPortable) {
-$portableRoot = Join-Path $portableParent 'SieEncode'
-Remove-DirectoryWithRetry $portableParent
-New-Item -ItemType Directory -Path $portableRoot | Out-Null
-Copy-Item -LiteralPath $studio -Destination (Join-Path $portableRoot 'Studio') -Recurse
-Copy-Item -LiteralPath $runtime -Destination (Join-Path $portableRoot 'Runtime') -Recurse
-$zip = Join-Path $package ("SieEncode_{0}_internal_portable_x64.zip" -f $packageVersionFilePart)
-Compress-Archive -LiteralPath $portableRoot -DestinationPath $zip -CompressionLevel Optimal
-$releasePackages += $zip
+if ($InstallerProbe) {
+    $probeHash = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash
+    Remove-Item -LiteralPath $msi -Force
+    Write-Host "PASS Studio installer probe: files=$payloadCount blocked=1 bundledHost=0 installed=0 SHA256=$probeHash"
+    return
 }
 
-$pilotPackageHashLines = @("SieEncode $PackageVersion – interne Releasepakete",'')
-$pilotPackageHashLines += foreach ($file in $releasePackages) {
-    '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash, [IO.Path]::GetFileName($file)
-}
-
-$testKitRoot = Join-Path $testKitParent 'SieEncode-Abnahme-Kit'
-Remove-DirectoryWithRetry $testKitParent
-New-Item -ItemType Directory -Path $testKitRoot | Out-Null
-foreach ($name in @('README.md','DATENSCHUTZ-UND-SICHERHEIT.txt','MEHRKARTEN-TESTBOGEN.csv','USABILITY-TESTBOGEN.md',
-        'Collect-PilotEvidence.ps1','Merge-PilotEvidence.ps1','Run-FiveCardUiSeries.ps1','START_PILOTTEST.cmd','START_MEHRKARTENTEST.cmd')) {
-    Copy-Item -LiteralPath (Join-Path $root ('pilot-testkit\' + $name)) -Destination (Join-Path $testKitRoot $name)
-}
-$pilotPackageHashLines | Set-Content -LiteralPath (Join-Path $testKitRoot 'PACKAGE-SHA256.txt') -Encoding UTF8
-Copy-Item -LiteralPath (Join-Path $root 'pilot-testkit\Automation') -Destination (Join-Path $testKitRoot 'Automation') -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'pilot-testkit\fixtures') -Destination (Join-Path $testKitRoot 'fixtures') -Recurse
-New-Item -ItemType Directory -Path (Join-Path $testKitRoot 'Evidenz') | Out-Null
-$unexpectedVersions = @(Get-ChildItem -LiteralPath $testKitRoot -Recurse -File | Where-Object {
-    $_.Extension -in @('.md','.txt','.ps1','.cmd','.csv')
-} | ForEach-Object {
-    $path = $_.FullName
-    [regex]::Matches([IO.File]::ReadAllText($path), 'SieEncode\s+(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)') | ForEach-Object {
-        if ($_.Groups['version'].Value -ne $PackageVersion) {
-            [pscustomobject]@{ File=$path; Version=$_.Groups['version'].Value }
-        }
-    }
+$hashes = @([pscustomobject]@{
+    File = [IO.Path]::GetFileName($msi)
+    SHA256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $msi).Hash
+    Bytes = (Get-Item -LiteralPath $msi).Length
 })
-if ($unexpectedVersions.Count -gt 0) {
-    $details = ($unexpectedVersions | ForEach-Object { "$($_.Version) in $($_.File)" }) -join '; '
-    throw "Abnahme-Kit enthält sichtbare Fremdversionen: $details"
-}
-$testKitZip = Join-Path $package ("SieEncode_{0}_internal_acceptance-testkit.zip" -f $packageVersionFilePart)
-Compress-Archive -LiteralPath $testKitRoot -DestinationPath $testKitZip -CompressionLevel Optimal
-
-$hashes = foreach ($file in ($releasePackages + @($testKitZip))) {
-    $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $file
-    [pscustomobject]@{ File = [IO.Path]::GetFileName($file); SHA256 = $hash.Hash; Bytes = (Get-Item -LiteralPath $file).Length }
-}
 $hashes | Format-Table -AutoSize
-$hashes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $package 'SHA256SUMS.json') -Encoding utf8
+ConvertTo-Json -InputObject $hashes | Set-Content -LiteralPath (Join-Path $package 'SHA256SUMS.json') -Encoding utf8
 $signatureReport = [ordered]@{
     schemaVersion = '1.0'
     packageVersion = $PackageVersion
     msiProductVersion = $MsiProductVersion
+    hostMode = 'SeparateRFiDGear'
+    bundledRuntime = $false
     required = [bool]$RequireSignature
     signed = $signingEnabled
     certificateThumbprint = if ($signingEnabled) { $CodeSigningCertificateThumbprint.ToUpperInvariant() } else { $null }
