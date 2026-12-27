@@ -25,6 +25,7 @@ namespace RFiDGear.Tests;
 public sealed partial class SieEncodeOriginalTests
 {
     [Theory]
+    [InlineData("reader-no-mode")]
     [InlineData("match")]
     [InlineData("different")]
     [InlineData("file-policy")]
@@ -122,6 +123,15 @@ public sealed partial class SieEncodeOriginalTests
                 await RunStudioClientAsync(suffix, "afterBridgeRestart", root.FullName);
             }
 
+            if (scenario == "reader-no-mode")
+            {
+                Assert.Equal(0, host.Project.TaskCount);
+                Assert.Equal(0, execution.Starts);
+                // NullAutoModeHost cannot attest an idle automatic session. Refuse before touching the device.
+                Assert.Equal(0, reader.ReadChipCalls);
+                Assert.Empty(reader.Calls);
+                return;
+            }
             Assert.Equal(ExpectedCount(scenario), host.Project.TaskCount);
             Assert.Same(reader, ReaderDevice.Instance);
             Assert.Equal(scenario is "revision" or "receipt-only" ? 0 : 1, execution.Starts);

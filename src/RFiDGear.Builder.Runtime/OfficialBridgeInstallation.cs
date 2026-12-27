@@ -15,6 +15,10 @@ public sealed record OfficialBridgeFiles(string Version, int ProgramFiles, int S
 [SupportedOSPlatform("windows")]
 public static partial class OfficialBridgeInspector
 {
+    // These are locations for discovery, never launch authorization.
+    public static string InstalledImage => Path.Combine(OfficialBridgeInstallation.ProgramDirectory, "RFiDGear.exe");
+    public static string ReviewedVersion => OfficialBridgeInstallation.Version;
+
     // This check needs no running processes, pipe or reader. The launch path checks again.
     public static Task<OfficialBridgeFiles> InspectInstallationAsync(CancellationToken token = default) =>
         Task.Run(() =>
@@ -54,12 +58,14 @@ internal sealed class OfficialBridgeInstallation : IDisposable
         this.extensionFiles = extensionFiles;
     }
 
+    internal static string ProgramDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Messgeraetetechnik Hansen", "RFiDGear");
+
     internal static OfficialBridgeInstallation OpenInstalled(CancellationToken token)
     {
         if (!Environment.Is64BitProcess)
             throw new InvalidOperationException("Die Prüfung benötigt SieEncode für Windows x64.");
-        return Open(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                "Messgeraetetechnik Hansen", "RFiDGear"),
+        return Open(ProgramDirectory,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                 "RFiDGear", "Extensions"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

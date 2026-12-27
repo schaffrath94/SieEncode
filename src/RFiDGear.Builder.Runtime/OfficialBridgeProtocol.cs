@@ -20,7 +20,7 @@ public sealed record OfficialBridgeObservation(
 /// Bounded handshake for protocol 1. The status probe subscribes to nothing. A separate
 /// lab handshake accepts only the four events required for one approved presentation.
 /// </summary>
-internal static class OfficialBridgeProtocol
+internal static partial class OfficialBridgeProtocol
 {
     private static readonly string[] Required =
     [
@@ -53,7 +53,7 @@ internal static class OfficialBridgeProtocol
         (await HandshakeAsync(pipe, [], token, version).ConfigureAwait(false)).Status;
 
     private static async Task<Session> HandshakeAsync(Stream pipe, string[] events, CancellationToken token,
-        string? launchedVersion = null)
+        string? launchedVersion = null, bool forScan = false)
     {
         try
         {
@@ -111,11 +111,12 @@ internal static class OfficialBridgeProtocol
                 var project = state.GetProperty("project");
                 var reader = state.GetProperty("reader");
                 if (project.GetProperty("loaded").GetBoolean() || project.GetProperty("taskCount").GetInt32() != 0 ||
-                    Present(project, "path") || Present(project, "revision") || reader.GetProperty("hasCard").GetBoolean() ||
-                    reader.GetProperty("credentials").GetArrayLength() != 0) throw Invalid();
+                    Present(project, "path") || Present(project, "revision")) throw Invalid();
+                if (!forScan && (reader.GetProperty("hasCard").GetBoolean() ||
+                    reader.GetProperty("credentials").GetArrayLength() != 0)) throw Invalid();
                 if (observation.IdleStatusObserved)
                 {
-                    if (reader.GetProperty("state").GetString() != "noReader") throw Invalid();
+                    if (!forScan && reader.GetProperty("state").GetString() != "noReader") throw Invalid();
                     return new(instance, connectionId, limit, observation);
                 }
                 if (id >= 61) throw new TimeoutException();

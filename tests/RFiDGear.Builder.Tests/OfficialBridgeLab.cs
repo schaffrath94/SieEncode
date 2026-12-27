@@ -41,7 +41,7 @@ internal static partial class OfficialBridgeLab
             scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
-            !automatic && !multi && !picc && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+            !automatic && !multi && !picc && scenario is not ("reader-only" or "reader-empty" or "reader-no-mode" or "match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
                 "file-policy" or "file-permission" or "file-no-data" or
                 "interrupted" or "lost-start" or "receipt-only" or "afterClientExit" or "afterBridgeRestart" or
                 "lookup-running" or "lookup-unknown" or "uid-missing" or "uid-wrong")) return 2;
@@ -52,6 +52,23 @@ internal static partial class OfficialBridgeLab
         try
         {
             string pipe = "SieEncode.OriginalLab." + suffix;
+            if (scenario is "reader-only" or "reader-empty" or "reader-no-mode")
+            {
+                current = "reader";
+                using var owner = System.Diagnostics.Process.GetProcessById(peer.ProcessId);
+                Require(owner.StartTime.ToUniversalTime().Ticks == peer.StartedUtcTicks);
+                try
+                {
+                    var seen = await OfficialBridgeInspector.CheckReaderPeerAsync(owner, peer.Image, pipe, "1.0", limit.Token);
+                    Require(scenario != "reader-no-mode" && !seen.InventoryComplete && !seen.ProductiveWritingApproved);
+                    Require(scenario == "reader-empty"
+                        ? seen.State == OfficialReaderState.NoCard && seen.TypeCode is null
+                        : seen.State == OfficialReaderState.OneCard && seen.TypeCode == CardType);
+                }
+                catch (InvalidDataException) when (scenario == "reader-no-mode") { }
+                Console.WriteLine("PASS isolated read-only check");
+                return 0;
+            }
             string receipt = Path.Combine(folder.FullName, "request.json");
             if (scenario is "interrupted" or "lost-start" or "receipt-only" or "afterClientExit" or
                 "afterBridgeRestart" or "lookup-running" or "lookup-unknown")

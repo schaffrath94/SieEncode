@@ -93,6 +93,7 @@ if (args.Length == 2 && args[0] == "hardware-extension-upgrade-rollback")
 var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
+    ("Official bridge reader scan is explicit, key-free, single-shot and never a card inventory", OfficialBridgeTests.ReaderContract),
     ("Official bridge launched lab peer matches process, session, start time and image before any request", OfficialBridgeTests.PeerIdentity),
     ("Official bridge startup waits for idle status and rejects a different release, project, card or reader", OfficialBridgeTests.StartupContract),
     ("Official bridge startup checks only the launched host and requires operator confirmation", OfficialBridgeTests.StartupProcess),

@@ -82,7 +82,7 @@ try {
     $scenarios = @($cases | Where-Object { $_.testName -like '*.EndToEndReadOnly(*' })
     $approved = @($cases | Where-Object { $_.testName -like '*.ApprovedCardAtExecution(*' })
     $cardRuns = @($cases | Where-Object { $_.testName -like '*.EndToEndCardApproval(*' })
-    $expectedSingle = @('match', 'different', 'file-policy', 'file-permission', 'file-no-data',
+    $expectedSingle = @('reader-no-mode', 'match', 'different', 'file-policy', 'file-permission', 'file-no-data',
         'denied', 'swapped', 'revision', 'reconnect',
         'library', 'revoked', 'interrupted', 'lost-start', 'receipt-only', 'uid-missing', 'uid-wrong',
         'multi-library', 'multi-different', 'multi-revoked', 'multi-extension',
@@ -91,7 +91,7 @@ try {
         $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndReadOnly(scenario: "{0}")' -f $scenario
         if ($scenarios.testName -cnotcontains $name) { throw "Missing Studio single-run case $scenario." }
     }
-    $expectedCards = @('auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
+    $expectedCards = @('reader-only', 'reader-empty', 'auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
         'auto-multi', 'auto-multi-different', 'auto-multi-revoked', 'auto-picc', 'auto-picc-revoked',
         'auto-revoked-before-approval', 'auto-expired', 'auto-disconnect', 'auto-uid-missing', 'auto-uid-wrong',
         'recheck-match', 'recheck-different', 'recheck-held', 'recheck-other', 'recheck-revoked')
@@ -99,9 +99,9 @@ try {
         $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndCardApproval(scenario: "{0}")' -f $scenario
         if ($cardRuns.testName -cnotcontains $name) { throw "Missing Studio approval case $scenario." }
     }
-    if ($cases.Count -ne 70 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
+    if ($cases.Count -ne 73 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
         $cardRuns.Count -ne $expectedCards.Count -or
-        @($cases.testName | Sort-Object -Unique).Count -ne 70 -or @($cases | Where-Object {
+        @($cases.testName | Sort-Object -Unique).Count -ne 73 -or @($cases | Where-Object {
         $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
     }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
     if ($commit -eq $extensionRevision) {
@@ -142,7 +142,7 @@ try {
     }
     $loaded = Join-Path $hostBin 'RFiDGear.dll'
     $runtime = Join-Path $clientBin 'RFiDGear.Builder.Runtime.dll'
-    "PASS 70/70, endToEnd=25, cardApproval=2, studioApproval=19, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
+    "PASS 73/73, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
 }
 finally {
     Pop-Location

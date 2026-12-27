@@ -32,13 +32,14 @@ public interface IRFiDGearLauncher
 public sealed class RFiDGearLauncher : IRFiDGearLauncher
 {
     public static readonly Version RecommendedVersion = new(2, 0, 10, 0);
-    private readonly IProcessStarter processStarter;
+    // Historical request contract for injected test runners. A bare EXE is no longer a host.
+    private readonly IProcessStarter? processStarter;
     private readonly IAsyncDelay delay;
     private readonly IRFiDGearCapabilityInspector capabilityInspector;
 
     public RFiDGearLauncher(IProcessStarter? processStarter = null, IAsyncDelay? delay = null, IRFiDGearCapabilityInspector? capabilityInspector = null)
     {
-        this.processStarter = processStarter ?? new SystemProcessStarter();
+        this.processStarter = processStarter;
         this.delay = delay ?? new SystemAsyncDelay();
         this.capabilityInspector = capabilityInspector ?? new RFiDGearCapabilityInspector();
     }
@@ -46,6 +47,8 @@ public sealed class RFiDGearLauncher : IRFiDGearLauncher
     public async Task<RFiDGearLaunchResult> LaunchAsync(RFiDGearLaunchRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (processStarter is null)
+            throw new NotSupportedException("Der alte RFiDGear-Projektstart ist gesperrt. Bitte die separat geprüfte RFiDGear-Integration verwenden.");
         var executable = RequireFile(request.ExecutablePath, "RFiDGear.exe");
         var project = RequireFile(request.ProjectPath, "RFiDGear-Projekt");
         if (request.Autorun && request.AutoMode)
@@ -113,19 +116,6 @@ public sealed class RFiDGearLauncher : IRFiDGearLauncher
         if (!File.Exists(fullPath)) throw new FileNotFoundException($"{label} wurde nicht gefunden: {fullPath}", fullPath);
         return fullPath;
     }
-}
-
-internal sealed class SystemRunningProcess(Process process) : IRunningProcess
-{
-    public int Id => process.Id;
-    public bool HasExited { get { process.Refresh(); return process.HasExited; } }
-    public int? ExitCode => process.HasExited ? process.ExitCode : null;
-}
-
-internal sealed class SystemProcessStarter : IProcessStarter
-{
-    public IRunningProcess Start(ProcessStartInfo startInfo)
-        => new SystemRunningProcess(Process.Start(startInfo) ?? throw new InvalidOperationException("RFiDGear-Prozess konnte nicht erzeugt werden."));
 }
 
 internal sealed class SystemAsyncDelay : IAsyncDelay

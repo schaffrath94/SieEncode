@@ -195,6 +195,12 @@ public sealed class RFiDGearCapabilityInspector : IRFiDGearCapabilityInspector
         => bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(token)) >= 0 ||
            bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(token)) >= 0;
 
+    // Legacy EXE strings cannot establish the capabilities of a separate bridge process.
+    public static RFiDGearCapabilityReport ForSeparateHost(string executable) =>
+        new(executable, new(executable, null, null, false), [], Definitions.Select(definition => new RFiDGearCapability(
+            definition.Id, definition.Name, RFiDGearCapabilityState.Unknown,
+            "Separates RFiDGear. Für diese Kartenaktion liegt keine Bridge-Abnahme vor.")).ToArray());
+
     private static RFiDGearCapabilityReport Unknown(string executable, string error, RFiDGearVersionInfo? version = null, IReadOnlyList<string>? files = null)
     {
         version ??= new(executable, null, null, false);

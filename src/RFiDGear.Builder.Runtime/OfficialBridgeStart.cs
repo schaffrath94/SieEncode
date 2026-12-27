@@ -54,6 +54,21 @@ public static partial class OfficialBridgeInspector
         }
     }
 
+    /// <summary>Operator setup only, without external control or a Studio project.</summary>
+    public static async Task OpenReaderSettingsAsync(bool confirmedNoCardOrProject, CancellationToken token = default)
+    {
+        if (!confirmedNoCardOrProject)
+            throw new InvalidOperationException("Bitte den Start ohne aufgelegte Karte und ohne automatisches Projekt bestätigen.");
+        using var installation = await Task.Run(() => OfficialBridgeInstallation.OpenInstalled(token), token).ConfigureAwait(false);
+        using var user = WindowsIdentity.GetCurrent();
+        if (new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator) || ExistingHost())
+            throw new InvalidOperationException("SieEncode ohne Administratorrechte öffnen und laufende RFiDGear-Instanzen zuerst schließen.");
+        token.ThrowIfCancellationRequested();
+        using var child = Process.Start(StartupOptions(installation.Image, externalControl: false))
+            ?? throw new InvalidOperationException("Die geprüfte Installation konnte nicht geöffnet werden.");
+        installation.Verify(token);
+    }
+
     private static bool ExistingHost()
     {
         using var current = Process.GetCurrentProcess();
@@ -69,14 +84,14 @@ public static partial class OfficialBridgeInspector
         return false;
     }
 
-    internal static ProcessStartInfo StartupOptions(string image)
+    internal static ProcessStartInfo StartupOptions(string image, bool externalControl = true)
     {
         var options = new ProcessStartInfo(image)
         {
             UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(image)!,
             WindowStyle = ProcessWindowStyle.Normal
         };
-        options.ArgumentList.Add("EXTERNALCONTROL=1");
+        if (externalControl) options.ArgumentList.Add("EXTERNALCONTROL=1");
         // Do not forward Studio-specific configuration, secrets or .NET startup overrides.
         var inherited = options.Environment;
         foreach (string key in inherited.Keys.ToArray())
@@ -95,15 +110,19 @@ public static partial class OfficialBridgeInspector
     };
 
     internal static async Task<OfficialBridgeObservation> CheckStartedPeerAsync(Process child, string expectedImage,
-        string pipeName, CancellationToken token)
+        string pipeName, CancellationToken token) =>
+        await WithLiveHostAsync(child, expectedImage, pipeName,
+            (stream, ct) => OfficialBridgeProtocol.ObserveStartupAsync(stream, OfficialBridgeInstallation.Version, ct), token)
+            .ConfigureAwait(false);
+
+    private static async Task<T> WithLiveHostAsync<T>(Process child, string expectedImage, string pipeName,
+        Func<Stream, CancellationToken, Task<T>> exchange, CancellationToken token)
     {
         if (child.HasExited) throw new InvalidDataException();
         var peer = new OfficialBridgePeer(expectedImage, child.Id, child.StartTime.ToUniversalTime().Ticks);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var exit = child.WaitForExitAsync(lifetime.Token);
-        var check = WithPeerAsync(pipeName, peer,
-            (stream, ct) => OfficialBridgeProtocol.ObserveStartupAsync(stream, OfficialBridgeInstallation.Version, ct),
-            lifetime.Token);
+        var check = WithPeerAsync(pipeName, peer, exchange, lifetime.Token);
         try
         {
             if (await Task.WhenAny(check, exit).ConfigureAwait(false) == exit)

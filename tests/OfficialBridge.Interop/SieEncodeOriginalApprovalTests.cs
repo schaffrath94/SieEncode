@@ -20,6 +20,8 @@ namespace RFiDGear.Tests;
 public sealed partial class SieEncodeOriginalTests
 {
     [Theory]
+    [InlineData("reader-only")]
+    [InlineData("reader-empty")]
     [InlineData("auto-library")]
     [InlineData("auto-picc")]
     [InlineData("auto-picc-revoked")]
@@ -48,6 +50,7 @@ public sealed partial class SieEncodeOriginalTests
             try
             {
                 var reader = TestCard(scenario == "auto-different");
+                if (scenario == "reader-empty") reader.Card = new GenericChipModel();
                 using var scope = ReaderDeviceScope.Use(reader);
                 Assert.Same(reader, ReaderDevice.Instance);
                 var provider = new BridgeKeyProvider();
@@ -76,6 +79,17 @@ public sealed partial class SieEncodeOriginalTests
                     ? new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SieEncode.OriginalLab." + suffix + ".fixture")
                     : null;
                 var client = child = RunStudioClientAsync(suffix, scenario, root.FullName);
+                if (scenario is "reader-only" or "reader-empty")
+                {
+                    await client;
+                    Assert.False(view.AutoMode.IsEnabled);
+                    Assert.Empty(window.Requests);
+                    Assert.Equal(0, view.ExtensionHost.Project.TaskCount);
+                    Assert.Equal(0, loop.Starts);
+                    Assert.Equal(1, reader.ReadChipCalls);
+                    Assert.Empty(reader.Calls);
+                    return;
+                }
                 while (!view.AutoMode.IsEnabled && !client.IsCompleted)
                     await Task.Delay(20, deadline.Token);
                 if (client.IsCompleted) await client;
