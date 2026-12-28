@@ -212,6 +212,7 @@ var tests = new (string Name, Action Run)[]
     ("Coding series queue, history and duplicate protection", TestCodingSeries),
     ("Key-free diagnostic bundle allowlist", TestDiagnosticBundle),
     ("Schema-based coding session", TestCodingSession),
+    ("Acceptance report requires every independent verification file in the correct project", OfficialBridgeRunTests.IndependentReport),
     ("Acceptance report evidence model", TestAcceptanceReport),
     ("Read-only key-free environment report", TestEnvironmentCheck),
     ("Key-free hardware acceptance planning", TestHardwareAcceptancePlan)

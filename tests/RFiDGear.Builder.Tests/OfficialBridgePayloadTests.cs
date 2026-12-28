@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
@@ -39,6 +40,65 @@ internal static partial class OfficialBridgeRunTests
         var profile = sample.Profiles.Profiles.Single();
         profile.Applications[1].Files[0].Coding!.Output = "alpha.hex";
         Require(ProjectContractValidator.Validate(sample.Definition, sample.Profiles).Any(issue => issue.Code == "CODING_OUTPUT"));
+    }
+
+    internal static void IndependentReport()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
+            "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, OfficialProjectFixture.Draft(
+            "DF_KEY_AES", extension: true, coding: true, multiple: true), null);
+        var directory = sample.Build.ProjectDirectory;
+        var coding = new CodingSessionService();
+        using var prepared = coding.Prepare(coding.Load(directory), new Dictionary<string, string>(), directory);
+        var service = new AcceptanceReportService();
+        var lastFile = Path.Combine(directory, "Letzte_Kodierung.json");
+        var source = File.ReadAllText(lastFile);
+        var first = prepared.Expectations[0];
+        var report = service.Create(directory).Report;
+        Require(report.Result == "Nicht prüfbar");
+        void Read(VerificationExpectation entry)
+        {
+            File.WriteAllText(entry.Path, PayloadEngine.ToHexFileText(entry.ExpectedBytes));
+            File.SetLastWriteTimeUtc(entry.Path, prepared.PreparedAt.UtcDateTime.AddSeconds(1));
+        }
+        Read(first);
+        report = service.Create(directory).Report;
+        Require(report.Result == "Nicht prüfbar" && report.Checks.Count(c => c.Area == "Daten" && c.Status == "OK") == 1);
+        foreach (var entry in prepared.Expectations.Skip(1)) Read(entry);
+        report = service.Create(directory).Report;
+        Require(report.Result == "OK im automatisch prüfbaren Umfang" && report.Summary.Deviation == 0 &&
+            report.Checks.Count(c => c.Area == "Daten" && c.Status == "OK") == 3);
+
+        void Unsafe(Action<JsonNode> change)
+        {
+            var snapshot = JsonNode.Parse(source)!;
+            change(snapshot);
+            File.WriteAllText(lastFile, snapshot.ToJsonString());
+            try
+            {
+                var altered = service.Create(directory).Report;
+                Require(altered.Result is "Nicht prüfbar" or "Abweichung");
+            }
+            catch (InvalidDataException) { }
+        }
+        Unsafe(n => n["payloads"]![0]!["verificationPath"] = n["payloads"]![0]!["payloadPath"]!.GetValue<string>());
+        Unsafe(n => n["payloads"]![0]!["verificationPath"] = prepared.Expectations[1].Path);
+        Unsafe(n => n["payloads"]![0]!["output"] = "gamma.hex");
+        Unsafe(n => n["payloads"]![0]!["size"] = 2);
+        Unsafe(n => n["payloads"]!.AsArray().Add(n["payloads"]![0]!.DeepClone()));
+        Unsafe(n => n["payloads"]![0]!["expectedHex"] = "XX" + Convert.ToHexString(first.ExpectedBytes));
+        Unsafe(n => n["timestamp"] = "invalid");
+        Unsafe(n => n["project"] = "Another");
+        File.WriteAllText(lastFile, source);
+        File.SetLastWriteTimeUtc(first.Path, prepared.PreparedAt.UtcDateTime);
+        Require(service.Create(directory).Report.Result == "Nicht prüfbar");
+
+        var planPath = Path.Combine(directory, "acceptance.plan.json");
+        var plan = JsonNode.Parse(File.ReadAllText(planPath))!;
+        plan["verificationDirectory"] = "payloads";
+        File.WriteAllText(planPath, plan.ToJsonString());
+        Reject(() => service.Create(directory));
     }
 
     internal static void MultiplePayloads()

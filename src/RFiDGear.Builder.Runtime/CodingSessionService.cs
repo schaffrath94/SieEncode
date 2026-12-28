@@ -320,7 +320,7 @@ public sealed class CodingSessionService
         foreach (var pair in cardValues) values[pair.Key] = pair.Value;
         var document = new
         {
-            timestamp = preparedAt.ToString("s", System.Globalization.CultureInfo.InvariantCulture),
+            timestamp = preparedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
             project = definition.ProjectName,
             profiles = Array.Empty<string>(),
             values,
@@ -368,7 +368,7 @@ public sealed class CodingSessionService
         {
             schemaVersion = "1.0",
             projectName = definition.ProjectName,
-            preparedAt = preparedAt.ToString("s", System.Globalization.CultureInfo.InvariantCulture),
+            preparedAt = preparedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
             source = "Kodierstation",
             containsKeys = false,
             containsCardData = true,

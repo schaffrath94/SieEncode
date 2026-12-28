@@ -64,6 +64,8 @@ public sealed class AcceptanceReportService
         if (!File.Exists(planPath)) throw new FileNotFoundException("acceptance.plan.json fehlt.", planPath);
         using var planDocument = JsonDocument.Parse(File.ReadAllText(planPath));
         var plan = planDocument.RootElement;
+        if (plan.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(plan))
+            throw new InvalidDataException("Der Abnahmeplan ist nicht eindeutig.");
         if (RequiredString(plan, "schemaVersion") != "1.0")
             throw new InvalidDataException("Nicht unterstützte acceptance.plan.json-Version: " + RequiredString(plan, "schemaVersion"));
 
@@ -72,9 +74,16 @@ public sealed class AcceptanceReportService
         try
         {
             var last = lastDocument?.RootElement;
+            if (last is { } record && (record.ValueKind != JsonValueKind.Object ||
+                InventoryListEvidence.HasDuplicateFields(record) ||
+                record.TryGetProperty("project", out _) && OptionalString(record, "project") != RequiredString(plan, "projectName")))
+                throw new InvalidDataException("Der letzte Kodierstand ist nicht eindeutig diesem Projekt zugeordnet.");
             var lastTimestamp = ParseTimestamp(last);
             var verificationDirectory = OptionalString(plan, "verificationDirectory") ?? "verification";
-            _ = SafeChild(root, verificationDirectory, "Verification-Ordner");
+            if (!string.Equals(verificationDirectory, "verification", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Für die Endprüfung ist der separate Verifikationsordner erforderlich.");
+            var verificationRoot = SafeChild(root, verificationDirectory, "Verification-Ordner");
+            var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var payloads = ReadPayloadEvidence(last);
             var checks = new List<AcceptanceCheck>();
             var appReadEvidence = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -83,12 +92,18 @@ public sealed class AcceptanceReportService
             foreach (var app in RequiredArray(plan, "applications"))
             {
                 var aid = RequiredString(app, "aid").ToUpperInvariant();
-                appReadEvidence[aid] = false;
+                if (!InventoryListEvidence.IsAid(aid) || !appReadEvidence.TryAdd(aid, false))
+                    throw new InvalidDataException("Die Anwendungen im Abnahmeplan sind ungültig oder doppelt.");
+                var numbers = new HashSet<int>();
                 foreach (var file in RequiredArray(app, "files"))
                 {
                     var fileId = RequiredInt(file, "id");
+                    if (fileId is < 0 or > 31 || !numbers.Add(fileId))
+                        throw new InvalidDataException("Die Dateinummern der Anwendung sind ungültig oder doppelt.");
                     var output = OptionalString(file, "codingOutput");
                     if (string.IsNullOrWhiteSpace(output)) continue;
+                    var verificationPath = PayloadPreparationStateService.SafeOutput(verificationRoot, output);
+                    if (!targets.Add(verificationPath)) throw new InvalidDataException("Doppeltes Rückleseziel im Abnahmeplan.");
                     var key = aid + ":" + fileId;
                     if (!payloads.TryGetValue(key, out var payload))
                     {
@@ -96,23 +111,28 @@ public sealed class AcceptanceReportService
                         continue;
                     }
 
-                    var verificationPath = string.IsNullOrWhiteSpace(payload.VerificationPath)
-                        ? SafeChild(root, Path.Combine(verificationDirectory, output), "Verification-Datei")
-                        : Path.GetFullPath(payload.VerificationPath);
-                    EnsureWithin(root, verificationPath, "Verification-Datei");
+                    var expectedHex = NormalizeExpectedHex(payload.ExpectedHex);
+                    var size = RequiredInt(file, "size");
+                    if (size is < 1 or > 65535 || expectedHex.Length != size * 2 ||
+                        payload.Size is int recordedSize && recordedSize != size ||
+                        payload.Output is not null && !string.Equals(payload.Output.Replace('\\', '/'), output.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase) ||
+                        !string.IsNullOrEmpty(payload.VerificationPath) &&
+                        (!Path.IsPathFullyQualified(payload.VerificationPath) ||
+                         !string.Equals(Path.GetFullPath(payload.VerificationPath), verificationPath, StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("Kodierstand und Abnahmeplan nennen unterschiedliche Dateien oder Größen.");
                     if (!File.Exists(verificationPath))
                     {
                         checks.Add(Check("Nicht prüfbar", "Daten", $"{aid} / File {fileId} – Nutzdaten", payload.ExpectedHex, "", "Finale Verifikationsdatei fehlt. Der vollständige RFiDGear-Kodierlauf wurde möglicherweise noch nicht ausgeführt.", "Kein Istwert", verificationPath));
                         continue;
                     }
-                    if (lastTimestamp is not null && File.GetLastWriteTimeUtc(verificationPath) < lastTimestamp.Value.UtcDateTime)
+                    using var stream = new FileStream(verificationPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (lastTimestamp is null || File.GetLastWriteTimeUtc(stream.SafeFileHandle) <= lastTimestamp.Value.UtcDateTime)
                     {
-                        checks.Add(Check("Nicht prüfbar", "Daten", $"{aid} / File {fileId} – Nutzdaten", payload.ExpectedHex, "", "Verifikationsdatei ist älter als die letzte Payload-Bereitstellung und wird deshalb nicht als aktueller Nachweis gewertet.", "Kein Istwert", verificationPath));
+                        checks.Add(Check("Nicht prüfbar", "Daten", $"{aid} / File {fileId} – Nutzdaten", payload.ExpectedHex, "", "Die Datei ist älter als die letzte Bereitstellung oder ein neuerer Zeitstempel fehlt.", "Kein Istwert", verificationPath));
                         continue;
                     }
 
-                    var actualHex = Convert.ToHexString(ReadDataBytes(verificationPath));
-                    var expectedHex = NormalizeExpectedHex(payload.ExpectedHex);
+                    var actualHex = Convert.ToHexString(ReadDataBytes(stream, size));
                     if (string.Equals(actualHex, expectedHex, StringComparison.Ordinal))
                     {
                         checks.Add(Check("OK", "Daten", $"{aid} / File {fileId} – Nutzdaten", expectedHex, actualHex, "Finaler ReadData-Nachweis stimmt bytegenau mit dem Soll überein.", "Bytegenau", verificationPath));
@@ -138,7 +158,9 @@ public sealed class AcceptanceReportService
                 checks.Count(check => check.EvidenceLevel == "Operativ"),
                 checks.Count(check => check.EvidenceLevel == "Kein Istwert"),
                 checks.Count);
-            var result = summary.Deviation > 0 ? "Abweichung" : summary.Ok > 0 ? "OK im automatisch prüfbaren Umfang" : "Nicht prüfbar";
+            bool missingData = checks.Any(check => check.Area == "Daten" && check.Status != "OK");
+            var result = summary.Deviation > 0 ? "Abweichung" :
+                summary.Ok > 0 && !missingData ? "OK im automatisch prüfbaren Umfang" : "Nicht prüfbar";
             var generated = now ?? DateTime.Now;
             var report = new AcceptanceReport
             {
@@ -257,7 +279,11 @@ public sealed class AcceptanceReportService
         {
             var aid = RequiredString(payload, "aid").ToUpperInvariant();
             var fileId = RequiredInt(payload, "fileId");
-            result[aid + ":" + fileId] = new PayloadEvidence(RequiredString(payload, "expectedHex"), OptionalString(payload, "verificationPath") ?? "");
+            var evidence = new PayloadEvidence(RequiredString(payload, "expectedHex"), OptionalString(payload, "verificationPath") ?? "",
+                payload.TryGetProperty("output", out _) ? RequiredString(payload, "output") : null,
+                payload.TryGetProperty("size", out _) ? RequiredInt(payload, "size") : null);
+            if (!InventoryListEvidence.IsAid(aid) || fileId is < 0 or > 31 || !result.TryAdd(aid + ":" + fileId, evidence))
+                throw new InvalidDataException("Ungültige oder doppelte Dateizuordnung im letzten Kodierstand.");
         }
         return result;
     }
@@ -268,9 +294,11 @@ public sealed class AcceptanceReportService
         return DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed) ? parsed : null;
     }
 
-    private static byte[] ReadDataBytes(string path)
+    private static byte[] ReadDataBytes(FileStream stream, int size)
     {
-        var raw = File.ReadAllBytes(path);
+        if (stream.Length < 1 || stream.Length > size * 8 + 16) throw new InvalidDataException("Ungültige Länge der Rücklesedatei.");
+        var raw = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(raw);
         var text = Encoding.UTF8.GetString(raw).Trim().Trim('\uFEFF');
         if (Regex.IsMatch(text, "^[0-9A-Fa-f\\s,;:\\-]*$"))
         {
@@ -282,7 +310,9 @@ public sealed class AcceptanceReportService
 
     private static string NormalizeExpectedHex(string value)
     {
-        var clean = Regex.Replace(value ?? "", "[^0-9A-Fa-f]", "").ToUpperInvariant();
+        if (value.Length > 65535 * 8 || value.Any(c => !Uri.IsHexDigit(c) && !char.IsWhiteSpace(c) && c is not (',' or ';' or ':' or '-')))
+            throw new InvalidDataException("Ungültiger Hexwert im letzten Kodierstand.");
+        var clean = Regex.Replace(value, "[^0-9A-Fa-f]", "").ToUpperInvariant();
         if (clean.Length == 0 || clean.Length % 2 != 0) throw new InvalidDataException("Letzte_Kodierung.json enthält ungültiges expectedHex.");
         return clean;
     }
@@ -356,5 +386,5 @@ public sealed class AcceptanceReportService
     private static int RequiredInt(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : throw new InvalidDataException("JSON-Zahlenfeld fehlt: " + name);
 
-    private sealed record PayloadEvidence(string ExpectedHex, string VerificationPath);
+    private sealed record PayloadEvidence(string ExpectedHex, string VerificationPath, string? Output, int? Size);
 }
