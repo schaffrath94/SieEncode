@@ -1781,7 +1781,14 @@ public partial class MainWindow : Window
             var number = string.IsNullOrWhiteSpace(SeriesFieldId()) ? "" : values.GetValueOrDefault(SeriesFieldId(), "");
             var series = EnsureSeriesService();
             if (series.IsKnownSuccessful(number) && MessageBox.Show(this, $"Die Nummer '{number}' wurde bereits erfolgreich protokolliert. Trotzdem bewusst erneut bereitstellen?", "Doppelte Nummer", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            preparedSession = sessionService.Prepare(sessionDefinition, values, seriesLogSnapshot?.LogDirectory);
+            if (secureOperationalSession is { } owner)
+            {
+                if (!string.Equals(Path.GetFullPath(owner.ProjectDirectory), Path.GetFullPath(sessionDefinition.ProjectDirectory),
+                    StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Die vorbereitete Sitzung gehört zu einem anderen Projekt. Projekt erneut öffnen.");
+                preparedSession = sessionService.PrepareInSession(owner, values, seriesLogSnapshot?.LogDirectory);
+            }
+            else preparedSession = sessionService.Prepare(sessionDefinition, values, seriesLogSnapshot?.LogDirectory);
             preparedValues = values;
             ResetStationTaskEvidence();
             StationSeriesStep.IsExpanded = false;

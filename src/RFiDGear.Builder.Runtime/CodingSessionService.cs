@@ -27,11 +27,13 @@ public sealed record PreparedCodingSession(
     RFiDGearLogSnapshot LogSnapshot,
     WorkspaceLease WorkspaceLease) : IDisposable
 {
+    internal SecureOperationalSession? Owner { get; init; }
     public void Dispose() => WorkspaceLease.Dispose();
 }
 
 public sealed class CodingSessionService
 {
+    internal const string LastCodingFile = "Letzte_Kodierung.json";
     private readonly RFiDGearLogMonitor logMonitor = new();
     private readonly PayloadPreparationStateService payloadState = new();
 
@@ -133,7 +135,19 @@ public sealed class CodingSessionService
         return (normalizedCardValues, payloads);
     }
 
-    public PreparedCodingSession Prepare(CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues, string? logDirectory = null)
+    public PreparedCodingSession Prepare(CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues,
+        string? logDirectory = null) => PrepareCore(definition, cardValues, logDirectory, null);
+
+    public PreparedCodingSession PrepareInSession(SecureOperationalSession session,
+        IReadOnlyDictionary<string, string> cardValues, string? logDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        session.RequireCurrent();
+        return PrepareCore(Load(session.ProjectDirectory), cardValues, logDirectory, session);
+    }
+
+    private PreparedCodingSession PrepareCore(CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues,
+        string? logDirectory, SecureOperationalSession? owner)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(cardValues);
@@ -141,6 +155,7 @@ public sealed class CodingSessionService
         try
         {
             workspaceLease = WorkspaceLease.Acquire(definition.ProjectDirectory, "Kodiersitzung");
+            owner?.RequireCurrent();
             payloadState.InvalidateUnderHeldLease(definition, "Neue Sitzung wird vorbereitet; vorherige Payloads sind nicht mehr freigegeben.");
             var (normalizedCardValues, payloads) = ValidateAndEncode(definition, cardValues);
             Directory.CreateDirectory(SafeChild(definition.ProjectDirectory, definition.VerificationDirectory, "Verification-Ordner"));
@@ -148,11 +163,13 @@ public sealed class CodingSessionService
             var logSnapshot = logMonitor.Snapshot(logDirectory);
             WritePayloads(definition.ProjectDirectory, payloads);
             var preparedAt = DateTimeOffset.Now;
-            WriteLastCoding(definition, normalizedCardValues, payloads, preparedAt);
+            WriteLastCoding(definition, normalizedCardValues, payloads, preparedAt, owner, workspaceLease);
             WriteExpectedCard(definition, normalizedCardValues, payloads, preparedAt);
             var taskMap = RfPrjArchive.Load(definition.CodingProjectPath).Summarize();
+            owner?.RequireCurrent();
             payloadState.MarkPreparedUnderHeldLease(definition, preparedAt);
-            var result = new PreparedCodingSession(definition, preparedAt, payloads, expectations, taskMap, logSnapshot, workspaceLease);
+            var result = new PreparedCodingSession(definition, preparedAt, payloads, expectations, taskMap, logSnapshot, workspaceLease)
+                { Owner = owner };
             workspaceLease = null;
             return result;
         }
@@ -178,17 +195,18 @@ public sealed class CodingSessionService
     {
         ArgumentNullException.ThrowIfNull(session);
         if (!session.WorkspaceLease.IsHeld) throw new InvalidOperationException("Die exklusive Kodiersitzung ist nicht mehr aktiv.");
+        session.Owner?.RequireCurrent();
         payloadState.RequirePrepared(session);
         var root = Path.Combine(session.Definition.ProjectDirectory, "payloads");
         foreach (var payload in session.Payloads)
         {
             var path = SafeChild(root, payload.Output, "Payload");
             if (!File.Exists(path)) throw new InvalidDataException($"Vorbereitete Payloaddatei fehlt: {payload.Output}");
-            var compact = string.Concat(File.ReadAllText(path).Where(character => !char.IsWhiteSpace(character)));
-            byte[] actual;
-            try { actual = Convert.FromHexString(compact); }
-            catch (FormatException exception) { throw new InvalidDataException($"Vorbereitete Payloaddatei ist nicht mehr gültig: {payload.Output}", exception); }
-            if (!actual.AsSpan().SequenceEqual(payload.Bytes))
+            var state = CodingRunEvaluator.CompareHexFile(path, payload.Bytes.Length,
+                System.Security.Cryptography.SHA256.HashData(payload.Bytes));
+            if (state == CodingRunEvaluator.ReadbackState.Unconfirmed)
+                throw new InvalidDataException($"Vorbereitete Payloaddatei ist nicht mehr gültig: {payload.Output}");
+            if (state == CodingRunEvaluator.ReadbackState.Different)
                 throw new InvalidDataException($"Vorbereitete Payloaddatei wurde nach Sitzungsstart verändert: {payload.Output}. RFiDGear wird nicht gestartet; Datensatz bitte als fehlgeschlagen abschließen und neu vorbereiten.");
         }
     }
@@ -215,7 +233,7 @@ public sealed class CodingSessionService
         CodingSessionDefinition definition,
         IReadOnlyDictionary<string, string> cardValues,
         IReadOnlyList<PayloadArtifact> payloads,
-        DateTimeOffset preparedAt)
+        DateTimeOffset preparedAt, SecureOperationalSession? owner, WorkspaceLease lease)
     {
         var values = new Dictionary<string, string>(definition.ProjectValues, StringComparer.OrdinalIgnoreCase);
         foreach (var pair in cardValues) values[pair.Key] = pair.Value;
@@ -239,14 +257,25 @@ public sealed class CodingSessionService
                 verificationPath = Path.Combine(definition.ProjectDirectory, definition.VerificationDirectory, payload.Output)
             }).ToArray()
         };
-        var path = Path.Combine(definition.ProjectDirectory, "Letzte_Kodierung.json");
-        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(document,
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true });
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(document, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }), new System.Text.UTF8Encoding(false));
-            File.Move(temporary, path, true);
+            if (owner is not null)
+            {
+                owner.SavePreparedRecord(lease, bytes);
+                return;
+            }
+            var path = Path.Combine(definition.ProjectDirectory, LastCodingFile);
+            var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllBytes(temporary, bytes);
+                File.Move(temporary, path, true);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
     }
 
     private static void WriteExpectedCard(CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues,

@@ -80,6 +80,44 @@ internal static class OfficialTaskBindingTests
             File.WriteAllText(Path.Combine(extra.ProjectDirectory, "unexpected.rfPrj"), "synthetic");
             Changed(extra);
         }
+        var codeService = new CodingSessionService();
+        var values = new Dictionary<string, string>();
+        using (var station = Open())
+        {
+            var output = Path.Combine(station.ProjectDirectory, CodingSessionService.LastCodingFile);
+            for (int i = 0; i < 2; i++)
+            {
+                using var record = codeService.PrepareInSession(station, values, root);
+                codeService.EnsurePreparedPayloads(record);
+                Check(File.Exists(output) && station.CheckCurrent().Status == "OK");
+            }
+            using var next = codeService.PrepareInSession(station, values, root);
+            var prior = File.ReadAllBytes(output);
+            File.AppendAllText(output, " ");
+            Reject(() => codeService.EnsurePreparedPayloads(next));
+            File.WriteAllBytes(output, prior);
+            Changed(station);
+            Reject(() => codeService.PrepareInSession(station, values, root));
+        }
+        using (var injected = Open())
+        {
+            var output = Path.Combine(injected.ProjectDirectory, CodingSessionService.LastCodingFile);
+            File.WriteAllText(output, "unowned");
+            Reject(() => codeService.PrepareInSession(injected, values, root));
+            Check(File.ReadAllText(output) == "unowned");
+            Changed(injected);
+        }
+        using (var otherOwner = Open())
+        using (var lease = WorkspaceLease.Acquire(first.ProjectDirectory, "Synthetic different session"))
+        {
+            try
+            {
+                otherOwner.SavePreparedRecord(lease, [1]);
+                throw new Exception("Unrelated lease accepted.");
+            }
+            catch (InvalidOperationException) { }
+            Check(otherOwner.CheckCurrent().Status == "OK");
+        }
         Check(first.CheckCurrent().Status == "OK");
         File.AppendAllText(sample.Source, " ");
         Changed(first);

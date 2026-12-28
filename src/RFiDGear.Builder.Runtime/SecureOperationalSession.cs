@@ -41,16 +41,53 @@ public sealed class SecureOperationalSession : IDisposable
     // stored report. A change requires reopening the station and its vault.
     public ProjectPreflightReport CheckCurrent()
     {
-        if (!stale && IsCurrent()) return Build.Preflight;
-        stale = true;
-        return new ProjectPreflightReport
+        lock (revisions)
         {
-            ProjectName = Build.Preflight.ProjectName,
-            GeneratedAt = DateTime.Now.ToString("s", System.Globalization.CultureInfo.InvariantCulture),
-            Scope = ProjectPreflightScope.Operational,
-            Issues = { new InspectionIssue("SESSION_CHANGED",
-                "Projekt oder temporäre Sitzungsdateien wurden geändert oder sind nicht lesbar. Projekt erneut in die Station laden.") }
-        };
+            if (!stale && IsCurrent()) return Build.Preflight;
+            stale = true;
+            return new ProjectPreflightReport
+            {
+                ProjectName = Build.Preflight.ProjectName,
+                GeneratedAt = DateTime.Now.ToString("s", System.Globalization.CultureInfo.InvariantCulture),
+                Scope = ProjectPreflightScope.Operational,
+                Issues = { new InspectionIssue("SESSION_CHANGED",
+                    "Projekt oder temporäre Sitzungsdateien wurden geändert oder sind nicht lesbar. Projekt erneut in die Station laden.") }
+            };
+        }
+    }
+
+    internal void RequireCurrent()
+    {
+        if (CheckCurrent().Status != "OK")
+            throw new InvalidDataException("Der geprüfte Projektstand hat sich geändert. Sitzung erneut öffnen.");
+    }
+
+    // Only the in-process preparation under its workspace lease may update this
+    // generated record. Never adopt the hash of an arbitrary file found afterwards.
+    internal void SavePreparedRecord(WorkspaceLease lease, byte[] bytes)
+    {
+        lock (revisions)
+        {
+            if (!lease.IsHeld || !string.Equals(lease.Directory, Path.GetFullPath(ProjectDirectory), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Die exklusive Kodiersitzung gehört nicht zu diesem Projekt.");
+            RequireCurrent();
+            const string name = CodingSessionService.LastCodingFile;
+            var expected = revisions.GetValueOrDefault(name, FileRevision.Missing);
+            var proposed = new FileRevision(true, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
+            try
+            {
+                var written = ConcurrentFileWriter.Write(Path.Combine(ProjectDirectory, name), expected,
+                    temporary => File.WriteAllBytes(temporary, bytes));
+                if (written != proposed) throw new InvalidDataException("Der gespeicherte Kodierstand stimmt nicht überein.");
+                revisions[name] = proposed;
+                RequireCurrent();
+            }
+            catch
+            {
+                stale = true;
+                throw;
+            }
+        }
     }
 
     private bool IsCurrent()
@@ -80,9 +117,12 @@ public sealed class SecureOperationalSession : IDisposable
 
     public void Dispose()
     {
-        if (disposed) return;
-        disposed = true;
-        activeLock.Dispose();
+        lock (revisions)
+        {
+            if (disposed) return;
+            disposed = true;
+            activeLock.Dispose();
+        }
         try { SecureOperationalSessionService.RemoveSession(sessionsRoot, SessionDirectory); }
         catch (DirectoryNotFoundException) { }
     }
