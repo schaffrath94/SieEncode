@@ -99,6 +99,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("Official bridge status, bounded protocol, peer identity and cancellation", OfficialBridgeTests.Verify),
     ("Official bridge reader scan is explicit, key-free, single-shot and never a card inventory", OfficialBridgeTests.ReaderContract),
+    ("Official bridge zero initialization stays bound to its session", OfficialTaskBindingTests.InitializationIntegrity),
     ("Official bridge initializes only new mastering applications and preserves prior inputs", OfficialTaskBindingTests.InitializationScope),
     ("Official bridge native bindings cover every generated project and reject misplaced keys", OfficialTaskBindingTests.Verify),
     ("Official bridge sessions reject changed files and clean only abandoned owned sessions", OfficialTaskBindingTests.SessionRevalidation),

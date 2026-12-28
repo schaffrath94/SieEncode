@@ -123,6 +123,42 @@ internal static class OfficialTaskBindingTests
         Changed(first);
     }
 
+    internal static void InitializationIntegrity()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, "DF_KEY_AES", extension: true);
+        var service = new SecureOperationalSessionService();
+        var root = Path.Combine(Path.GetDirectoryName(sample.Source)!, "sessions");
+        SecureOperationalSession Open() => service.Materialize(sample.Definition, sample.Profiles, shells,
+            sample.Source, "synthetic", root);
+        string Input(string dir) => Path.Combine(dir, "initialization", "F10203_File03_8x00.hex");
+        var dir = sample.Build.ProjectDirectory;
+        var path = Input(dir);
+        var zero = File.ReadAllText(path);
+        string changed = "01" + zero[2..];
+        File.WriteAllText(path, changed);
+        var filesRejected = ProjectPreflight.InspectArtifacts(dir).Status == "ERROR";
+        var projectRejected = ProjectPreflight.Inspect(ProjectJson.Load(sample.Source), sample.Profiles,
+            sample.Source, dir, ProjectPreflightScope.Operational).Status == "ERROR";
+        File.WriteAllText(path, zero);
+        Check(ProjectPreflight.InspectArtifacts(dir).Status == "OK");
+
+        using var first = Open();
+        using var second = Open();
+        File.WriteAllText(Input(first.ProjectDirectory), changed);
+        var editedRejected = first.CheckCurrent().Status == "ERROR";
+        File.WriteAllText(Input(first.ProjectDirectory), zero);
+        var stale = first.CheckCurrent().Status == "ERROR";
+        Check(second.CheckCurrent().Status == "OK");
+        File.Delete(Input(second.ProjectDirectory));
+        var deletionRejected = second.CheckCurrent().Status == "ERROR";
+        if (!filesRejected || !projectRejected || !editedRejected || !stale || !deletionRejected)
+            throw new Exception($"Zero initialization rejected: files={filesRejected}, source={projectRejected}, " +
+                $"edit={editedRejected}, stale={stale}, missing={deletionRejected}.");
+        using var fresh = Open();
+        Check(fresh.CheckCurrent().Status == "OK" && File.ReadAllText(Input(fresh.ProjectDirectory)) == zero);
+    }
+
     internal static void InitializationScope()
     {
         var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));

@@ -5,7 +5,24 @@ namespace RFiDGear.Builder.RfPrj;
 public sealed record ProjectBuildResult(
     string ProjectDirectory,
     ProjectPreflightReport Preflight,
-    IReadOnlyList<OfficialTaskBinding> Bindings);
+    IReadOnlyList<OfficialTaskBinding> Bindings)
+{
+    // Digests are captured from the generated zero bytes, never by trusting
+    // input files found on disk when the operational session is opened.
+    internal IReadOnlyDictionary<string, FileRevision> Initialization { get; init; } =
+        new Dictionary<string, FileRevision>();
+
+    public bool HasCurrentInitialization()
+    {
+        foreach (var (name, revision) in Initialization)
+        {
+            var path = Path.Combine(ProjectDirectory, "initialization", name);
+            if (!MasteringInitializationService.IsRegularInput(path) ||
+                ConcurrentFileWriter.Capture(path) != revision) return false;
+        }
+        return true;
+    }
+}
 
 public sealed class ProjectBuildService
 {
@@ -43,7 +60,7 @@ public sealed class ProjectBuildService
         Directory.CreateDirectory(Path.Combine(outputDirectory, "verification"));
         Directory.CreateDirectory(Path.Combine(outputDirectory, "readback"));
         Directory.CreateDirectory(Path.Combine(outputDirectory, "readback_mastering"));
-        MasteringInitializationService.Prepare(composition, runtimeProject, outputDirectory);
+        var initialization = MasteringInitializationService.PrepareForBuild(composition, runtimeProject, outputDirectory);
 
         var name = runtimeProject.Project.Name;
         var extension = CardOperationMode.IsExtension(runtimeProject);
@@ -93,7 +110,7 @@ public sealed class ProjectBuildService
         if (preflight.Issues.Count > 0)
             throw new InvalidDataException("Build wurde erzeugt, hat den abschließenden Preflight aber nicht bestanden:\n" +
                 string.Join("\n", preflight.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
-        return new ProjectBuildResult(outputDirectory, preflight, bindings.AsReadOnly());
+        return new ProjectBuildResult(outputDirectory, preflight, bindings.AsReadOnly()) { Initialization = initialization };
 
         void SaveSecretFree(string artifactName, RfPrjDocument document)
         {

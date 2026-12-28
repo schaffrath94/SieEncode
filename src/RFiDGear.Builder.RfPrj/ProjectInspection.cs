@@ -255,7 +255,9 @@ public static class ProjectPreflight
             var graphIssues = ValidateDependencies(tasks);
             foreach (var issue in graphIssues) report.Issues.Add(issue with { File = name });
             var masteringInputsRequired = name.EndsWith("_Mastering.rfPrj", StringComparison.OrdinalIgnoreCase);
-            foreach (var issue in ValidateIoPaths(tasks, root, masteringInputsRequired)) report.Issues.Add(issue with { File = name });
+            foreach (var issue in ValidateIoPaths(tasks, root, masteringInputsRequired,
+                         requireZero: bindings is not null && masteringInputsRequired))
+                report.Issues.Add(issue with { File = name });
             if (project.ManifestVersion != "2.0.6") report.Issues.Add(new InspectionIssue("RFPRJ_VERSION", $"rfPrj verwendet Manifestversion '{project.ManifestVersion}' statt 2.0.6.", name));
             if (tasks.Count == 0) report.Issues.Add(new InspectionIssue("TASKS_EMPTY", "RFiDGear-Projekt enthält keine Tasks.", name));
             report.Projects.Add(new InspectedProject(name, project.ManifestVersion, tasks.Count, graphIssues.Count == 0,
@@ -286,6 +288,10 @@ public static class ProjectPreflight
     }
 
     public static List<InspectionIssue> ValidateIoPaths(IReadOnlyList<RfPrjTaskSummary> tasks, string projectDirectory, bool requireInputFiles = false)
+        => ValidateIoPaths(tasks, projectDirectory, requireInputFiles, requireZero: false);
+
+    private static List<InspectionIssue> ValidateIoPaths(IReadOnlyList<RfPrjTaskSummary> tasks, string projectDirectory,
+        bool requireInputFiles, bool requireZero)
     {
         ArgumentNullException.ThrowIfNull(tasks);
         var issues = new List<InspectionIssue>();
@@ -316,12 +322,19 @@ public static class ProjectPreflight
                     issues.Add(new InspectionIssue("TASK_INPUT_MISSING", $"Task {task.Index} ({task.Type}) benötigt die fehlende Eingabedatei: {resolved}"));
                     return;
                 }
+                if (requireZero && !MasteringInitializationService.IsRegularInput(resolved))
+                {
+                    issues.Add(new InspectionIssue("TASK_INITIALIZATION_INPUT", $"Task {task.Index} benötigt eine lokale, reguläre Initialisierungsdatei."));
+                    return;
+                }
                 try
                 {
                     var compact = string.Concat(File.ReadAllText(resolved).Where(character => !char.IsWhiteSpace(character)));
                     var bytes = Convert.FromHexString(compact);
                     if (int.TryParse(task.FileSize, out var expected) && bytes.Length != expected)
                         issues.Add(new InspectionIssue("TASK_INPUT_SIZE", $"Task {task.Index} ({task.Type}) erwartet {expected} Byte, Eingabedatei besitzt aber {bytes.Length} Byte: {resolved}"));
+                    else if (requireZero && bytes.Any(value => value != 0))
+                        issues.Add(new InspectionIssue("TASK_INITIALIZATION_CONTENT", $"Task {task.Index} benötigt eine vollständige Nullinitialisierung. Projekt erneut bauen."));
                 }
                 catch (FormatException exception)
                 {

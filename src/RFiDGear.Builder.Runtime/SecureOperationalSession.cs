@@ -98,7 +98,7 @@ public sealed class SecureOperationalSession : IDisposable
                 ConcurrentFileWriter.Capture(source) != sourceRevision ||
                 !SecureOperationalSessionService.IsSessionDirectory(sessionsRoot, SessionDirectory) ||
                 !string.Equals(Path.GetDirectoryName(Path.GetFullPath(ProjectDirectory)), SessionDirectory, StringComparison.OrdinalIgnoreCase) ||
-                File.GetAttributes(ProjectDirectory).HasFlag(FileAttributes.ReparsePoint)) return false;
+                File.GetAttributes(ProjectDirectory).HasFlag(FileAttributes.ReparsePoint) || !Build.HasCurrentInitialization()) return false;
             var count = 0;
             foreach (var file in Directory.EnumerateFiles(ProjectDirectory))
             {
