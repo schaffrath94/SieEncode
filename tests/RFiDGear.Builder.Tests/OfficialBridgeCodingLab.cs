@@ -1,0 +1,360 @@
+using System.Globalization;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Xml.Linq;
+using RFiDGear.Builder.Core;
+using RFiDGear.Builder.RfPrj;
+using RFiDGear.Builder.Runtime;
+
+internal static partial class OfficialBridgeLab
+{
+    // Test executable only. This endpoint exists solely inside the original testhost
+    // running SyntheticDesfireReader. No installed-host discovery or project argument.
+    [SupportedOSPlatform("windows")]
+    private static async Task<int> SyntheticFlowAsync(string suffix, OfficialBridgePeer peer, string scenario)
+    {
+        if (!Guid.TryParseExact(suffix, "N", out var id) || id == Guid.Empty || suffix != id.ToString("N") ||
+            !SyntheticCodingFlow.Cases.Contains(scenario, StringComparer.Ordinal)) return 2;
+        var root = new DirectoryInfo(Path.GetTempPath());
+        if (!root.Name.StartsWith("SieEncode-Original-Flow-", StringComparison.Ordinal) || root.LinkTarget is not null)
+            return 2;
+        var flow = new SyntheticCodingFlow(scenario);
+        string stage = "fixture";
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            var shells = TaskShellLibrary.Load(Environment.GetEnvironmentVariable("SIEENCODE_INTEROP_SHELLS") ??
+                throw new InvalidOperationException());
+            using var fixture = new OfficialProjectFixture(shells, "DF_KEY_AES", flow.Extension);
+            string project = fixture.Build.ProjectDirectory;
+            var preflight = new CardPreflightService();
+            preflight.Prepare(project, CardPreflightMode.Transport);
+            preflight.Prepare(project, CardPreflightMode.Productive);
+            var coding = new CodingSessionService();
+            using var prepared = coding.Prepare(coding.Load(project), new Dictionary<string, string>(),
+                Directory.CreateDirectory(Path.Combine(project, "synthetic-logs")).FullName);
+            coding.EnsurePreparedPayloads(prepared);
+            var metadata = OfficialBridgeCheckPlan.Create(fixture.Profiles.Compose(
+                fixture.Definition.Profiles.Base, fixture.Definition.Profiles.Customers), fixture.Definition).ForApprovedCard();
+            var payload = Path.Combine(project, "payloads", flow.Output);
+            using var payloadLock = LockInput(payload);
+            var expected = prepared.Payloads.Single().Bytes;
+            Require(Convert.ToHexString(expected) == "0123456789ABCDEF" && MatchesInput(payload, expected));
+            stage = "plan";
+            var steps = Steps(fixture, flow).ToArray();
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var pathRoot = Directory.CreateDirectory(Path.Combine(project, "flow"));
+            string receiptRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "receipts")).FullName;
+            stage = "connect";
+            var stopped = await OfficialBridgeInspector.WithPeerAsync("SieEncode.OriginalLab." + suffix, peer, async (channel, token) =>
+            {
+                stage = "hello";
+                var session = await OfficialBridgeProtocol.OpenAsync(channel, token);
+                Require(session.Status.IdleStatusObserved && session.Status.RequiredCapabilitiesObserved && !session.CardApproval);
+                var client = new Client(channel, session, token, steps.Sum(x => x.Keys.Length) + metadata.Checks.Count);
+                var provider = await client.CallAsync("registerKeyProvider", new { ownRunsOnly = true });
+                long previous = 0;
+                foreach (var step in steps)
+                {
+                    var prefix = "step-" + step.Ordinal.ToString(CultureInfo.InvariantCulture);
+                    stage = prefix + "-project";
+                    string path = Path.Combine(pathRoot.FullName, prefix + ".rfPrj");
+                    RfPrjArchive.Save(path, step.Document);
+                    using var archive = LockInput(path);
+                    var digest = Digest(archive);
+                    Require(MatchesInput(payload, expected));
+                    var loaded = await client.CallAsync("loadProject", new { path });
+                    if (step.Independent)
+                    {
+                        stage = "remove";
+                        var scanReader = (await client.CallAsync("scanReader", new { })).GetProperty("reader");
+                        Require(scanReader.GetProperty("state").GetString() == "ready");
+                        if (scanReader.GetProperty("hasCard").GetBoolean())
+                        {
+                            Require(scenario == "flow-held" && scanReader.GetProperty("credentials").GetArrayLength() == 1);
+                            return scenario;
+                        }
+                        Require(scanReader.GetProperty("credentials").GetArrayLength() == 0);
+                    }
+                    stage = prefix + "-reader";
+                    var scan = await client.CallAsync("scanReader", new { });
+                    var file = step.ReadPath is null ? null : new OfficialBridgeReadFile(project,
+                        step.Document.Tasks[1], step.Keys.Single(), step.ReadPath, step.Initial ? new byte[8] : expected);
+                    OfficialBridgeTaskRun job;
+                    try
+                    {
+                        job = new(session, step.Keys, digest, path, Card, CardType, loaded, scan, provider, file);
+                    }
+                    catch (InvalidDataException) when (step.Independent && scenario == "flow-other")
+                    {
+                        Require(scan.GetProperty("reader").GetProperty("credentials")[0].GetProperty("uid").GetString()
+                            == "01020304050608");
+                        return scenario;
+                    }
+
+                    stage = prefix + "-receipt";
+                    Require(used.Add(job.Revision) && used.Add(job.RequestId));
+                    string receipt = Path.Combine(receiptRoot, job.RequestId + ".json");
+                    var correlation = OfficialBridgeReceipt.Capture(job);
+                    SaveReceipt(receipt, correlation);
+                    Require(OfficialBridgeReceipt.Parse(File.ReadAllBytes(receipt)) == correlation);
+                    Require(step.ReadPath is null || !Path.Exists(step.ReadPath));
+                    Require(Digest(archive) == digest && MatchesInput(payload, expected));
+                    stage = prefix + "-start";
+                    var start = await client.CallAsync("startRun", new
+                    {
+                        requestId = job.RequestId, expectProjectPath = path, expectProjectRevision = job.Revision,
+                        expectTaskCount = OfficialBridgeTaskRun.TaskCount,
+                        variables = new[] { new { name = OfficialBridgeCheckPlan.ExpectedUidVariable, value = Card } }
+                    });
+                    job.ConfirmStart(start);
+                    Require(used.Add(job.RunId!));
+                    bool refused = false;
+                    stage = prefix + "-lookup";
+                    var lookup = await client.LookupAsync(job.RequestId, request =>
+                    {
+                        byte[]? answer = null;
+                        bool allowed = false;
+                        try
+                        {
+                            allowed = job.TryConfirmRequest(session, Digest(archive), request, binding =>
+                            {
+                                Require(MatchesInput(payload, expected));
+                                if (scenario == "flow-denied" && step.IsPayloadWrite ||
+                                    scenario == "flow-revoked" && binding.Slot == "desfire.app.new")
+                                {
+                                    refused = true;
+                                    return false;
+                                }
+                                answer = ResolveTestSlot(fixture.Definition, flow, step, binding);
+                                return true;
+                            });
+                            return allowed ? answer : null;
+                        }
+                        finally { if (!allowed && answer is not null) CryptographicOperations.ZeroMemory(answer); }
+                    });
+
+                    stage = prefix + "-outcome-" + job.ConfirmedRequests.ToString(CultureInfo.InvariantCulture);
+                    Require(correlation.Observe(session, lookup) == BridgeLookupState.ResultPresent);
+                    var evidence = job.TakeResult(session, Digest(archive), lookup, previous);
+                    if (evidence == BridgeTaskEvidence.Unconfirmed)
+                    {
+                        if (refused && scenario is "flow-denied" or "flow-revoked") RequireKeyRefusal(lookup);
+                        else if (scenario == "flow-swapped" && step.IsPayloadWrite)
+                        {
+                            Require(job.ConfirmedRequests == 0);
+                            RequireBlockedUid(lookup.GetProperty("result"), OfficialBridgeTaskRun.TaskCount);
+                        }
+                        else if (scenario == "flow-uncertain" && step.IsPayloadWrite)
+                        {
+                            var result = lookup.GetProperty("result");
+                            Require(result.GetProperty("status").GetString() == "failure" &&
+                                result.GetProperty("taskOutcomes")[1].GetProperty("normalizedErrorCode").GetString() == "TransportError");
+                        }
+                        else
+                        {
+                            stage += OutcomeShape(lookup);
+                            throw new InvalidDataException();
+                        }
+                        return scenario;
+                    }
+                    previous = job.ResultSequence;
+                    if (step.ExpectAbsent)
+                    {
+                        // Only the synthetic fixture can assert an independently known initial directory.
+                        // A single IsNotTrue from AppExistCheck cannot authorize a real card.
+                        if (evidence == BridgeTaskEvidence.Completed)
+                        {
+                            Require(scenario == "flow-collision");
+                            return scenario;
+                        }
+                        Require(evidence == BridgeTaskEvidence.ApplicationCheckNegative && scenario != "flow-collision");
+                    }
+                    else if (evidence == BridgeTaskEvidence.ReadbackDifferent)
+                    {
+                        Require(step.Immediate && scenario == "flow-immediate" ||
+                            step.Independent && scenario == "flow-independent");
+                        return scenario;
+                    }
+                    else Require(evidence == BridgeTaskEvidence.Completed);
+                }
+
+                stage = "metadata";
+                var metaPath = Path.Combine(pathRoot.FullName, "metadata.rfPrj");
+                RfPrjArchive.Save(metaPath, metadata.Project);
+                using var metaLock = LockInput(metaPath);
+                Require(metadata.MatchesGeneratedProject(RfPrjArchive.Load(metaPath)));
+                var metaLoaded = await client.CallAsync("loadProject", new { path = metaPath });
+                var metaScan = await client.CallAsync("scanReader", new { });
+                var check = new OfficialBridgeCheckRun(session, metadata, Digest(metaLock), metaPath, Card, CardType,
+                    metaLoaded, metaScan, provider);
+                Require(used.Add(check.Revision) && used.Add(check.RequestId));
+                SaveReceipt(Path.Combine(receiptRoot, check.RequestId + ".json"), check);
+                check.ConfirmStart(await client.CallAsync("startRun", new
+                {
+                    requestId = check.RequestId, expectProjectPath = metaPath, expectProjectRevision = check.Revision,
+                    expectTaskCount = check.TaskCount, variables = RunVariables(check, "match")
+                }));
+                Require(used.Add(check.RunId!));
+                var app = fixture.Definition.Productive.ApplicationKeys[flow.Aid.ToString("X6", CultureInfo.InvariantCulture)];
+                var key = Convert.FromHexString(app[0]);
+                try
+                {
+                    var result = await client.LookupAsync(check.RequestId,
+                        request => client.Resolve(check, Digest(metaLock), request, null, "match", key));
+                    Require(result.GetProperty("result").GetProperty("resultSeq").GetInt64() > previous);
+                    var report = OfficialBridgeReadback.Assess(check, session.Instance, Digest(metaLock), result);
+                    if (report.Verdict != BridgeCheckVerdict.Matched)
+                        stage += "-" + report.Verdict + "-" + check.ConfirmedRequests + OutcomeShape(result);
+                    Require(report.Tasks.Count == 3 && report.Tasks[2].Fields.Count == 7);
+                    if (scenario == "flow-metadata")
+                    {
+                        Require(report.Verdict == BridgeCheckVerdict.Different);
+                        return scenario;
+                    }
+                    Require(report.Verdict == BridgeCheckVerdict.Matched);
+                    return "complete";
+                }
+                finally { CryptographicOperations.ZeroMemory(key); }
+            }, timeout.Token);
+            stage = "terminal";
+            Require(stopped == (scenario is "flow-new" or "flow-prepared" or "flow-extend" ? "complete" : scenario));
+            Console.WriteLine("PASS synthetic coding flow");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            var line = new System.Diagnostics.StackTrace(ex, true).GetFrames()
+                .FirstOrDefault(f => Path.GetFileName(f.GetFileName()) == "OfficialBridgeCodingLab.cs")?.GetFileLineNumber();
+            Console.Error.WriteLine($"Lab check failed at {stage} line {line} ({ex.GetType().Name}).");
+            return 1;
+        }
+    }
+
+    // Never echo host-supplied status text, paths, identifiers or card data, even on failure.
+    private static string OutcomeShape(JsonElement lookup)
+    {
+        static string Label(JsonElement element, string property) =>
+            element.TryGetProperty(property, out var item) && item.ValueKind == JsonValueKind.String &&
+                item.GetString() is "failure" or "success" or "completedWithIntentionalFailures" or "NoError" or "IsNotTrue" or
+                    "none" or "PermissionDenied" or "TransportError" or "KeyUnavailable" or "AuthFailure" or "Empty" or
+                    "NotTrue" or "InvalidKey" or "NotReady" or "bridgeFault" or "ExecuteConditionNotMet"
+                ? item.GetString()! : "?";
+        var result = lookup.GetProperty("result");
+        return "-" + Label(result, "status") + "-" + Label(result, "failureReason") + "-" +
+            result.GetProperty("failedTasks").GetInt32() + "-" + string.Join('-',
+                result.GetProperty("taskOutcomes").EnumerateArray().Select(task =>
+                    Label(task, "normalizedErrorCode") + (task.TryGetProperty("isSuccess", out var ok) && ok.ValueKind == JsonValueKind.True ? "+" : "!")));
+    }
+
+    private sealed record Step(int Ordinal, RfPrjDocument Document, OfficialTaskBinding[] Keys, string? ReadPath,
+        bool ExpectAbsent, bool IsPayloadWrite, bool Initial, bool Immediate, bool Independent, bool Productive);
+
+    private static IEnumerable<Step> Steps(OfficialProjectFixture fixture, SyntheticCodingFlow flow)
+    {
+        var root = fixture.Build.ProjectDirectory;
+        int ordinal = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (file, types) in flow.Projects())
+        {
+            var projection = RfPrjArchive.Load(Path.Combine(root, file));
+            OfficialTaskBindings.Validate(projection);
+            var tasks = projection.Tasks;
+            Require(types.SequenceEqual(tasks.Select(t => TaskXml.Get(t, "SelectedTaskType"))));
+            for (int i = 0; i < tasks.Count; ++i)
+            {
+                var task = tasks[i];
+                var keys = fixture.Build.Bindings.Where(b => b.Artifact == file && b.TaskIndex == (i + 1) * 10).ToArray();
+                Require(keys.Length != 0 && keys.All(b => b.TaskType == types[i] && seen.Add(b.Reference)) &&
+                    keys.Select(b => b.Reference).SequenceEqual(task.Descendants("Reference").Select(e => e.Value)));
+                var condition = TaskXml.Get(task, "SelectedExecuteConditionTaskIndex");
+                var level = TaskXml.Get(task, "SelectedExecuteConditionErrorLevel");
+                Require(i == 0 ? condition == "" && level == "Empty" :
+                    condition == (i * 10).ToString(CultureInfo.InvariantCulture) &&
+                    level == (file == SyntheticCodingFlow.Master && i == 1 ? "IsNotTrue" : "NoError"));
+
+                bool independent = file == SyntheticCodingFlow.Coding && i == tasks.Count - 1;
+                bool immediate = file == SyntheticCodingFlow.Coding && types[i] == "ReadData" && !independent;
+                string? read = null;
+                if (types[i] == "ReadData")
+                {
+                    read = TaskXml.Get(task, "DesfireReadDataFilePath");
+                    Require(!Path.Exists(read) && Path.GetFullPath(read) == Path.Combine(root, file switch
+                    {
+                        SyntheticCodingFlow.Master => Path.Combine("readback_mastering", $"{flow.Aid:X6}_File03_8x00.hex"),
+                        SyntheticCodingFlow.Transport => Path.Combine("card_preflight", "transport", $"{flow.Aid:X6}_File03.hex"),
+                        SyntheticCodingFlow.Productive => Path.Combine("card_preflight", "productive", $"{flow.Aid:X6}_File03.hex"),
+                        _ => Path.Combine(independent ? "verification" : "readback", flow.Output)
+                    }));
+                }
+                if (types[i] == "WriteData")
+                {
+                    var input = TaskXml.Get(task, "DesfireDataFilePath");
+                    Require(Path.GetFullPath(input) == (file == SyntheticCodingFlow.Master
+                        ? Path.Combine(root, "initialization", $"{flow.Aid:X6}_File03_8x00.hex")
+                        : Path.Combine(root, "payloads", flow.Output)));
+                }
+                // Restore the original chain on the Studio side: no next start until
+                // the exact preceding result and any fresh readback have been checked.
+                var document = RfPrjDocument.Create();
+                XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+                var first = document.Append(new XElement("anyType", new XAttribute(xsi + "type", "GenericChipTaskViewModel")));
+                TaskXml.Set(first, "SelectedTaskType", "CheckUID");
+                TaskXml.Set(first, "SelectedUIDOfChip", OfficialBridgeCheckPlan.ExpectedUidVariable);
+                TaskXml.SetMetadata(first, OfficialBridgeCheckPlan.UidTaskIndex, "CheckUID");
+                TaskXml.SetCondition(document.Append(task), OfficialBridgeCheckPlan.UidTaskIndex, "NoError");
+                Require(RfPrjSecretProtection.FindPlaintextSecretElements(document).Count == 0);
+                yield return new(++ordinal, document, keys, read, file == SyntheticCodingFlow.Master && i == 0,
+                    file == SyntheticCodingFlow.Coding && types[i] == "WriteData",
+                    file is SyntheticCodingFlow.Master or SyntheticCodingFlow.Transport, immediate, independent,
+                    independent || file == SyntheticCodingFlow.Productive);
+            }
+        }
+    }
+
+    // Only the random, in-memory fixture, never a project path, local key library or operating-system store.
+    private static byte[] ResolveTestSlot(ProjectDefinition project, SyntheticCodingFlow flow, Step step, OfficialTaskBinding binding)
+    {
+        Require(binding.ApplicationId == 0 || binding.ApplicationId == flow.Aid);
+        var app = project.Productive.ApplicationKeys[flow.Aid.ToString("X6", CultureInfo.InvariantCulture)];
+        string key = binding.Slot switch
+        {
+            "desfire.picc.new" => project.Productive.PiccKey.Value,
+            "desfire.picc.current" when binding.TaskType == "PICCMasterKeySettingsChangeover" => project.Productive.PiccKey.Value,
+            "desfire.picc.current" => project.Transport.PiccKey.Value,
+            "desfire.app.current" when binding.TaskType == "AppExistCheck" => project.Transport.PiccKey.Value,
+            "desfire.app.current" when binding.TaskType == "ApplicationKeySettingsChangeover" => app[0],
+            "desfire.app.new" => app[binding.KeyNumber],
+            "desfire.read" when step.Productive => app[binding.KeyNumber],
+            "desfire.read" or "desfire.write" or "desfire.app.current" or "desfire.app.old" => project.Transport.ApplicationKeys["DF_KEY_AES"],
+            _ => throw new InvalidDataException()
+        };
+        return Convert.FromHexString(key);
+    }
+
+    private static FileStream LockInput(string path)
+    {
+        Require(new FileInfo(path).LinkTarget is null);
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    }
+
+    private static string Digest(FileStream file)
+    {
+        file.Position = 0;
+        return Convert.ToHexString(SHA256.HashData(file));
+    }
+
+    // The builder writes spaced, uppercase input. The original host writes
+    // contiguous hex on readback. Do not ignore unexpected characters in either file.
+    private static bool MatchesInput(string path, byte[] expected)
+    {
+        using var input = LockInput(path);
+        var canonical = System.Text.Encoding.ASCII.GetBytes(PayloadEngine.ToHexFileText(expected));
+        if (input.Length != canonical.Length) return false;
+        var data = new byte[canonical.Length];
+        input.ReadExactly(data);
+        return data.SequenceEqual(canonical);
+    }
+
+}

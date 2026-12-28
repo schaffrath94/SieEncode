@@ -32,6 +32,8 @@ internal static partial class OfficialBridgeLab
     [SupportedOSPlatform("windows")]
     internal static async Task<int> RunAsync(string suffix, OfficialBridgePeer peer, string scenario)
     {
+        if (scenario.StartsWith("flow-", StringComparison.Ordinal))
+            return await SyntheticFlowAsync(suffix, peer, scenario);
         bool recheck = scenario is "recheck-match" or "recheck-different" or "recheck-held" or "recheck-other" or "recheck-revoked";
         bool multi = scenario is "multi-library" or "multi-different" or "multi-revoked" or "multi-extension"
             or "auto-multi" or "auto-multi-different" or "auto-multi-revoked";
@@ -353,10 +355,13 @@ internal static partial class OfficialBridgeLab
         return OfficialBridgeReceipt.Parse(data);
     }
 
-    private static void SaveReceipt(string path, OfficialBridgeCheckRun job)
+    private static void SaveReceipt(string path, OfficialBridgeCheckRun job) =>
+        SaveReceipt(path, OfficialBridgeReceipt.Capture(job));
+
+    private static void SaveReceipt(string path, OfficialBridgeReceipt receipt)
     {
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(file, OfficialBridgeReceipt.Capture(job));
+        JsonSerializer.Serialize(file, receipt);
         file.Flush(flushToDisk: true);
     }
 

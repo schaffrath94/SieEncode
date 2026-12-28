@@ -6,6 +6,12 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'RFiDGear.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)../RFiDGear.Builder.Tests/OfficialProjectFixture.cs" Link="OfficialProjectFixture.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../RFiDGear.Builder.Tests/SyntheticCodingFlow.cs" Link="SyntheticCodingFlow.cs"
+             Condition="'$(SieEncodeFlowTest)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalFlowTests.cs" Link="SieEncodeOriginalFlowTests.cs"
+             Condition="'$(SieEncodeFlowTest)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)SyntheticDesfireReader.cs" Link="SyntheticDesfireReader.cs"
+             Condition="'$(SieEncodeFlowTest)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTaskTests.cs" Link="SieEncodeOriginalTaskTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalProjectTests.cs" Link="SieEncodeOriginalProjectTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodePublishedTests.cs" Link="SieEncodePublishedTests.cs"

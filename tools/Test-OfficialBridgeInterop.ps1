@@ -11,6 +11,9 @@
   The command tests exercise each generated task separately with the original
   BridgeKeyProvider, a private in-memory channel and KeyRecordingReader. They
   repeat each task with a denied request. No installed provider is involved.
+  On the reviewed v2.3.0 source, additional synthetic coding flows use a stateful
+  test reader, distinct CheckUID runs and independent readback. -CodingFlowOnly
+  requires the published assemblies and limits the run to those flows and their identity check.
   No desktop executable, personal credential store or physical reader is used.
   On the reviewed source including #481, a second process also exercises
   upstream composition, extension discovery, WPF bindings and dialog selection.
@@ -25,6 +28,7 @@ param(
     [Parameter(Mandatory)][string]$OriginalDirectory,
     [string]$OriginalDotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source,
     [switch]$TaskCommandsOnly,
+    [switch]$CodingFlowOnly,
     [string]$OriginalNuGetConfig,
     [string]$PublishedBundle,
     [string]$DarkExe
@@ -52,15 +56,23 @@ if ($LASTEXITCODE -or $changed) { throw 'Use a clean upstream test checkout.' }
 
 $published = $PSBoundParameters.ContainsKey('PublishedBundle')
 if ($published -ne $PSBoundParameters.ContainsKey('DarkExe')) { throw 'Supply both the published bundle and dark.exe.' }
+if ($CodingFlowOnly -and (!$published -or $TaskCommandsOnly)) {
+    throw 'The focused coding flows require the reviewed published inputs and no other filter.'
+}
 $assemblies = @{}
 if ($published) {
     if (!$PublishedBundle -or !$DarkExe -or $commit -cne $extensionRevision -or $TaskCommandsOnly) {
-        throw 'Published assemblies require the full test suite and the exact v2.3.0 checkout.'
+        throw 'Published assemblies require the reviewed suite and the exact v2.3.0 checkout.'
     }
     $trees = @(& "$PSScriptRoot/Get-OfficialBridgeReference.ps1" -Bundle $PublishedBundle -DarkExe $DarkExe -TestAssemblies $assemblies)
     if ($trees.Count -ne 2 -or $assemblies.Count -ne 4) { throw 'Incomplete published test inputs.' }
 }
+$flows = $commit -ceq $extensionRevision -and !$TaskCommandsOnly
+$flowNames = @(
+    'flow-prepared', 'flow-new', 'flow-extend', 'flow-collision', 'flow-swapped', 'flow-denied', 'flow-uncertain',
+    'flow-immediate', 'flow-revoked', 'flow-held', 'flow-other', 'flow-independent', 'flow-metadata')
 $expectedTotal = if ($published) { 86 } else { 85 }
+if ($flows) { $expectedTotal += $flowNames.Count }
 
 $names = @('APPDATA','LOCALAPPDATA','TEMP','TMP','DOTNET_ROOT','DOTNET_CLI_TELEMETRY_OPTOUT',
     'SIEENCODE_INTEROP_SHELLS','SIEENCODE_INTEROP_DOTNET','SIEENCODE_INTEROP_TESTS')
@@ -94,6 +106,7 @@ try {
     $test = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
         '-p:PackExtension=false', "-p:SieEncodeClientDirectory=$clientBin",
         '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target")
+    if ($flows) { $test += '-p:SieEncodeFlowTest=true' }
     $hostBin = Join-Path $build 'bin/RFiDGear.Tests/release'
     if ($published) {
         # Build fixtures and referenced projects first. No build after copying.
@@ -118,6 +131,7 @@ try {
     }
     $suite = 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.'
     if ($TaskCommandsOnly) { $suite += 'GeneratedTaskKeysUseFakeReader' }
+    if ($CodingFlowOnly) { $suite = $suite + 'SyntheticCodingFlow|' + $suite + 'PublishedAssembliesMatchReviewed230Package' }
     $options = $test + @('--filter', $suite,
         '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
     if ($OriginalNuGetConfig) { $options += "-p:RestoreConfigFile=$OriginalNuGetConfig" }
@@ -127,9 +141,26 @@ try {
     [xml]$result = Get-Content -LiteralPath (Join-Path $lab 'interop.trx') -Raw
     $cases = @($result.TestRun.Results.UnitTestResult)
     $commands = @($cases | Where-Object { $_.testName -like '*.GeneratedTaskKeysUseFakeReader(*' })
-    if ($commands.Count -ne 6 -or @($commands.testName | Sort-Object -Unique).Count -ne 6 -or
-        @($commands | Where-Object outcome -ne 'Passed').Count) { throw 'Missing original fake-reader command tests.' }
-    if ($TaskCommandsOnly) {
+    $flowCases = @($cases | Where-Object { $_.testName -like '*.SyntheticCodingFlow(*' })
+    if ($flows) {
+        if ($flowCases.Count -ne $flowNames.Count -or @($flowCases | Where-Object outcome -ne 'Passed').Count) {
+            throw 'Unexpected synthetic coding flow results.'
+        }
+        foreach ($scenario in $flowNames) {
+            $name = 'RFiDGear.Tests.SieEncodeOriginalTests.SyntheticCodingFlow(scenario: "{0}")' -f $scenario
+            if ($flowCases.testName -cnotcontains $name) { throw "Missing coding scenario $scenario." }
+        }
+    }
+    if (!$CodingFlowOnly -and ($commands.Count -ne 6 -or @($commands.testName | Sort-Object -Unique).Count -ne 6 -or
+        @($commands | Where-Object outcome -ne 'Passed').Count)) { throw 'Missing original fake-reader command tests.' }
+    if ($CodingFlowOnly) {
+        if ($cases.Count -ne ($flowNames.Count + 1) -or @($cases | Where-Object outcome -ne 'Passed').Count -or
+            $cases.testName -cnotcontains 'RFiDGear.Tests.SieEncodeOriginalTests.PublishedAssembliesMatchReviewed230Package') {
+            throw 'Missing published identity check or unexpected coding flow test.'
+        }
+        $expectedTotal = $flowNames.Count + 1
+    }
+    elseif ($TaskCommandsOnly) {
         if ($cases.Count -ne 6) { throw 'Unexpected additional command cases.' }
     }
     else {
@@ -205,7 +236,11 @@ try {
         "PASS 6/6 synthetic reader command cases, upstream=$commit, hardware=false"
         return
     }
-    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
+    if ($CodingFlowOnly) {
+        "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), upstream=$commit, hardware=false"
+        return
+    }
+    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
 }
 finally {
     Pop-Location

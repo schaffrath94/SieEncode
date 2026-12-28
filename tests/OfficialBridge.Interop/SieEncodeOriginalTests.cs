@@ -68,7 +68,8 @@ public sealed partial class SieEncodeOriginalTests
         }
         if (isolatedTemp is not null) start.Environment["TEMP"] = start.Environment["TMP"] = isolatedTemp;
         using var child = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException();
-        using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var coding = scenario?.StartsWith("flow-", StringComparison.Ordinal) == true;
+        using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(coding ? 100 : 45));
         try
         {
             var output = child.StandardOutput.ReadToEndAsync(cancel.Token);
@@ -79,7 +80,7 @@ public sealed partial class SieEncodeOriginalTests
                 throw new InvalidOperationException(error);
             Assert.Equal(0, child.ExitCode);
             Assert.Empty(error);
-            Assert.Equal(scenario is null ? "PASS official bridge observation" : "PASS isolated read-only check",
+            Assert.Equal(scenario is null ? "PASS official bridge observation" : coding ? "PASS synthetic coding flow" : "PASS isolated read-only check",
                 (await output).Trim());
         }
         finally { if (!child.HasExited) child.Kill(); }
