@@ -68,6 +68,8 @@ public static partial class ProjectContractValidator
 
         if (needsCoding && modeIssues.Count == 0)
         {
+            try { _ = PayloadEngine.CheckedOutputs(operationApplications); }
+            catch (InvalidDataException ex) { issues.Add(new("CODING_OUTPUT", ex.Message)); }
             foreach (var variable in CardOperationMode.SelectVariables(composed, project).Where(variable => variable.Scope == "project"))
             {
                 project.Values.TryGetValue(variable.Id, out var value);

@@ -17,7 +17,7 @@ public sealed record PayloadInvalidationResult(PayloadPreparationState State, in
 
 public sealed class PayloadPreparationStateService
 {
-    public const string StateFileName = ".rfidgear-payload-state.json";
+    public const string StateFileName = PayloadEngine.PreparationStateFile;
 
     public PayloadInvalidationResult Invalidate(CodingSessionDefinition definition, string reason)
     {
@@ -31,11 +31,12 @@ public sealed class PayloadPreparationStateService
         ArgumentNullException.ThrowIfNull(definition);
         var outputs = Outputs(definition);
         var payloadRoot = PayloadRoot(definition.ProjectDirectory);
+        // Resolve every destination before touching a previous preparation.
+        var paths = outputs.Select(output => SafeOutput(payloadRoot, output)).ToArray();
         Directory.CreateDirectory(payloadRoot);
         var removed = 0;
-        foreach (var output in outputs)
+        foreach (var path in paths)
         {
-            var path = SafeOutput(payloadRoot, output);
             if (!File.Exists(path)) continue;
             File.Delete(path);
             removed++;
@@ -74,20 +75,32 @@ public sealed class PayloadPreparationStateService
     }
 
     private static IReadOnlyList<string> Outputs(CodingSessionDefinition definition)
-        => definition.Profiles.Applications.SelectMany(application => application.Files)
-            .Where(file => file.Coding is not null).Select(file => file.Coding!.Output)
+        => PayloadEngine.CheckedOutputs(definition.Profiles.Applications)
             .Order(StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static string PayloadRoot(string projectDirectory)
-        => Path.GetFullPath(Path.Combine(projectDirectory, "payloads"));
+    {
+        var root = Path.GetFullPath(Path.Combine(projectDirectory, "payloads"));
+        _ = SafeOutput(root, StateFileName);
+        return root;
+    }
 
-    private static string SafeOutput(string payloadRoot, string output)
+    internal static string SafeOutput(string payloadRoot, string output)
     {
         if (Path.IsPathRooted(output)) throw new InvalidDataException("Payloadziel muss relativ sein: " + output);
         var root = payloadRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var path = Path.GetFullPath(Path.Combine(root, output));
         if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Payloadziel verlässt den Payloadordner: " + output);
-        return path;
+        if (new FileInfo(path).LinkTarget is not null) throw InvalidLink();
+        for (var parent = Directory.GetParent(path); parent is not null; parent = parent.Parent)
+        {
+            if (parent.LinkTarget is not null) throw InvalidLink();
+            if (parent.FullName.Equals(payloadRoot, StringComparison.OrdinalIgnoreCase)) return path;
+        }
+        throw InvalidLink();
+
+        static InvalidDataException InvalidLink() =>
+            new("Das Payloadziel ist über eine Verknüpfung umgeleitet oder liegt außerhalb des Projektordners.");
     }
 
     private static string WriteState(string payloadRoot, PayloadPreparationState state)

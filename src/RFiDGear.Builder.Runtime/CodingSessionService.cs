@@ -106,7 +106,6 @@ public sealed class CodingSessionService
         }
 
         var applications = new Dictionary<string, ApplicationDefinition>(StringComparer.OrdinalIgnoreCase);
-        var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var node in RequiredArray(schema, "payloads"))
         {
             var aid = ProfileValidator.NormalizeAid(RequiredString(node, "aid"));
@@ -116,7 +115,6 @@ public sealed class CodingSessionService
                 applications.Add(aid, application);
             }
             var output = RequiredString(node, "output");
-            if (!outputs.Add(output)) throw new InvalidDataException($"Payload-Ausgabedatei ist mehrfach definiert: {output}");
             var recipeNode = RequiredProperty(node, "recipe");
             var recipe = JsonSerializer.Deserialize<List<RecipeStep>>(recipeNode.GetRawText(), ProjectJson.Options)
                 ?? throw new InvalidDataException($"Kodierrezept ist leer: {output}");
@@ -128,6 +126,7 @@ public sealed class CodingSessionService
         }
         if (applications.Count == 0) throw new InvalidDataException("Kodierschema enthält keine Payloads.");
 
+        _ = PayloadEngine.CheckedOutputs(applications.Values);
         var profiles = new ComposedProfiles([], applications.Values.ToArray(), variables);
         var fields = variables.Where(variable => string.Equals(variable.Scope, "card", StringComparison.OrdinalIgnoreCase))
             .Select(variable => new CodingSessionField(variable.Id, variable.Label, variable.Type, variable.Required, variable.Default ?? "", Hint(variable),
@@ -243,7 +242,7 @@ public sealed class CodingSessionService
             var payload = payloads[final ? i - finalStart : pairs];
             var directory = write ? "payloads" : final ? "verification" : "readback";
             var root = Path.Combine(definition.ProjectDirectory, directory);
-            var expectedPath = SafeChild(root, payload.Output, "Nutzdaten");
+            var expectedPath = Path.Combine(root, payload.Output);
             if (Field("AppNumberCurrent") != "0x" + payload.Aid ||
                 Field("FileNumberCurrent") != payload.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
                 Field("FileSizeCurrent") != payload.Bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
@@ -283,7 +282,7 @@ public sealed class CodingSessionService
         for (var i = 0; i < session.Payloads.Count; i++)
         {
             var payload = session.Payloads[i];
-            var path = SafeChild(root, payload.Output, "Payload");
+            var path = PayloadPreparationStateService.SafeOutput(root, payload.Output);
             if (!File.Exists(path)) throw new InvalidDataException($"Vorbereitete Payloaddatei fehlt: {payload.Output}");
             var state = session.CheckFile(i, path);
             if (state == CodingRunEvaluator.ReadbackState.Unconfirmed)
@@ -297,7 +296,7 @@ public sealed class CodingSessionService
     {
         var payloadRoot = Path.GetFullPath(Path.Combine(projectDirectory, "payloads"));
         Directory.CreateDirectory(payloadRoot);
-        var targets = payloads.Select(payload => (Payload: payload, Path: SafeChild(payloadRoot, payload.Output, "Payload"))).ToArray();
+        var targets = payloads.Select(payload => (Payload: payload, Path: PayloadPreparationStateService.SafeOutput(payloadRoot, payload.Output))).ToArray();
         foreach (var target in targets)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target.Path)!);

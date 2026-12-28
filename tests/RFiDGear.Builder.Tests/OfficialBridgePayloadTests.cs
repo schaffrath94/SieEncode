@@ -4,6 +4,43 @@ using RFiDGear.Builder.Runtime;
 
 internal static partial class OfficialBridgeRunTests
 {
+    internal static void PayloadDestinations()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
+            "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, OfficialProjectFixture.Draft(
+            "DF_KEY_AES", extension: false, coding: true, multiple: true), null);
+        var directory = sample.Build.ProjectDirectory;
+        var definition = new CodingSessionService().Load(directory);
+        var files = definition.Profiles.Applications.SelectMany(a => a.Files).ToArray();
+        var old = Path.Combine(directory, "payloads", files[0].Coding!.Output);
+        File.WriteAllText(old, "previous");
+        var state = new PayloadPreparationStateService();
+        foreach (var bad in new[] { "../other.hex", @"nested\..\alpha.hex", "a//b", @"\root", "alpha.hex.",
+            "alpha.hex ", "CON.txt", "folder/AUX", "nested:file", "ALPHA.hex", "alpha.hex/other.hex",
+            "x/./y.hex", PayloadPreparationStateService.StateFileName })
+        {
+            files[1].Coding!.Output = bad;
+            Reject(() => state.Invalidate(definition, "synthetic"));
+            Require(File.ReadAllText(old) == "previous");
+        }
+        files[1].Coding!.Output = @"Extra\data.hex";
+        files[2].Coding!.Output = "EXTRA/Data.HEX";
+        Reject(() => CodingSessionService.Preview(definition, new Dictionary<string, string>()));
+        files[2].Coding!.Output = "extra";
+        Reject(() => state.Invalidate(definition, "synthetic"));
+        Require(File.ReadAllText(old) == "previous");
+        files[2].Coding!.Output = "Extra/more.hex";
+        Require(CodingSessionService.Preview(definition, new Dictionary<string, string>()) == (3, 20));
+        files[2].Id = files[1].Id;
+        Reject(() => state.Invalidate(definition, "synthetic"));
+        Require(File.ReadAllText(old) == "previous");
+
+        var profile = sample.Profiles.Profiles.Single();
+        profile.Applications[1].Files[0].Coding!.Output = "alpha.hex";
+        Require(ProjectContractValidator.Validate(sample.Definition, sample.Profiles).Any(issue => issue.Code == "CODING_OUTPUT"));
+    }
+
     internal static void MultiplePayloads()
     {
         var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",

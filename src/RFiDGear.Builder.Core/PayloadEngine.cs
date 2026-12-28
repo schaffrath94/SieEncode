@@ -8,6 +8,49 @@ public sealed record PayloadArtifact(string Aid, int FileId, string Output, byte
 
 public static partial class PayloadEngine
 {
+    public const string PreparationStateFile = ".rfidgear-payload-state.json";
+
+    // Match the Windows filenames used by the reader. A file cannot also be
+    // a parent directory, and one destination must never stand for two files.
+    public static IReadOnlyList<string> CheckedOutputs(IEnumerable<ApplicationDefinition> applications)
+    {
+        ArgumentNullException.ThrowIfNull(applications);
+        var names = new List<string>();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { PreparationStateFile };
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var addresses = new HashSet<(string Aid, int File)>();
+        foreach (var application in applications)
+        foreach (var file in application.Files.Where(f => f.Coding is not null))
+        {
+            var output = file.Coding!.Output;
+            if (string.IsNullOrWhiteSpace(application.Id) || file.Id is < 0 or > 31 ||
+                !addresses.Add((ProfileValidator.NormalizeAid(application.Id), file.Id)) ||
+                string.IsNullOrWhiteSpace(output) || Path.IsPathRooted(output)) throw Invalid();
+            var parts = output.Split('/', '\\');
+            var path = "";
+            for (var i = 0; i < parts.Length; ++i)
+            {
+                var part = parts[i];
+                if (part.Length is 0 or > 255 || part.EndsWith('.') || part.EndsWith(' ') ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || part.Contains(':') ||
+                    DeviceNameRegex().IsMatch(part)) throw Invalid();
+                path = path.Length == 0 ? part : path + "/" + part;
+                if (paths.Contains(path)) throw Invalid();
+                if (i < parts.Length - 1) folders.Add(path);
+            }
+            if (folders.Contains(path) || !paths.Add(path)) throw Invalid();
+            names.Add(output);
+        }
+        return names;
+
+        static InvalidDataException Invalid() =>
+            new("Jede Kodierdatei benötigt eine eindeutige Anwendung, Dateinummer und einen eigenen gültigen relativen Ausgabepfad.");
+    }
+
+    [GeneratedRegex(@"^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DeviceNameRegex();
+
     public static IReadOnlyList<PayloadArtifact> BuildAll(
         ComposedProfiles profiles,
         IReadOnlyDictionary<string, string> projectValues,
@@ -27,14 +70,13 @@ public static partial class PayloadEngine
         }
 
         var result = new List<PayloadArtifact>();
-        var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _ = CheckedOutputs(profiles.Applications);
         foreach (var application in profiles.Applications)
         {
             var aid = ProfileValidator.NormalizeAid(application.Id);
             foreach (var file in application.Files.Where(file => file.Coding is not null))
             {
                 var output = file.Coding!.Output;
-                if (!outputs.Add(output)) throw new InvalidDataException($"Payload-Ausgabedatei ist mehrfach definiert: {output}");
                 result.Add(new(aid, file.Id, output, Build(file, values, aid)));
             }
         }
