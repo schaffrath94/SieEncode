@@ -34,8 +34,12 @@ public sealed class CardRecognitionService
             throw new InvalidOperationException("Erkennungsbericht benötigt die strikt lesende Erkennungsoperation.");
 
         var root = Path.GetFullPath(projectDirectory);
-        var plan = ReadPlan(root);
-        var expected = ReadExpectedApplicationIds(root);
+        // Use the same definition for the report and the extension size check.
+        var definitionPath = Path.Combine(root, "project.definition.json");
+        using var project = File.Exists(definitionPath) ? JsonDocument.Parse(File.ReadAllText(definitionPath)) : null;
+        var definition = project?.RootElement ?? default;
+        var expected = ReadExpectedApplicationIds(definition);
+        var plan = ReadPlan(root, definition);
         var evidence = evaluation.StructuredRun;
         var outcomes = evidence?.TaskOutcomes ?? [];
         var inventory = evaluation.State == RFiDGearOperationState.Successful
@@ -113,7 +117,7 @@ public sealed class CardRecognitionService
 
     private sealed record RecognitionPlan(string CardMode, IReadOnlyList<string> ExtensionTargetAids, long? MinimumFileBytes = null);
 
-    private static RecognitionPlan ReadPlan(string root)
+    private static RecognitionPlan ReadPlan(string root, JsonElement definition)
     {
         var path = Path.Combine(root, "card-recognition.plan.json");
         if (!File.Exists(path)) return new(CardOperationMode.FullCard, []);
@@ -124,52 +128,76 @@ public sealed class CardRecognitionService
         if (!document.RootElement.TryGetProperty("extensionTargetAids", out var aids) ||
             !InventoryListEvidence.TryAidList(aids, out var targets)) return new(mode, []);
         return new(mode, targets, mode == CardOperationMode.ExtendExisting
-            ? MinimumTargetBytes(root, document.RootElement, targets) : null);
+            ? MinimumTargetBytes(root, document.RootElement, targets, definition) : null);
     }
 
-    private static long? MinimumTargetBytes(string root, JsonElement reader, IReadOnlyList<string> targets)
+    private static long? MinimumTargetBytes(string root, JsonElement reader, IReadOnlyList<string> targets, JsonElement definition)
     {
         static string? Text(JsonElement item, string field) =>
             item.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         var path = Path.Combine(root, "acceptance.plan.json");
         if (!File.Exists(path) || targets.Count == 0 || !reader.TryGetProperty("readOnly", out var readOnly) ||
-            readOnly.ValueKind != JsonValueKind.True) return null;
+            readOnly.ValueKind != JsonValueKind.True || Text(reader, "schemaVersion") is not ("1.0" or "2.0") ||
+            definition.ValueKind != JsonValueKind.Object || !definition.TryGetProperty("project", out var project) ||
+            project.ValueKind != JsonValueKind.Object || !definition.TryGetProperty("applications", out var source) ||
+            source.ValueKind != JsonValueKind.Array) return null;
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var plan = document.RootElement;
         if (plan.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(plan) ||
             Text(plan, "schemaVersion") != "1.0" || string.IsNullOrWhiteSpace(Text(plan, "projectName")) ||
             Text(reader, "projectName") != Text(plan, "projectName") || string.IsNullOrWhiteSpace(Text(plan, "generatedAt")) ||
             Text(reader, "generatedAt") != Text(plan, "generatedAt") ||
+            Text(project, "name") != Text(plan, "projectName") || Text(project, "generatedAt") != Text(plan, "generatedAt") ||
             !plan.TryGetProperty("applications", out var apps) || apps.ValueKind != JsonValueKind.Array) return null;
+        // The definition includes existing applications. Only charge the selected
+        // additions, but require every target to have exactly one source.
+        var definitions = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in source.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || Text(item, "id") is not string id) return null;
+            var aid = id.Trim();
+            if (aid.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) aid = aid[2..];
+            if (!InventoryListEvidence.IsAid(aid) || !definitions.TryAdd(aid, item)) return null;
+        }
+
         var remaining = targets.ToHashSet(StringComparer.OrdinalIgnoreCase);
         long total = 0;
         foreach (var app in apps.EnumerateArray())
         {
             if (app.ValueKind != JsonValueKind.Object || Text(app, "aid") is not string aid || !remaining.Remove(aid) ||
-                !app.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) return null;
-            var numbers = new HashSet<int>();
+                !definitions.TryGetValue(aid, out var original) || FileLayout(original) is not { } expected ||
+                FileLayout(app) is not { } actual || expected.Count != actual.Count) return null;
+            foreach (var (id, file) in expected)
+            {
+                if (!actual.TryGetValue(id, out var planned) || planned != file) return null;
+                total += file.Size;
+            }
+        }
+        return remaining.Count == 0 ? total : null;
+
+        static Dictionary<int, (string Type, int Size)>? FileLayout(JsonElement app)
+        {
+            if (!app.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) return null;
+            var layout = new Dictionary<int, (string, int)>();
             foreach (var file in files.EnumerateArray())
             {
                 if (file.ValueKind != JsonValueKind.Object || !file.TryGetProperty("id", out var number) ||
                     number.ValueKind != JsonValueKind.Number || !number.TryGetInt32(out var id) ||
-                    id is < 0 or > 31 || !numbers.Add(id) || !file.TryGetProperty("size", out var size) ||
-                    size.ValueKind != JsonValueKind.Number || !size.TryGetInt32(out var bytes) || bytes is < 1 or > 65535)
-                    return null;
-                total += bytes;
+                    id is < 0 or > 31 || !file.TryGetProperty("size", out var size) ||
+                    size.ValueKind != JsonValueKind.Number || !size.TryGetInt32(out var bytes) || bytes is < 1 or > 65535 ||
+                    Text(file, "type") is not string type || type is not ("StdDataFile" or "BackupFile") ||
+                    !layout.TryAdd(id, (type, bytes))) return null;
             }
+            return layout;
         }
-        return remaining.Count == 0 ? total : null;
     }
 
-    private static string[] ReadExpectedApplicationIds(string root)
+    private static string[] ReadExpectedApplicationIds(JsonElement definition)
     {
-        var path = Path.Combine(root, "project.definition.json");
-        if (!File.Exists(path)) return [];
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
-        if (InventoryListEvidence.HasDuplicateFields(document.RootElement) ||
-            !document.RootElement.TryGetProperty("applications", out var applications) || applications.ValueKind != JsonValueKind.Array) return [];
+        if (definition.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(definition) ||
+            !definition.TryGetProperty("applications", out var applications) || applications.ValueKind != JsonValueKind.Array) return [];
         return applications.EnumerateArray()
-            .Select(item => item.TryGetProperty("id", out var id) ? NormalizeAid(id.ToString()) : "")
+            .Select(item => item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var id) ? NormalizeAid(id.ToString()) : "")
             .Where(item => item.Length > 0).Distinct(StringComparer.Ordinal).Order().ToArray();
     }
 

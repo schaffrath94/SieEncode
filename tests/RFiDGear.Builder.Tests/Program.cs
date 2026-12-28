@@ -2696,6 +2696,8 @@ static void TestExistingCardExtension()
         File.WriteAllText(planPath, wrongPlan.ToJsonString());
         Assert(!Inspect(allowedLog).ExtensionEligible, "Abweichende Zielanwendung im Abnahmeplan wurde akzeptiert.");
         File.WriteAllText(planPath, planText);
+        InventoryEvidenceTests.VerifyExtensionFiles(root, free =>
+            Inspect(allowedLog.Replace("4096", free.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)));
         var allowed = new CardRecognitionService().Create(root, operation,
             RFiDGearOperationService.EvaluateText(session, allowedLog, started.AddSeconds(1))).Report;
         Assert(allowed.ExtensionEligible && allowed.CreateDeleteWithoutMasterKey == true && allowed.ExtensionTargetAids.SequenceEqual([targetAid]),
