@@ -1,5 +1,21 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Widersprüchliche Dateien bei der Kartenerweiterung
+
+[Speicher und Dateizuordnung](FREIGABE-KARTENBETRIEB-1.0.md#speicherprüfung-bei-einer-erweiterung)
+unter 70a3e1a geprüft. Neun Widersprüche ließen sich vor der Korrektur
+mit einem erzeugten Testprojekt nachstellen. Die Prüfung deckt zusätzlich
+eine unbekannte Planversion und zwei neue Anwendungen mit gleicher
+Dateinummer ab. Die vorhandene Anwendung bleibt aus der Rechnung heraus.
+
+Lokal bestanden 126/126 Studio-Tests, 37 negative Paketprüfungen, die CLI
+und das Bibliothekslabor mit 13 Phasen sowie HTTPS mit Wiederanlauf und
+Wiederherstellung. Ein Windows-Konto, keine Hardware und kein SieTask.
+SHA-256 des lokalen Protokolls zu 70a3e1a ist
+`4B54254CBE4544302FC72A9631223C715A9CB508A1477241D7DF98DF07D8F0E0`.
+Die separaten Labortests mit Originaldateien unten beziehen sich auf die
+jeweils angegebenen Builds.
+
 ## 28.12.2026 · Vorbereitete Daten und Sitzungsabbruch
 
 Der [Testbericht](RFIDGEAR-SITZUNGSABBRUCH-2026-12-28.md) trennt den

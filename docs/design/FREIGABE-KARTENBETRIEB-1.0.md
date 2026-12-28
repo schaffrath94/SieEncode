@@ -60,6 +60,33 @@ Ein unklarer oder teilweise geänderter Stand erfordert eine unabhängige
 Bestandsaufnahme. Keinen Schreibvorgang still wiederholen. Formatieren,
 Rückbau und Karten-Recovery gehören nicht zu diesen drei Fällen.
 
+## Speicherprüfung bei einer Erweiterung
+
+Die [Softwareprüfung vom 28.12.2026](https://github.com/schaffrath94/SieEncode/commit/70a3e1a23a222dda9bdf13031b115ad859cedebb)
+betrifft den Erkennungsbericht mit synthetischen Inventurdaten. Vor der
+Korrektur genügte eine zu kleine Angabe im Abnahmeplan. Im Test sollte
+eine sechs Byte große Datei hinzukommen. Der Abnahmeplan nannte ein Byte.
+Bei sechs freien Byte wurde die Vorprüfung irrtümlich als bestanden gemeldet.
+
+Für eine positive Vorprüfung müssen Projektname und Erstellungszeit in
+`project.definition.json`, `card-recognition.plan.json` und
+`acceptance.plan.json` zusammenpassen. Jede Zielanwendung muss in der
+Projektdefinition eindeutig vorkommen. Für das Ziel müssen Dateinummer,
+Dateityp und Größe in Definition und Abnahmeplan übereinstimmen. Fehlen
+die Angaben in einem alten Projekt, bleibt der Bericht lesbar und die
+Erweiterung gesperrt. In diesem Fall die erzeugten Dateien anhand der
+geprüften Projektquelle in einem getrennten Ausgabeordner neu erstellen.
+
+Im zweiten Test belegt eine bestehende Datei 4.096 Byte. Die beiden neuen
+Anwendungen haben je eine Datei mit der Nummer 3. Die Standarddatei hat
+acht Byte, die Backup-Datei zwölf. Die Untergrenze für neue Daten beträgt
+20 Byte. Bei genau 20 freien Byte stoppt die Vorprüfung. Ein Vertauschen
+der Dateien wird auch bei unveränderter Summe erkannt.
+
+Eine bestandene Vorprüfung sagt weder aus, dass der Chip genügend Platz
+für Verwaltungsdaten und Transaktionen hat, noch dass die Karte beschrieben
+werden darf. Der Test ersetzt keine vollständige Inventur im Originalhost.
+
 ## Protokoll zum Ausfüllen
 
 Je Testkonfiguration ein eigenes Protokoll führen. Nur anonymisierte
