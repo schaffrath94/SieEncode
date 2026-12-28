@@ -201,6 +201,7 @@ var tests = new (string Name, Action Run)[]
     ("Key-free authoritative application acceptance evidence", TestApplicationAcceptanceEvidence),
     ("Fail-closed RFiDGear run and shutdown safety", TestRunSafety),
     ("Project-local rfPrj I/O paths and controlled process completion", TestIoPathsAndProcessCompletion),
+    ("Read-only card preflight protects occupied files and scoped payload expectations", CardPreflightScopeTests.Verify),
     ("Read-only card preflight classification and reports", TestCardPreflight),
     ("Read-only card recognition and fail-closed empty classification", TestCardRecognition),
     ("AID inventory evidence must prove list and rights before a card extension", InventoryEvidenceTests.Verify),

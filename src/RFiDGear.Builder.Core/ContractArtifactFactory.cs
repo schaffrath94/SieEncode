@@ -123,8 +123,8 @@ public static class ContractArtifactFactory
                     ["accessText"] = AccessText(file.Access),
                     ["readKeyNo"] = file.Access.Read,
                     ["codingPayload"] = file.Coding is null ? null : Path.Combine("payloads", file.Coding.Output),
-                    ["transportOutput"] = Path.Combine("card_preflight\\\\transport", $"{aid}_File{file.Id:D2}.hex"),
-                    ["productiveOutput"] = Path.Combine("card_preflight\\\\productive", $"{aid}_File{file.Id:D2}.hex")
+                    ["transportOutput"] = Path.Combine("card_preflight", "transport", $"{aid}_File{file.Id:D2}.hex"),
+                    ["productiveOutput"] = Path.Combine("card_preflight", "productive", $"{aid}_File{file.Id:D2}.hex")
                 });
             }
         }
@@ -136,8 +136,8 @@ public static class ContractArtifactFactory
             ["readOnly"] = true,
             ["transportProject"] = context.Project.Project.Name + "_CardPreflight_Transport.rfPrj",
             ["productiveProject"] = coding ? context.Project.Project.Name + "_CardPreflight_Productive.rfPrj" : null,
-            ["transportDirectory"] = "card_preflight\\\\transport",
-            ["productiveDirectory"] = "card_preflight\\\\productive",
+            ["transportDirectory"] = Path.Combine("card_preflight", "transport"),
+            ["productiveDirectory"] = Path.Combine("card_preflight", "productive"),
             ["productiveProbeAvailable"] = coding,
             ["credentialSetsEquivalent"] = coding && CredentialSetsEquivalent(context),
             ["files"] = files,
@@ -337,7 +337,7 @@ public static class ContractArtifactFactory
             if (!context.Project.Productive.ApplicationKeys.TryGetValue(aid, out var productive)) return false;
             if (!context.Project.Transport.ApplicationKeys.TryGetValue(application.KeyType, out var transport)) return false;
             foreach (var file in application.Files)
-                if (file.Access.Read >= productive.Count || !string.Equals(productive[file.Access.Read], transport, StringComparison.Ordinal)) return false;
+                if (file.Access.Read >= productive.Count || !string.Equals(productive[file.Access.Read], transport, StringComparison.OrdinalIgnoreCase)) return false;
         }
         return true;
     }

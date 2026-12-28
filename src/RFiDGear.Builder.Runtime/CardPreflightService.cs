@@ -87,10 +87,11 @@ public sealed class CardPreflightService
         var root = Path.GetFullPath(projectDirectory);
         using var plan = LoadPlan(root);
         var transport = ProbeSummary(root, plan.RootElement, CardPreflightMode.Transport);
-        var productive = ProbeSummary(root, plan.RootElement, CardPreflightMode.Productive);
+        var expected = ReadExpectedCard(root, plan.RootElement);
+        var productive = ProbeSummary(root, plan.RootElement, CardPreflightMode.Productive, expected);
         var classification = Classify(plan.RootElement, transport, productive);
         var recommendation = Recommend(classification);
-        var expectedPayloadPreparedAt = ReadExpectedPayloadTimestamp(root);
+        var expectedPayloadPreparedAt = expected?.PreparedAt ?? "";
         var report = new CardPreflightReport(
             "1.0", OptionalString(plan.RootElement, "projectName") ?? "", (evaluatedAt ?? DateTimeOffset.Now).ToString("s", System.Globalization.CultureInfo.InvariantCulture),
             true, expectedPayloadPreparedAt, classification, recommendation, transport, productive,
@@ -108,10 +109,9 @@ public sealed class CardPreflightService
         return new(report, jsonPath, textPath);
     }
 
-    private static CardPreflightProbeResult ProbeSummary(string root, JsonElement plan, CardPreflightMode mode)
+    private static CardPreflightProbeResult ProbeSummary(string root, JsonElement plan, CardPreflightMode mode, ExpectedCard? expected = null)
     {
         var productive = mode == CardPreflightMode.Productive;
-        var expectedHashes = productive ? ReadExpectedPayloadHashes(root) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outputProperty = productive ? "productiveOutput" : "transportOutput";
         var markerPath = Path.Combine(ProbeDirectory(root, plan, mode), "_probe.completed.json");
         var completed = File.Exists(markerPath);
@@ -122,8 +122,12 @@ public sealed class CardPreflightService
             try
             {
                 using var marker = JsonDocument.Parse(File.ReadAllText(markerPath));
+                if (marker.RootElement.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(marker.RootElement))
+                    throw new JsonException();
                 completedAt = OptionalString(marker.RootElement, "completedAt") ?? "";
                 outcome = OptionalString(marker.RootElement, "outcome") ?? "";
+                completed = DateTimeOffset.TryParse(completedAt, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out _) && outcome is "RFiDGearSuccess" or "RFiDGearFailure";
             }
             catch (JsonException) { completed = false; }
         }
@@ -145,7 +149,7 @@ public sealed class CardPreflightService
             {
                 try
                 {
-                    var actual = ReadBytes(actualPath);
+                    var actual = ReadBytes(actualPath, size);
                     actualLength = actual.Length;
                     var preview = actual.AsSpan(0, Math.Min(actual.Length, 256));
                     var suffix = actual.Length > preview.Length ? "…" : "";
@@ -154,26 +158,30 @@ public sealed class CardPreflightService
                     sizeOk = actual.Length == size;
                     if (sizeOk) readable++; else wrongSize++;
                     var payload = OptionalString(file, "codingPayload");
+                    if (!productive && sizeOk && !string.IsNullOrWhiteSpace(payload) && actual.Any(b => b != 0))
+                        payloadState = "occupied";
                     if (productive && !string.IsNullOrWhiteSpace(payload))
                     {
                         compared++;
                         var expectedPath = SafeChild(root, payload, "Coding-Payload");
-                        if (File.Exists(expectedPath))
+                        var local = File.Exists(expectedPath);
+                        bool match = sizeOk;
+                        if (expected is not null)
+                            match &= expected.Hashes.TryGetValue(PayloadKey(payload), out var hash) &&
+                                string.Equals(Convert.ToHexString(SHA256.HashData(actual)), hash, StringComparison.OrdinalIgnoreCase);
+                        if (local)
                         {
-                            var expected = ReadBytes(expectedPath);
-                            if (sizeOk && actual.AsSpan().SequenceEqual(expected)) { payloadState = "match"; matches++; }
-                            else { payloadState = "mismatch"; mismatches++; }
+                            try { match &= actual.AsSpan().SequenceEqual(ReadBytes(expectedPath, size)); }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                            { match = false; }
                         }
-                        else if (expectedHashes.TryGetValue(NormalizePayloadKey(payload), out var expectedHash))
-                        {
-                            var actualHash = Convert.ToHexString(SHA256.HashData(actual));
-                            if (sizeOk && string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase)) { payloadState = "match"; matches++; }
-                            else { payloadState = "mismatch"; mismatches++; }
-                        }
-                        else { payloadState = "expected-missing"; mismatches++; }
+                        if (!local && expected is null) { payloadState = "expected-missing"; mismatches++; }
+                        else if (match) { payloadState = "match"; matches++; }
+                        else { payloadState = "mismatch"; mismatches++; }
                     }
                 }
                 catch (IOException) { wrongSize++; }
+                catch (InvalidDataException) { wrongSize++; }
                 catch (UnauthorizedAccessException) { wrongSize++; }
             }
             else missing++;
@@ -213,6 +221,12 @@ public sealed class CardPreflightService
         }
         if (allTransport)
         {
+            if (transport.Files.Any(f => f.PayloadState == "occupied"))
+                return Classification("TRANSPORT_DATEN_VORHANDEN", "warning", "Die Transportdateien sind bereits belegt",
+                    "Mindestens eine Zieldatei enthält Daten. Nicht überschreiben. Kartenstatus und Zuordnung vor einer weiteren Aktion prüfen.");
+            if (equivalent)
+                return Classification("TRANSPORT_NICHT_UNTERSCHEIDBAR", "warning", "Die Leseschlüssel stimmen überein",
+                    "Die Transportprobe kann den Produktivzustand mit denselben Leseschlüsseln nicht ausschließen. Nicht erneut kodieren.");
             if (productiveReadable > 0)
                 return Classification("TRANSPORT_OK_MIT_PRODUKTIV_TEILZUGRIFF", "warning", "Transportzustand plausibel, Produktivzugriff teilweise möglich", "Alle erwarteten Files sind mit Transportkeys lesbar, einzelne zusätzlich mit Produktivkeys. Das kann auf gleiche Teilkeys oder einen Mischzustand hinweisen und sollte vor Mastering/Kodierung geklärt werden.");
             return Classification("TRANSPORT_MASTERING_OK", "success", "Mastering-/Transportzustand plausibel", "Alle erwarteten Files sind mit Transportkeys lesbar. Der Transponder wirkt vollständig gemastert, aber noch nicht eindeutig als produktiv bestätigt.");
@@ -253,7 +267,57 @@ public sealed class CardPreflightService
         var root = Path.GetFullPath(projectDirectory);
         var path = Path.Combine(root, "card-preflight.plan.json");
         if (!File.Exists(path)) throw new FileNotFoundException("card-preflight.plan.json fehlt.", path);
-        return JsonDocument.Parse(File.ReadAllText(path));
+        var plan = JsonDocument.Parse(File.ReadAllText(path));
+        try
+        {
+            ValidatePlan(root, plan.RootElement);
+            return plan;
+        }
+        catch { plan.Dispose(); throw; }
+    }
+
+    private static void ValidatePlan(string root, JsonElement plan)
+    {
+        if (plan.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(plan) ||
+            RequiredString(plan, "schemaVersion") != "1.0" || !OptionalBoolean(plan, "readOnly")) throw Invalid();
+        var addresses = new HashSet<(string, int)>();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var transport = ProbeDirectory(root, plan, CardPreflightMode.Transport);
+        var productive = ProbeDirectory(root, plan, CardPreflightMode.Productive);
+        var payloads = Path.Combine(root, "payloads");
+        if (!Same(transport, Path.Combine(root, "card_preflight", "transport")) ||
+            !Same(productive, Path.Combine(root, "card_preflight", "productive"))) throw Invalid();
+
+        // No plan entry may alias another probe or a project input. Validate
+        // both sides completely before Prepare can remove a previous read.
+        foreach (var file in RequiredArray(plan, "files"))
+        {
+            if (file.ValueKind != JsonValueKind.Object) throw Invalid();
+            var aid = RequiredString(file, "aid");
+            var id = RequiredInt(file, "fileId");
+            if (!InventoryListEvidence.IsAid(aid) || id is < 0 or > 31 || !addresses.Add((aid.ToUpperInvariant(), id)) ||
+                RequiredInt(file, "size") is < 1 or > 65535) throw Invalid();
+            Probe(file, "transportOutput", transport);
+            Probe(file, "productiveOutput", productive);
+            if (file.TryGetProperty("codingPayload", out var value) && value.ValueKind != JsonValueKind.Null)
+            {
+                var payload = SafeChild(root, RequiredString(file, "codingPayload"), "Kodierdatei");
+                if (!payload.StartsWith(payloads + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                    Same(payload, Path.Combine(payloads, PayloadPreparationStateService.StateFileName)) || !paths.Add(payload))
+                    throw Invalid();
+            }
+        }
+
+        void Probe(JsonElement file, string label, string directory)
+        {
+            var output = SafeChild(root, RequiredString(file, label), "Preflight-Ausgabe");
+            if (!Same(Path.GetDirectoryName(output), directory) || !Same(Path.GetExtension(output), ".hex") ||
+                !paths.Add(output)) throw Invalid();
+        }
+
+        static bool Same(string? left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        static InvalidDataException Invalid() =>
+            new("Kartenprüfung gesperrt. Anwendungen, Dateinummern und Prüfpfade müssen eindeutig zu diesem Projekt gehören.");
     }
 
     private static string ProbeDirectory(string root, JsonElement plan, CardPreflightMode mode)
@@ -262,57 +326,77 @@ public sealed class CardPreflightService
         return SafeChild(root, RequiredString(plan, property), "Preflight-Ordner");
     }
 
-    private static string ReadExpectedPayloadTimestamp(string root)
-    {
-        var path = Path.Combine(root, "card_preflight", "expected-card.json");
-        if (!File.Exists(path)) return "";
-        try { using var document = JsonDocument.Parse(File.ReadAllText(path)); return OptionalString(document.RootElement, "preparedAt") ?? ""; }
-        catch (JsonException) { return ""; }
-    }
+    private sealed record ExpectedCard(string PreparedAt, IReadOnlyDictionary<string, string> Hashes);
 
-    private static IReadOnlyDictionary<string, string> ReadExpectedPayloadHashes(string root)
+    // Absence permits the historical file-only comparison. Invalid, stale or
+    // incomplete saved evidence must never fall back to another local payload.
+    private static ExpectedCard? ReadExpectedCard(string root, JsonElement plan)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var path = Path.Combine(root, "card_preflight", "expected-card.json");
-        if (!File.Exists(path)) return result;
+        if (!File.Exists(path)) return null;
+        var invalid = new ExpectedCard("", new Dictionary<string, string>());
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(path));
-            if (document.RootElement.TryGetProperty("payloads", out var payloads) && payloads.ValueKind == JsonValueKind.Array)
+            var card = document.RootElement;
+            if (card.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(card) ||
+                card.TryGetProperty("projectName", out _) && OptionalString(card, "projectName") != OptionalString(plan, "projectName") ||
+                card.TryGetProperty("schemaVersion", out _) && OptionalString(card, "schemaVersion") != "1.0") return invalid;
+            var expected = RequiredArray(plan, "files").Where(f => !string.IsNullOrEmpty(OptionalString(f, "codingPayload")))
+                .ToDictionary(f => PayloadKey(RequiredString(f, "codingPayload")), f => RequiredInt(f, "size"), StringComparer.OrdinalIgnoreCase);
+            var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (card.TryGetProperty("payloads", out var payloads))
             {
+                if (payloads.ValueKind != JsonValueKind.Array) return invalid;
                 foreach (var payload in payloads.EnumerateArray())
                 {
-                    var output = OptionalString(payload, "output");
-                    var sha256 = OptionalString(payload, "sha256");
-                    if (!string.IsNullOrWhiteSpace(output) && sha256?.Length == 64) result[NormalizePayloadKey(output)] = sha256;
+                    if (payload.ValueKind != JsonValueKind.Object) return invalid;
+                    var output = RequiredString(payload, "output").Replace('\\', '/');
+                    // Older records included the payloads/ directory. Preserve all
+                    // subdirectories in either format, even for equal basenames.
+                    if (!expected.ContainsKey(output)) output = PayloadKey(output);
+                    var hash = RequiredString(payload, "sha256");
+                    if (!expected.TryGetValue(output, out var size) || RequiredInt(payload, "length") != size ||
+                        hash.Length != 64 || !hash.All(Uri.IsHexDigit) || !hashes.TryAdd(output, hash)) return invalid;
                 }
             }
-            if (result.Count == 0 && document.RootElement.TryGetProperty("values", out var valuesNode) && valuesNode.ValueKind == JsonValueKind.Object)
+            else if (card.TryGetProperty("values", out var valuesNode) && valuesNode.ValueKind == JsonValueKind.Object)
             {
                 var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var property in valuesNode.EnumerateObject())
-                    if (property.Value.ValueKind == JsonValueKind.String) values[property.Name] = property.Value.GetString() ?? "";
+                    if (property.Value.ValueKind != JsonValueKind.String ||
+                        !values.TryAdd(property.Name, property.Value.GetString() ?? "")) return invalid;
                 var definition = new CodingSessionService().Load(root);
                 foreach (var payload in PayloadEngine.BuildAll(definition.Profiles, definition.ProjectValues, values))
-                    result[NormalizePayloadKey(payload.Output)] = Convert.ToHexString(SHA256.HashData(payload.Bytes));
+                {
+                    var output = payload.Output.Replace('\\', '/');
+                    if (!expected.TryGetValue(output, out var size) || size != payload.Bytes.Length ||
+                        !hashes.TryAdd(output, Convert.ToHexString(SHA256.HashData(payload.Bytes)))) return invalid;
+                }
             }
+            if (hashes.Count != expected.Count) return invalid;
+            return new ExpectedCard(OptionalString(card, "preparedAt") ?? "", hashes);
         }
-        catch (JsonException) { }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        catch (InvalidDataException) { }
-        return result;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            return invalid;
+        }
     }
 
-    private static string NormalizePayloadKey(string path)
+    private static string PayloadKey(string path)
     {
-        var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length == 0 ? path : parts[^1];
+        const string prefix = "payloads/";
+        var normalized = path.Replace('\\', '/');
+        if (!normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Ungültiges Payloadziel.");
+        return normalized[prefix.Length..];
     }
 
-    private static byte[] ReadBytes(string path)
+    private static byte[] ReadBytes(string path, int size)
     {
-        var raw = File.ReadAllBytes(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length < 1 || stream.Length > size * 8 + 16) throw new InvalidDataException("Ungültige Länge der Prüfdatei.");
+        var raw = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(raw);
         var text = Encoding.UTF8.GetString(raw).Trim().Trim('\uFEFF');
         if (Regex.IsMatch(text, @"^[0-9A-Fa-f\s,;:\-]*$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
         {
@@ -343,11 +427,22 @@ public sealed class CardPreflightService
 
     private static string SafeChild(string root, string relative, string label)
     {
-        if (Path.IsPathRooted(relative)) throw new InvalidDataException($"{label} muss relativ zum Projektordner sein.");
-        var prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (Path.IsPathRooted(relative) || relative.Contains(':') ||
+            relative.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).Any(p => p.EndsWith('.') || p.EndsWith(' ')))
+            throw new InvalidDataException($"{label} muss einen gültigen relativen Pfad im Projektordner verwenden.");
+        var prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var path = Path.GetFullPath(Path.Combine(prefix, relative));
-        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{label} verlässt den Projektordner.");
-        return path;
+        if (!path.StartsWith(prefix + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"{label} verlässt den Projektordner.");
+        if (new FileInfo(path).LinkTarget is not null) throw Link();
+        for (var parent = Directory.GetParent(path); parent is not null; parent = parent.Parent)
+        {
+            if (parent.FullName.Equals(prefix, StringComparison.OrdinalIgnoreCase)) return path;
+            if (parent.LinkTarget is not null) throw Link();
+        }
+        throw Link();
+
+        InvalidDataException Link() => new($"{label} ist über eine Verknüpfung umgeleitet.");
     }
 
     private static CardPreflightClassification Classification(string code, string level, string title, string detail) => new(code, level, title, detail);
@@ -358,7 +453,7 @@ public sealed class CardPreflightService
     private static string? OptionalString(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     private static int RequiredInt(JsonElement element, string name)
-        => element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : throw new InvalidDataException($"JSON-Zahlenfeld fehlt: {name}");
+        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : throw new InvalidDataException($"JSON-Zahlenfeld fehlt: {name}");
     private static bool OptionalBoolean(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False && value.GetBoolean();
 }
