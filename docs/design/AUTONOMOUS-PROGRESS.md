@@ -1,5 +1,69 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Studio mit separat installiertem RFiDGear 2.3.0
+
+**Entwicklung, keine Weitergabe.** Maßgeblich sind [Paket und Verbindung](RFIDGEAR-230-2026-12-28.md),
+[Bedienung der Stationen](../KODIERSTATION-UND-ANALYSE.md) und die
+[noch ausstehenden Abnahmen](../ROADMAP.md#vor-einem-kollegentest).
+
+- Die [Umstellung](RFIDGEAR-UMSTELLUNG-2026-12-27.md) umfasst die getrennte
+  Readerabfrage, die lokale Datenprüfung, den Schutz der Projektsitzung,
+  schlüsselfreie Aufgaben mit nativen Verweisen und das Studio-Paket.
+  Der Vergleich des Anwendungsverzeichnisses auf Kartenebene bindet
+  den Transport-PICC-Schlüssel an Schlüsselnummer 0.
+- Die offizielle Ausgabe von [RFiDGear 2.3.0](https://github.com/c3rebro/RFiDGear/releases/tag/v2.3.0)
+  hat 149 Programmdateien und keine gemeinsamen Erweiterungsdateien.
+  Beim echten Start mit dem Stand von [9fd093f](https://github.com/schaffrath94/SieEncode/commit/9fd093f4b997b5584074f1df0aaa0a81e1c6073f)
+  stimmten Prozess, Dateibestand und Leerlauf ohne Reader und Projekt.
+  Nach dem Schließen bestand der erneute Dateiabgleich mit `44df9eb`.
+  Kein realer Scan, kein Schlüsseltransfer, kein Kartenlauf.
+- Vier aus diesem Setup geprüfte DLLs im isolierten Original-Testhost.
+  86/86 einschließlich der vier Identitätsprüfungen in einem Test,
+  45/45 weitere Tests des Originals bestanden. Die getrennten
+  Quelltests bleiben mit 85/85 je Referenzstand dokumentiert.
+- [f53fff1](https://github.com/schaffrath94/SieEncode/commit/f53fff1fbb4e905a2e89f7ca179d5b3f7857c010)
+  bestand `Test-CI.ps1`. 112/112 Regressionen, 16 synthetische
+  Statusfälle, 24 negative Prüfungen der Hinweise, 37 negative
+  Paketeingaben. CLI mit sieben Archiven, drei Builds und drei erwarteten
+  Ablehnungen. 13 Phasen der Schlüsselbibliothek auf einem Windows-Konto
+  und HTTPS über Loopback ohne SieTask bestanden. Der lokale Testdienst
+  hatte SHA-256 `902D8DF88D825AF0ED41D651ADC104619A2AA0542A0F35717229504E1B1F3CE0`.
+- Ein erster Lauf stoppte beim Prüfsummenvergleich vor HTTPS, da ein
+  Commit während des Builds die eingebettete Revision änderte. Den
+  vollständigen Lauf mit unveränderter Revision wiederholt. Drei
+  separat durch die Sandbox blockierte Pipe-Tests liefen erfolgreich
+  im regulären Benutzerkontext. Die Prüfbedingungen blieben erhalten.
+- [44df9eb](https://github.com/schaffrath94/SieEncode/commit/44df9eb45845e9cba9913e01b87e66fd1960e740)
+  zeigt in „Ordner und Leser“ den Ablehnungsgrund ohne persönliche
+  Pfade oder Erweiterungsnamen. Eine neue positive Dateiprüfung hebt
+  die Sperre auf. 22/22 gezielte Tests bestanden. `AppSmoke` mit der
+  Prüf-EXE unten ergab 133 Prüfungen und 5 Szenarien einschließlich
+  der Bedienprüfung bei Paketfehlern. Lauf `20261228-004909-8840dc89`,
+  `hardwareEvidence=false`. Der Dialogtest vom 27.12.2026 ist ein
+  eigener Nachweis auf dem vorherigen Stand.
+
+### Identität der lokalen Installerprobe
+
+WiX 3.14.1, Laborversion `1.0.0-probe.1`, numerisch `1.3.1`.
+Geprüft wurden alle 539 Einträge der MSI-Dateitabelle gegen Pfad und
+Länge im Studio-Ordner, die Produktfamilie, Upgradegrenzen,
+Transaktionsreihenfolge, Startmenü und die blockierende Startbedingung.
+Die temporäre MSI wurde danach entfernt. Die Prüfung umfasst keine
+Windows-Installation, keine Signatur und keinen bytegleichen Neubau.
+
+| Gegenstand | SHA-256 |
+| --- | --- |
+| Gesperrte Prüf-MSI | `125E93AB013878A3C08A5D8EB961640F09D6BA4B3C195E409E13F61D25D7730B` |
+| Studio-Ordner nach dem UI-Test, 174188021 Byte, Verfahren wie beim [Paketabgleich](RFIDGEAR-230-2026-12-28.md#vom-download-bis-zur-installation) | `993A97BA721ED11BA0C5442DC342249F93D0A2798A3FD0752CE464918B2E6DC2` |
+| `SieEncode.exe` | `64ED12EF3F6BD69830BADF1DE46FE398280C34A06B762A00ACF3AD8064A5CADC` |
+| `SieEncode.dll` | `0DC67B5907CF9BBFDF8E2941C0B066D8E8B1C317F363E05E46F3DE5B27E67E40` |
+
+Weiter offen bleiben die vollständigen Inventuren samt freiem Speicher,
+die Herkunft aller geladenen Module vor einer Schlüsselauskunft,
+ein lizenzierter Windows-Testplatz für getrennte Konten und echte
+Installationsabläufe sowie die gesondert zugelassene Hardwareabnahme
+mit Rücklesen. Keine Paketfreigabe, keine Änderung an `main`.
+
 ## 27.12.2026 · Zwei Projektquellen nach dem Prozesswechsel
 
 - [Prüfprogramm `a471334`](https://github.com/schaffrath94/SieEncode/commit/a47133450532212f77ebf288d922f6a546f0a5e6)
