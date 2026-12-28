@@ -26,7 +26,7 @@ internal static partial class OfficialBridgeLab
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             var shells = TaskShellLibrary.Load(Environment.GetEnvironmentVariable("SIEENCODE_INTEROP_SHELLS") ??
                 throw new InvalidOperationException());
-            using var vault = new OfficialBridgeVaultLab(root.FullName, extension: flow.Extension, codingShells: shells);
+            using var vault = new OfficialBridgeVaultLab(root.FullName, multiple: flow.Multiple, extension: flow.Extension, codingShells: shells);
             var fixture = vault.Coding ?? throw new InvalidOperationException();
             string project = fixture.Build.ProjectDirectory;
             var preflight = new CardPreflightService();
@@ -37,10 +37,17 @@ internal static partial class OfficialBridgeLab
                 Directory.CreateDirectory(Path.Combine(project, "synthetic-logs")).FullName);
             coding.EnsurePreparedPayloads(prepared);
             var metadata = vault.Plan;
-            var payload = Path.Combine(project, "payloads", flow.Output);
-            using var payloadLock = LockInput(payload);
-            var expected = prepared.Payloads.Single().Bytes;
-            Require(Convert.ToHexString(expected) == "0123456789ABCDEF" && MatchesInput(payload, expected));
+            using var inputs = new LockedInputs();
+            Require(prepared.Payloads.Count == flow.Files.Length);
+            foreach (var target in flow.Files)
+            {
+                var value = prepared.Payloads.Single(p => p.Aid == target.Aid.ToString("X6", CultureInfo.InvariantCulture) &&
+                    p.FileId == target.Id && p.Output == target.Output);
+                Require(Convert.ToHexString(value.Bytes) == target.Hex);
+                inputs.Add(Path.Combine(project, "payloads", target.Output), Convert.FromHexString(target.Hex));
+                if (flow.Mastering)
+                    inputs.Add(Path.Combine(project, "initialization", Initialization(target)), new byte[target.Size]);
+            }
             stage = "plan";
             var steps = Steps(fixture, flow).ToArray();
             var used = new HashSet<string>(StringComparer.Ordinal);
@@ -55,6 +62,7 @@ internal static partial class OfficialBridgeLab
                 var client = new Client(channel, session, token, steps.Sum(x => x.Keys.Length) + metadata.Checks.Count);
                 var provider = await client.CallAsync("registerKeyProvider", new { ownRunsOnly = true });
                 long previous = 0;
+                bool removed = false;
                 foreach (var step in steps)
                 {
                     var prefix = "step-" + step.Ordinal.ToString(CultureInfo.InvariantCulture);
@@ -63,10 +71,11 @@ internal static partial class OfficialBridgeLab
                     RfPrjArchive.Save(path, step.Document);
                     using var archive = LockInput(path);
                     var digest = Digest(archive);
-                    Require(MatchesInput(payload, expected));
+                    Require(inputs.Match());
                     var loaded = await client.CallAsync("loadProject", new { path });
-                    if (step.Independent)
+                    if (step.Independent && !removed)
                     {
+                        removed = true;
                         stage = "remove";
                         var scanReader = (await client.CallAsync("scanReader", new { })).GetProperty("reader");
                         Require(scanReader.GetProperty("state").GetString() == "ready");
@@ -80,7 +89,7 @@ internal static partial class OfficialBridgeLab
                     stage = prefix + "-reader";
                     var scan = await client.CallAsync("scanReader", new { });
                     var file = step.ReadPath is null ? null : new OfficialBridgeReadFile(project,
-                        step.Document.Tasks[1], step.Keys.Single(), step.ReadPath, step.Initial ? new byte[8] : expected);
+                        step.Document.Tasks[1], step.Keys.Single(), step.ReadPath, step.Initial ? new byte[step.File!.Size] : Convert.FromHexString(step.File!.Hex));
                     OfficialBridgeTaskRun job;
                     try
                     {
@@ -100,7 +109,7 @@ internal static partial class OfficialBridgeLab
                     SaveReceipt(receipt, correlation);
                     Require(OfficialBridgeReceipt.Parse(File.ReadAllBytes(receipt)) == correlation);
                     Require(step.ReadPath is null || !Path.Exists(step.ReadPath));
-                    Require(Digest(archive) == digest && MatchesInput(payload, expected));
+                    Require(Digest(archive) == digest && inputs.Match());
                     stage = prefix + "-start";
                     var start = await client.CallAsync("startRun", new
                     {
@@ -120,9 +129,11 @@ internal static partial class OfficialBridgeLab
                         {
                             allowed = job.TryConfirmRequest(session, Digest(archive), request, binding =>
                             {
-                                Require(MatchesInput(payload, expected));
+                                Require(inputs.Match());
                                 if (scenario == "flow-project-edit" && step.IsPayloadWrite)
                                     File.AppendAllText(fixture.Source, " ");
+                                if (scenario == "flow-multi-revoked" && step.IsPayloadWrite &&
+                                    binding.ApplicationId == SyntheticCodingFlow.Second) vault.Revoke();
                                 if (binding.Slot == "desfire.app.new")
                                 {
                                     if (scenario == "flow-revision") vault.AdvanceLibrary();
@@ -148,7 +159,7 @@ internal static partial class OfficialBridgeLab
                     if (evidence == BridgeTaskEvidence.Unconfirmed)
                     {
                         if (refused && scenario is "flow-denied" or "flow-revoked" or "flow-project-edit" or
-                            "flow-revision" or "flow-partial-key") RequireKeyRefusal(lookup);
+                            "flow-revision" or "flow-partial-key" or "flow-multi-revoked") RequireKeyRefusal(lookup);
                         else if (scenario == "flow-swapped" && step.IsPayloadWrite)
                         {
                             Require(job.ConfirmedRequests == 0);
@@ -183,6 +194,8 @@ internal static partial class OfficialBridgeLab
                     else if (evidence == BridgeTaskEvidence.ReadbackDifferent)
                     {
                         Require(step.Initial && scenario == "flow-occupied" ||
+                            step.Initial && scenario == "flow-multi-occupied" && step.File?.Aid == SyntheticCodingFlow.Second ||
+                            step.Independent && scenario == "flow-multi-crossed" && step.File?.Aid == SyntheticCodingFlow.Second ||
                             step.Immediate && scenario == "flow-immediate" ||
                             step.Independent && scenario == "flow-independent" ||
                             step.Productive && !step.Independent && scenario == "flow-second");
@@ -214,7 +227,8 @@ internal static partial class OfficialBridgeLab
                 var report = OfficialBridgeReadback.Assess(check, session.Instance, Digest(metaLock), metaResult);
                 if (report.Verdict != BridgeCheckVerdict.Matched)
                     stage += "-" + report.Verdict + "-" + check.ConfirmedRequests + OutcomeShape(metaResult);
-                Require(report.Tasks.Count == 3 && report.Tasks[2].Fields.Count == 7);
+                Require(report.Tasks.Count == flow.Metadata().Count() &&
+                    report.Tasks.Count(t => t.Fields.Count == 7) == flow.Files.Length);
                 if (scenario == "flow-metadata")
                 {
                     Require(report.Verdict == BridgeCheckVerdict.Different);
@@ -224,8 +238,8 @@ internal static partial class OfficialBridgeLab
                 return "complete";
             }, timeout.Token);
             stage = "terminal";
-            Require(vault.RefusedAfterUpdate == (scenario is "flow-revoked" or "flow-project-edit" or "flow-revision" or "flow-partial-key"));
-            Require(stopped == (scenario is "flow-new" or "flow-prepared" or "flow-extend" ? "complete" : scenario));
+            Require(vault.RefusedAfterUpdate == (scenario is "flow-revoked" or "flow-project-edit" or "flow-revision" or "flow-partial-key" or "flow-multi-revoked"));
+            Require(stopped == (flow.Complete ? "complete" : scenario));
             Console.WriteLine("PASS synthetic coding flow");
             return 0;
         }
@@ -254,7 +268,7 @@ internal static partial class OfficialBridgeLab
                     Label(task, "normalizedErrorCode") + (task.TryGetProperty("isSuccess", out var ok) && ok.ValueKind == JsonValueKind.True ? "+" : "!")));
     }
 
-    private sealed record Step(int Ordinal, RfPrjDocument Document, OfficialTaskBinding[] Keys, string? ReadPath,
+    private sealed record Step(int Ordinal, RfPrjDocument Document, OfficialTaskBinding[] Keys, string? ReadPath, SyntheticFile? File,
         bool ExpectAbsent, bool IsPayloadWrite, bool Initial, bool Immediate, bool Independent, bool Productive);
 
     private static IEnumerable<Step> Steps(OfficialProjectFixture fixture, SyntheticCodingFlow flow)
@@ -262,44 +276,48 @@ internal static partial class OfficialBridgeLab
         var root = fixture.Build.ProjectDirectory;
         int ordinal = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (file, types) in flow.Projects())
+        foreach (var (file, expected) in flow.Projects())
         {
             var projection = RfPrjArchive.Load(Path.Combine(root, file));
             OfficialTaskBindings.ValidateBound(projection, file, fixture.Build.Bindings);
             var tasks = projection.Tasks;
-            Require(types.SequenceEqual(tasks.Select(t => TaskXml.Get(t, "SelectedTaskType"))));
+            Require(expected.Select(t => t.Type).SequenceEqual(tasks.Select(t => TaskXml.Get(t, "SelectedTaskType"))));
             for (int i = 0; i < tasks.Count; ++i)
             {
                 var task = tasks[i];
+                var plan = expected[i];
+                var target = plan.File;
                 var keys = fixture.Build.Bindings.Where(b => b.Artifact == file && b.TaskIndex == (i + 1) * 10).ToArray();
-                Require(keys.Length != 0 && keys.All(b => b.TaskType == types[i] && seen.Add(b.Reference)) &&
+                Require(keys.Length != 0 && keys.All(b => b.TaskType == plan.Type && (b.TargetApplicationId ?? b.ApplicationId) == plan.Aid &&
+                    b.FileNumber == target?.Id && seen.Add(b.Reference)) &&
                     keys.Select(b => b.Reference).SequenceEqual(task.Descendants("Reference").Select(e => e.Value)));
                 var condition = TaskXml.Get(task, "SelectedExecuteConditionTaskIndex");
                 var level = TaskXml.Get(task, "SelectedExecuteConditionErrorLevel");
-                Require(i == 0 ? condition == "" && level == "Empty" :
+                bool start = i == 0 || plan.Absent || file is SyntheticCodingFlow.Transport or SyntheticCodingFlow.Productive;
+                Require(start ? condition == "" && level == "Empty" :
                     condition == (i * 10).ToString(CultureInfo.InvariantCulture) &&
-                    level == (file == SyntheticCodingFlow.Master && i == 1 ? "IsNotTrue" : "NoError"));
+                    level == (plan.Type == "CreateApplication" ? "IsNotTrue" : "NoError"));
 
-                bool independent = file == SyntheticCodingFlow.Coding && i == tasks.Count - 1;
-                bool immediate = file == SyntheticCodingFlow.Coding && types[i] == "ReadData" && !independent;
+                bool independent = plan.Final;
+                bool immediate = file == SyntheticCodingFlow.Coding && plan.Type == "ReadData" && !independent;
                 string? read = null;
-                if (types[i] == "ReadData")
+                if (plan.Type == "ReadData")
                 {
                     read = TaskXml.Get(task, "DesfireReadDataFilePath");
                     Require(!Path.Exists(read) && Path.GetFullPath(read) == Path.Combine(root, file switch
                     {
-                        SyntheticCodingFlow.Master => Path.Combine("readback_mastering", $"{flow.Aid:X6}_File03_8x00.hex"),
-                        SyntheticCodingFlow.Transport => Path.Combine("card_preflight", "transport", $"{flow.Aid:X6}_File03.hex"),
-                        SyntheticCodingFlow.Productive => Path.Combine("card_preflight", "productive", $"{flow.Aid:X6}_File03.hex"),
-                        _ => Path.Combine(independent ? "verification" : "readback", flow.Output)
+                        SyntheticCodingFlow.Master => Path.Combine("readback_mastering", Initialization(target!)),
+                        SyntheticCodingFlow.Transport => Path.Combine("card_preflight", "transport", $"{target!.Aid:X6}_File{target.Id:D2}.hex"),
+                        SyntheticCodingFlow.Productive => Path.Combine("card_preflight", "productive", $"{target!.Aid:X6}_File{target.Id:D2}.hex"),
+                        _ => Path.Combine(independent ? "verification" : "readback", target!.Output)
                     }));
                 }
-                if (types[i] == "WriteData")
+                if (plan.Type == "WriteData")
                 {
                     var input = TaskXml.Get(task, "DesfireDataFilePath");
                     Require(Path.GetFullPath(input) == (file == SyntheticCodingFlow.Master
-                        ? Path.Combine(root, "initialization", $"{flow.Aid:X6}_File03_8x00.hex")
-                        : Path.Combine(root, "payloads", flow.Output)));
+                        ? Path.Combine(root, "initialization", Initialization(target!))
+                        : Path.Combine(root, "payloads", target!.Output)));
                 }
                 // Restore the original chain on the Studio side: no next start until
                 // the exact preceding result and any fresh readback have been checked.
@@ -311,8 +329,8 @@ internal static partial class OfficialBridgeLab
                 TaskXml.SetMetadata(first, OfficialBridgeCheckPlan.UidTaskIndex, "CheckUID");
                 TaskXml.SetCondition(document.Append(task), OfficialBridgeCheckPlan.UidTaskIndex, "NoError");
                 Require(RfPrjSecretProtection.FindPlaintextSecretElements(document).Count == 0);
-                yield return new(++ordinal, document, keys, read, file == SyntheticCodingFlow.Master && i == 0,
-                    file == SyntheticCodingFlow.Coding && types[i] == "WriteData",
+                yield return new(++ordinal, document, keys, read, target, plan.Absent,
+                    file == SyntheticCodingFlow.Coding && plan.Type == "WriteData",
                     file is SyntheticCodingFlow.Master or SyntheticCodingFlow.Transport, immediate, independent,
                     independent || file == SyntheticCodingFlow.Productive);
             }
@@ -322,21 +340,42 @@ internal static partial class OfficialBridgeLab
     // Only the explicitly resolved, version-pinned test library. Never a local operator or customer vault.
     private static byte[] ResolveTestSlot(ProjectDefinition project, SyntheticCodingFlow flow, Step step, OfficialTaskBinding binding)
     {
-        Require(binding.ApplicationId == 0 || binding.ApplicationId == flow.Aid);
-        var app = project.Productive.ApplicationKeys[flow.Aid.ToString("X6", CultureInfo.InvariantCulture)];
+        Require(binding.ApplicationId == 0 || flow.Files.Any(f => f.Aid == binding.ApplicationId));
+        string Productive(int number) => project.Productive.ApplicationKeys[
+            binding.ApplicationId.ToString("X6", CultureInfo.InvariantCulture)][number];
         string key = binding.Slot switch
         {
             "desfire.picc.new" => project.Productive.PiccKey.Value,
             "desfire.picc.current" when binding.TaskType == "PICCMasterKeySettingsChangeover" => project.Productive.PiccKey.Value,
             "desfire.picc.current" => project.Transport.PiccKey.Value,
             "desfire.app.current" when binding.TaskType == "AppExistCheck" => project.Transport.PiccKey.Value,
-            "desfire.app.current" when binding.TaskType == "ApplicationKeySettingsChangeover" => app[0],
-            "desfire.app.new" => app[binding.KeyNumber],
-            "desfire.read" when step.Productive => app[binding.KeyNumber],
+            "desfire.app.current" when binding.TaskType == "ApplicationKeySettingsChangeover" => Productive(0),
+            "desfire.app.new" => Productive(binding.KeyNumber),
+            "desfire.read" when step.Productive => Productive(binding.KeyNumber),
             "desfire.read" or "desfire.write" or "desfire.app.current" or "desfire.app.old" => project.Transport.ApplicationKeys["DF_KEY_AES"],
             _ => throw new InvalidDataException()
         };
         return Convert.FromHexString(key);
+    }
+
+    private static string Initialization(SyntheticFile file) => $"{file.Aid:X6}_File{file.Id:D2}_{file.Size}x00.hex";
+
+    private sealed class LockedInputs : IDisposable
+    {
+        private readonly List<(FileStream Stream, byte[] Value)> inputs = [];
+
+        internal void Add(string path, byte[] value)
+        {
+            inputs.Add((LockInput(path), value));
+            Require(MatchesInput(path, value));
+        }
+
+        internal bool Match() => inputs.Count > 0 && inputs.All(pair => MatchesInput(pair.Stream.Name, pair.Value));
+
+        public void Dispose()
+        {
+            foreach (var pair in inputs) pair.Stream.Dispose();
+        }
     }
 
     private static FileStream LockInput(string path)

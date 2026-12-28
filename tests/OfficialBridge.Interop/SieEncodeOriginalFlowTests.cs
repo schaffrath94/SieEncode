@@ -41,6 +41,12 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("flow-partial-key")]
     [InlineData("flow-occupied")]
     [InlineData("flow-second")]
+    [InlineData("flow-multi-new")]
+    [InlineData("flow-multi-prepared")]
+    [InlineData("flow-multi-extend")]
+    [InlineData("flow-multi-occupied")]
+    [InlineData("flow-multi-crossed")]
+    [InlineData("flow-multi-revoked")]
     public Task SyntheticCodingFlow(string scenario) => StaTestRunner.RunOnStaThreadAsync(async () =>
     {
         Assert.Contains(scenario, global::SyntheticCodingFlow.Cases);
@@ -71,6 +77,9 @@ public sealed partial class SieEncodeOriginalTests
             {
                 "flow-collision" or "flow-occupied" => 1,
                 "flow-swapped" or "flow-denied" or "flow-uncertain" or "flow-project-edit" => 3,
+                "flow-multi-occupied" => 2,
+                "flow-multi-revoked" => 12,
+                "flow-multi-crossed" => flow.Steps().Count() - 4,
                 "flow-immediate" => 4,
                 "flow-revoked" or "flow-revision" => 5,
                 "flow-partial-key" => 6,
@@ -90,7 +99,7 @@ public sealed partial class SieEncodeOriginalTests
     {
         private readonly SyntheticDesfireReader reader;
         private readonly global::SyntheticCodingFlow flow;
-        private readonly string[] steps;
+        private readonly SyntheticStep[] steps;
         private readonly TaskExecutionService service;
         private readonly string root;
         private int starts;
@@ -128,18 +137,18 @@ public sealed partial class SieEncodeOriginalTests
             Assert.Same(reader, ReaderDevice.Instance);
             var all = request.TaskHandler.TaskCollection;
             var metadata = index == steps.Length;
-            Assert.Equal(metadata ? 4 : 2, all.Count);
+            SyntheticStep[] expected = metadata ? flow.Metadata().ToArray() : [steps[index]];
+            Assert.Equal(1 + expected.Length, all.Count);
             var first = Assert.IsType<GenericChipTaskViewModel>(all[0]);
             Assert.Equal(TaskType_GenericChipTask.CheckUID, first.SelectedTaskType);
             Assert.Equal("$EXPECTEDUID", first.SelectedUIDOfChip);
             Assert.Equal("1", first.CurrentTaskIndex);
             Assert.Equal("Empty", first.SelectedExecuteConditionErrorLevel.ToString());
             Assert.Equal("01020304050607", request.VariablesFromArgs!["$EXPECTEDUID"]);
-            string[] expected = metadata ? ["ReadAppSettings", "CheckAppKeyCount", "CheckFileSettings"] : [steps[index]];
             for (int i = 0; i < expected.Length; i++)
             {
                 var task = Assert.IsType<MifareDesfireSetupViewModel>(all[i + 1]);
-                Assert.Equal(expected[i], task.SelectedTaskType.ToString());
+                Assert.Equal(expected[i].Type, task.SelectedTaskType.ToString());
                 Assert.Equal(first.CurrentTaskIndex, task.SelectedExecuteConditionTaskIndex);
                 Assert.Equal("NoError", task.SelectedExecuteConditionErrorLevel.ToString());
                 Assert.NotEmpty(task.KeyBindings);
@@ -150,31 +159,36 @@ public sealed partial class SieEncodeOriginalTests
                     Assert.True(binding.Reference.StartsWith(prefix, StringComparison.Ordinal) &&
                         Guid.TryParseExact(binding.Reference.AsSpan(prefix.Length), "N", out _));
                 }
-                if (expected[i] is "AppExistCheck" or "CreateApplication")
+                if (expected[i].Type is "AppExistCheck" or "CreateApplication")
                 {
                     Assert.Equal(0, task.AppNumberCurrentAsInt);
-                    Assert.Equal(flow.Aid, task.AppNumberNewAsInt);
+                    Assert.Equal(expected[i].Aid, task.AppNumberNewAsInt);
                 }
-                else if (expected[i].StartsWith("PICC", StringComparison.Ordinal))
+                else if (expected[i].Type.StartsWith("PICC", StringComparison.Ordinal))
                 {
                     Assert.False(flow.Extension);
                     Assert.Equal(0, task.AppNumberCurrentAsInt);
                 }
-                else Assert.Equal(flow.Aid, task.AppNumberCurrentAsInt);
-                if (expected[i] == "WriteData")
+                else Assert.Equal(expected[i].Aid, task.AppNumberCurrentAsInt);
+                if (expected[i].File is { } file)
+                {
+                    Assert.Equal(file.Id, task.FileNumberCurrentAsInt);
+                    Assert.Equal(file.Size, task.FileSizeCurrentAsInt);
+                }
+                if (expected[i].Type == "WriteData")
                 {
                     Assert.True(task.RefreshDesfireDataFromFileBeforeWrite);
                     Assert.True(IsFixturePath(task.DesfireDataFilePath, false));
                 }
-                if (expected[i] == "ReadData")
+                if (expected[i].Type == "ReadData")
                 {
                     Assert.True(task.OverwriteReadDataFileOnRead);
                     Assert.True(IsFixturePath(task.DesfireReadDataFilePath, true));
                 }
             }
-            reader.BeginStep(expected[0]);
+            reader.BeginStep(expected[0].Type);
             var result = await service.ExecuteOnceAsync(request, cancellationToken);
-            if (index == steps.Length - 3) reader.AwaitRemoval();
+            if (index == steps.Length - flow.Files.Length * 2 - 1) reader.AwaitRemoval();
             return result;
         }
 

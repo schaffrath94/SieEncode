@@ -1,4 +1,4 @@
-// Test assembly only. A single fixed application and file, no reader backend.
+// Test assembly only. Fixed synthetic applications and files, no reader backend.
 // The implicit directory probe, explicit tasks and independent reads are counted separately.
 using System;
 using System.Collections.Generic;
@@ -18,10 +18,22 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     private readonly SyntheticCodingFlow flow;
     private readonly string scenario;
     private readonly byte[] original = RandomNumberGenerator.GetBytes(8);
-    private readonly Dictionary<int, byte[]> files = new();
-    private readonly Dictionary<int, string> slots = new();
-    private bool target;
-    private bool hardened;
+    private sealed class FileState(SyntheticFile target, bool prepared)
+    {
+        internal readonly SyntheticFile Target = target;
+        internal byte[] Data = new byte[target.Size];
+        internal bool Hardened = prepared;
+        internal int ZeroWrites;
+        internal int InitialReads;
+        internal int Writes;
+        internal int DirectReads;
+        internal int FinalReads;
+    }
+
+    private readonly HashSet<int> applications = new();
+    private readonly Dictionary<(int Aid, int Id), FileState> files = new();
+    private readonly Dictionary<(int Aid, int Number), string> slots = new();
+    private readonly HashSet<int> activated = new();
     private bool changed;
     private string? transport;
     private string? picc;
@@ -53,10 +65,20 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     {
         this.flow = flow;
         this.scenario = scenario;
-        if (flow.Extension) files.Add(0x010203, original.ToArray());
-        target = hardened = !flow.Mastering || scenario == "flow-collision";
-        if (target) files.Add(flow.Aid, new byte[8]);
-        if (scenario == "flow-occupied") files[flow.Aid][0] = 1;
+        if (flow.Extension)
+        {
+            applications.Add(0x010203);
+            files.Add((0x010203, 3), new FileState(new(0x010203, 3, "base.hex", "0000000000000000", 2, 1), true)
+                { Data = original.ToArray() });
+        }
+        if (!flow.Mastering || scenario == "flow-collision")
+            foreach (var target in flow.Files)
+            {
+                applications.Add(target.Aid);
+                files.Add((target.Aid, target.Id), new FileState(target, true));
+            }
+        if (scenario == "flow-occupied") files[(flow.Aid, 3)].Data[0] = 1;
+        if (scenario == "flow-multi-occupied") files[(SyntheticCodingFlow.Second, 3)].Data[0] = 1;
         KeySettings = (byte)(flow.Extension ? 0xEF : 0x0F);
         MaxNumberOfKeys = 3;
     }
@@ -95,10 +117,11 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
 
     private void App(int aid, int number, string value, DESFireKeyType type)
     {
-        Check(aid == flow.Aid && target && number is >= 0 and <= 2 && type == DESFireKeyType.DF_KEY_AES);
+        Check(flow.Files.Any(f => f.Aid == aid) && applications.Contains(aid) &&
+            number is >= 0 and <= 2 && type == DESFireKeyType.DF_KEY_AES);
         var fingerprint = Fingerprint(value);
         transport ??= fingerprint;
-        Check(fingerprint == slots.GetValueOrDefault(number, transport));
+        Check(fingerprint == slots.GetValueOrDefault((aid, number), transport));
     }
 
     public override bool IsConnected => true;
@@ -141,27 +164,27 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
             directoryChecks++;
         }
         DesfireChip = new MifareDesfireChipModel(uid, CARD_TYPE.DESFireEV1);
-        if (flow.Extension) DesfireChip.AppList.Add(new MifareDesfireAppModel(0x010203));
-        if (target) DesfireChip.AppList.Add(new MifareDesfireAppModel((uint)flow.Aid));
+        foreach (var aid in applications) DesfireChip.AppList.Add(new MifareDesfireAppModel((uint)aid));
         return Task.FromResult(ERROR.NoError);
     }
 
     public override Task<OperationResult> CreateMifareDesfireApplication(string key, DESFireKeySettings settings,
         DESFireKeyType piccType, DESFireKeyType type, int count, int aid, bool authenticateToPICCFirst = true)
     {
-        Check(!target && flow.Mastering && !swapped && directoryChecks == 1 && aid == flow.Aid &&
+        Check(!applications.Contains(aid) && flow.Mastering && !swapped && directoryChecks == 1 + 2 * created &&
+            aid == flow.Files.Select(f => f.Aid).Distinct().ElementAt(created) &&
             count == 3 && type == DESFireKeyType.DF_KEY_AES && (byte)settings == KeySettings);
         Picc(key, piccType);
-        target = true;
+        applications.Add(aid);
         created++;
         return Task.FromResult(OperationResult.Success(ERROR.NoError));
     }
 
-    private void CheckRights(DESFireAccessRights rights, EncryptionMode mode, bool final)
+    private void CheckRights(DESFireAccessRights rights, EncryptionMode mode, SyntheticFile? final = null)
     {
-        Check((int)rights.readAccess == (final ? 2 : 0) && (int)rights.writeAccess == (final ? 1 : 0) &&
+        Check((int)rights.readAccess == (final?.Read ?? 0) && (int)rights.writeAccess == (final?.Write ?? 0) &&
             (int)rights.changeAccess == 0 && (int)rights.readAndWriteAccess == 0 &&
-            mode == (final ? EncryptionMode.CM_ENCRYPT : EncryptionMode.CM_PLAIN));
+            mode == (final is null ? EncryptionMode.CM_PLAIN : EncryptionMode.CM_ENCRYPT));
     }
 
     public override Task<ERROR> CreateMifareDesfireFile(string master, DESFireKeyType type, FileType_MifareDesfireFileType fileType,
@@ -169,9 +192,10 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         int initial = 0, bool limited = false, int records = 100)
     {
         App(aid, 0, master, type);
-        Check(created == 1 && file == 3 && size == 8 && (int)fileType == (flow.Extension ? 1 : 0) && !files.ContainsKey(aid));
-        CheckRights(rights, mode, false);
-        files.Add(aid, new byte[8]);
+        var target = flow.Files.Single(f => f.Aid == aid && f.Id == file);
+        Check(created > 0 && size == target.Size && (int)fileType == (flow.Extension ? 1 : 0) && !files.ContainsKey((aid, file)));
+        CheckRights(rights, mode);
+        files.Add((aid, file), new FileState(target, false));
         fileCreated++;
         return Task.FromResult(ERROR.NoError);
     }
@@ -180,9 +204,10 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         DESFireAccessRights rights, EncryptionMode mode, int aid = 0, int file = 0)
     {
         App(aid, number, change, type);
-        Check(file == 3 && number == 0 && !hardened && initialWrites == 1 && initialReads == 1);
-        CheckRights(rights, mode, true);
-        hardened = true;
+        var state = files[(aid, file)];
+        Check(number == 0 && !state.Hardened && state.ZeroWrites == 1 && state.InitialReads == 1);
+        CheckRights(rights, mode, state.Target);
+        state.Hardened = true;
         fileChanged++;
         return Task.FromResult(ERROR.NoError);
     }
@@ -191,20 +216,23 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         EncryptionMode mode, int file, int aid, byte[] data)
     {
         App(aid, number, key, type);
-        Check(!swapped && file == 3 && data.Length == 8 && number == (hardened ? 1 : 0) &&
-            mode == (hardened ? EncryptionMode.CM_ENCRYPT : EncryptionMode.CM_PLAIN) && files.ContainsKey(aid));
-        if (hardened)
+        var state = files[(aid, file)];
+        Check(!swapped && data.Length == state.Target.Size && number == (state.Hardened ? state.Target.Write : 0) &&
+            mode == (state.Hardened ? EncryptionMode.CM_ENCRYPT : EncryptionMode.CM_PLAIN));
+        if (state.Hardened)
         {
-            Check(initialReads == (flow.Mastering ? 2 : 1) && payloadWrites == 0 &&
-                Convert.ToHexString(data) == "0123456789ABCDEF");
+            Check(initialReads == flow.Files.Length * (flow.Mastering ? 2 : 1) && state.Writes == 0 &&
+                state.InitialReads == (flow.Mastering ? 2 : 1) && Convert.ToHexString(data) == state.Target.Hex);
+            state.Writes++;
             payloadWrites++;
         }
         else
         {
-            Check(initialWrites == 0 && data.All(b => b == 0));
+            Check(state.ZeroWrites == 0 && data.All(b => b == 0));
+            state.ZeroWrites++;
             initialWrites++;
         }
-        files[aid] = data.ToArray();
+        state.Data = data.ToArray();
         // The card has already changed. No second write may follow a missing acknowledgement.
         return Task.FromResult(scenario == "flow-uncertain" ? ERROR.TransportError : ERROR.NoError);
     }
@@ -213,20 +241,32 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         EncryptionMode mode, int file, int aid, int size)
     {
         App(aid, number, key, type);
-        Check(!swapped && file == 3 && size == 8 && number == (hardened ? 2 : 0) &&
-            mode == (hardened ? EncryptionMode.CM_ENCRYPT : EncryptionMode.CM_PLAIN));
-        var read = files[aid].ToArray();
-        if (payloadWrites == 0) initialReads++;
-        else if (appChanges == 0)
+        var state = files[(aid, file)];
+        Check(!swapped && size == state.Target.Size && number == (state.Hardened ? state.Target.Read : 0) &&
+            mode == (state.Hardened ? EncryptionMode.CM_ENCRYPT : EncryptionMode.CM_PLAIN));
+        var read = state.Data.ToArray();
+        if (state.Writes == 0)
         {
+            state.InitialReads++;
+            initialReads++;
+        }
+        else if (!activated.Contains(aid))
+        {
+            Check(state.DirectReads == 0 && !slots.Keys.Any(slot => slot.Aid == aid));
+            state.DirectReads++;
             directReads++;
             if (scenario == "flow-immediate") read[0] ^= 1;
         }
         else
         {
-            Check(observations == 2 && appChanges == 3 && settingsChanges == (flow.Extension ? 1 : 2));
+            Check(observations == 2 && activated.Count == flow.Files.Select(f => f.Aid).Distinct().Count() &&
+                appChanges == 3 * activated.Count && settingsChanges == activated.Count + (flow.Extension ? 0 : 1));
+            Check(state.DirectReads == 1 && state.FinalReads < 2);
+            state.FinalReads++;
             finalReads++;
             if (scenario == "flow-independent" || scenario == "flow-second" && finalReads == 2) read[^1] ^= 1;
+            if (scenario == "flow-multi-crossed" && aid == SyntheticCodingFlow.Second && file == 3)
+                read = files[(flow.Aid, file)].Data.ToArray();
         }
         MifareDESFireData = read;
         return Task.FromResult(ERROR.NoError);
@@ -235,11 +275,13 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     public override Task<ERROR> ChangeMifareDesfireKeyAsync(uint aid, byte number, DESFireKeyType nextType,
         string oldKey, string nextKey, byte nextVersion, string master, DESFireKeyType masterType, DESFireKeySettings settings)
     {
-        Check(!swapped && directReads == 1 && nextType == DESFireKeyType.DF_KEY_AES);
+        Check(!swapped && nextType == DESFireKeyType.DF_KEY_AES && verified == appChanges &&
+            flow.Files.Where(f => aid == 0 || f.Aid == aid).All(f => files[(f.Aid, f.Id)].DirectReads == 1));
         string next = Fingerprint(nextKey);
         if (aid == 0)
         {
-            Check(!flow.Extension && !changed && number == 0 && appChanges == 3 && settingsChanges == 1);
+            Check(!flow.Extension && !changed && number == 0 && appChanges == 3 * activated.Count &&
+                settingsChanges == activated.Count && flow.Files.All(f => activated.Contains(f.Aid)));
             Picc(oldKey, masterType);
             Picc(master, masterType);
             Check(picc != next);
@@ -248,11 +290,12 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         }
         else
         {
-            Check(aid == flow.Aid && appChanges < 3 && order[appChanges] == number && verified == appChanges);
+            Check(!activated.Contains((int)aid) && flow.Files.Any(f => f.Aid == aid) &&
+                order[appChanges % 3] == number && appChanges / 3 == activated.Count);
             App((int)aid, number, oldKey, masterType);
             App((int)aid, flow.Extension ? number : 0, master, masterType);
             Check(transport != next && !slots.ContainsValue(next));
-            slots.Add(number, next);
+            slots.Add(((int)aid, number), next);
             appChanges++;
         }
         return Task.FromResult(ERROR.NoError);
@@ -261,7 +304,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     public override Task<ERROR> VerifyMifareDesfireKeyChange(string key, DESFireKeyType type, int number, int aid = 0)
     {
         if (aid == 0) { Check(changed && number == 0); Picc(key, type); }
-        else { Check(slots.ContainsKey(number)); App(aid, number, key, type); }
+        else { Check(slots.ContainsKey((aid, number))); App(aid, number, key, type); }
         verified++;
         return Task.FromResult(ERROR.NoError);
     }
@@ -269,15 +312,16 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     public override Task<ERROR> ChangeMifareDesfireApplicationKeySettings(string current, int number, DESFireKeyType type,
         int aid, DESFireKeySettings settings)
     {
-        Check(number == 0 && appChanges == 3);
+        Check(number == 0 && appChanges > 0 && appChanges % 3 == 0);
         if (aid == 0)
         {
-            Check(changed && !flow.Extension && verified == 4 && (byte)settings == 0x0F);
+            Check(changed && !flow.Extension && verified == appChanges + 1 && (byte)settings == 0x0F);
             Picc(current, type);
         }
         else
         {
-            Check(verified == 3 && (byte)settings == (flow.Extension ? 0xEB : 0x0B));
+            Check(verified == appChanges && slots.Keys.Count(slot => slot.Aid == aid) == 3 &&
+                (byte)settings == (flow.Extension ? 0xEB : 0x0B) && activated.Add(aid));
             App(aid, number, current, type);
             KeySettings = (byte)settings;
         }
@@ -303,12 +347,14 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     public override Task<ERROR> GetMifareDesfireFileSettings(string key, DESFireKeyType type, int number = 0, int aid = 0, int file = 0)
     {
         App(aid, number, key, type);
-        Check(hardened && file == 3 && number == 0 && files.ContainsKey(aid));
+        var state = files[(aid, file)];
+        Check(state.Hardened && number == 0 && state.FinalReads == 2 && activated.Contains(aid));
         settingsReads++;
         DesfireFileSettings = new DESFireFileSettings
         {
-            FileType = (byte)(flow.Extension ? 1 : 0), comSett = 3, accessRights = [0x12, 0x00],
-            dataFile = new DataFileSetting { fileSize = scenario == "flow-metadata" ? 9u : 8u }
+            FileType = (byte)(flow.Extension ? 1 : 0), comSett = 3,
+            accessRights = [(byte)((state.Target.Write << 4) | state.Target.Read), 0x00],
+            dataFile = new DataFileSetting { fileSize = scenario == "flow-metadata" ? 9u : (uint)state.Target.Size }
         };
         return Task.FromResult(ERROR.NoError);
     }
@@ -329,22 +375,42 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
 
     internal void CheckFinalState()
     {
-        int mastering = flow.Mastering && scenario != "flow-collision" ? 1 : 0;
-        bool written = scenario is not ("flow-collision" or "flow-swapped" or "flow-denied" or "flow-occupied" or "flow-project-edit");
-        bool keys = written && scenario is not ("flow-uncertain" or "flow-immediate" or "flow-revoked" or
-            "flow-revision" or "flow-partial-key");
-        var partial = scenario == "flow-partial-key" ? 1 : 0;
-        bool metadata = keys && scenario is not ("flow-held" or "flow-other" or "flow-independent" or "flow-second");
+        var targets = flow.Files;
+        int apps = targets.Select(f => f.Aid).Distinct().Count();
+        int count = targets.Length;
+        bool occupied = scenario is "flow-occupied" or "flow-multi-occupied";
+        bool mastered = flow.Mastering && scenario != "flow-collision";
+        bool written = !occupied && scenario is not ("flow-collision" or "flow-swapped" or "flow-denied" or "flow-project-edit");
+        bool partialApp = scenario == "flow-multi-revoked";
+        bool keys = written && !partialApp && scenario is not ("flow-uncertain" or "flow-immediate" or
+            "flow-revoked" or "flow-revision" or "flow-partial-key");
+        var partial = scenario == "flow-partial-key" ? 1 : partialApp ? 3 : 0;
+        bool metadata = flow.Complete || scenario == "flow-metadata";
         Check(unexpected == 0 && !implicitProbe);
-        Check(created == mastering && fileCreated == mastering && initialWrites == mastering && fileChanged == mastering);
-        Check(directoryChecks == (scenario == "flow-occupied" ? 0 : 1 + 2 * mastering));
-        Check(payloadWrites == (written ? 1 : 0) && directReads == (written && scenario != "flow-uncertain" ? 1 : 0));
-        Check(appChanges == (keys ? 3 : partial) && settingsChanges == (keys ? flow.Extension ? 1 : 2 : 0));
-        Check(verified == (keys ? flow.Extension ? 3 : 4 : partial) && changed == (keys && !flow.Extension));
+        Check(created == (mastered ? apps : 0) && fileCreated == (mastered ? count : 0) &&
+            initialWrites == fileCreated && fileChanged == fileCreated);
+        Check(directoryChecks == (occupied ? 0 : scenario == "flow-collision" ? 1 : apps * (mastered ? 3 : 1)));
+        Check(initialReads == (scenario == "flow-collision" ? 0 : scenario == "flow-multi-occupied" ? 2 : count + fileCreated));
+        Check(payloadWrites == (partialApp ? 1 : written ? count : 0) &&
+            directReads == (scenario == "flow-uncertain" ? 0 : payloadWrites));
+        Check(appChanges == (keys ? 3 * apps : partial) && activated.Count == (keys ? apps : partialApp ? 1 : 0));
+        Check(changed == (keys && !flow.Extension));
+        Check(verified == appChanges + (changed ? 1 : 0) && settingsChanges == activated.Count + (changed ? 1 : 0));
         Check(observations == (!keys ? 0 : scenario == "flow-held" ? 1 : 2));
-        Check(finalReads == (metadata || scenario == "flow-second" ? 2 : scenario == "flow-independent" ? 1 : 0));
-        Check(settingsReads == (metadata ? 1 : 0));
-        if (flow.Extension) Check(files[0x010203].SequenceEqual(original) && firstPicc is not null && picc == firstPicc);
-        if (written) Check(Convert.ToHexString(files[flow.Aid]) == "0123456789ABCDEF");
+        Check(finalReads == (metadata ? 2 * count : scenario is "flow-second" or "flow-multi-crossed" ? 2 :
+            scenario == "flow-independent" ? 1 : 0));
+        Check(settingsReads == (metadata ? count : 0));
+        if (flow.Extension)
+            Check(files[(0x010203, 3)].Data.SequenceEqual(original) && firstPicc is not null && picc == firstPicc);
+        if (written)
+            foreach (var target in targets)
+            {
+                var state = files[(target.Aid, target.Id)];
+                if (partialApp && target.Aid == SyntheticCodingFlow.Second)
+                    Check(state.Writes == 0 && state.Data.All(b => b == 0));
+                else
+                    Check(state.Writes == 1 && Convert.ToHexString(state.Data) == target.Hex);
+                if (metadata) Check(state.FinalReads == 2);
+            }
     }
 }
