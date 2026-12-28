@@ -14,6 +14,10 @@
   No desktop executable, personal credential store or physical reader is used.
   On the reviewed source including #481, a second process also exercises
   upstream composition, extension discovery, WPF bindings and dialog selection.
+  With -PublishedBundle and -DarkExe, replace four managed host assemblies
+  only in the temporary test output with the verified v2.3.0 versions. A
+  separate test checks the loaded files. All other dependencies and tests
+  still come from the corresponding source build. No installer is executed.
   No tests are added to the upstream checkout or product packages.
 #>
 [CmdletBinding()]
@@ -21,7 +25,9 @@ param(
     [Parameter(Mandatory)][string]$OriginalDirectory,
     [string]$OriginalDotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source,
     [switch]$TaskCommandsOnly,
-    [string]$OriginalNuGetConfig
+    [string]$OriginalNuGetConfig,
+    [string]$PublishedBundle,
+    [string]$DarkExe
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Windows is required for the official WPF test assembly.' }
@@ -33,7 +39,7 @@ $target = Join-Path $studio 'tests/OfficialBridge.Interop/SieEncode.Interop.targ
 $project = Join-Path $original 'RFiDGear.Tests/RFiDGear.Tests.csproj'
 $testDir = Join-Path $studio 'tests/RFiDGear.Builder.Tests'
 if ($OriginalNuGetConfig) { $OriginalNuGetConfig = (Resolve-Path -LiteralPath $OriginalNuGetConfig).Path }
-# This pin admits source-only lab tests, never a package or installed executable.
+# The source pin is necessary but never sufficient to trust a published host.
 $extensionRevision = 'eb690a475e074da03da4d668ac352ecebdac5749'
 $commit = git -C $original rev-parse HEAD
 if ($LASTEXITCODE -or $commit -notin @(
@@ -43,6 +49,18 @@ if ($LASTEXITCODE -or $commit -notin @(
 )) { throw 'Review original host, fixture and scripted reader before testing a new source revision.' }
 $changed = git -C $original status --porcelain --untracked-files=normal
 if ($LASTEXITCODE -or $changed) { throw 'Use a clean upstream test checkout.' }
+
+$published = $PSBoundParameters.ContainsKey('PublishedBundle')
+if ($published -ne $PSBoundParameters.ContainsKey('DarkExe')) { throw 'Supply both the published bundle and dark.exe.' }
+$assemblies = @{}
+if ($published) {
+    if (!$PublishedBundle -or !$DarkExe -or $commit -cne $extensionRevision -or $TaskCommandsOnly) {
+        throw 'Published assemblies require the full test suite and the exact v2.3.0 checkout.'
+    }
+    $trees = @(& "$PSScriptRoot/Get-OfficialBridgeReference.ps1" -Bundle $PublishedBundle -DarkExe $DarkExe -TestAssemblies $assemblies)
+    if ($trees.Count -ne 2 -or $assemblies.Count -ne 4) { throw 'Incomplete published test inputs.' }
+}
+$expectedTotal = if ($published) { 86 } else { 85 }
 
 $names = @('APPDATA','LOCALAPPDATA','TEMP','TMP','DOTNET_ROOT','DOTNET_CLI_TELEMETRY_OPTOUT',
     'SIEENCODE_INTEROP_SHELLS','SIEENCODE_INTEROP_DOTNET','SIEENCODE_INTEROP_TESTS')
@@ -76,11 +94,34 @@ try {
     $test = @('test', $project, '-c', 'Release', '--artifacts-path', $build,
         '-p:PackExtension=false', "-p:SieEncodeClientDirectory=$clientBin",
         '-p:ImportDirectoryBuildProps=false', "-p:CustomAfterMicrosoftCommonTargets=$target")
+    $hostBin = Join-Path $build 'bin/RFiDGear.Tests/release'
+    if ($published) {
+        # Build fixtures and referenced projects first. No build after copying.
+        $test += '-p:SieEncodeReleaseTest=true'
+        $compile = $test.Clone()
+        $compile[0] = 'build'
+        if ($OriginalNuGetConfig) { $compile += "-p:RestoreConfigFile=$OriginalNuGetConfig" }
+        & $sdk @compile
+        if ($LASTEXITCODE) { throw 'Test fixture build for released libraries failed.' }
+        foreach ($name in $assemblies.Keys) {
+            $file = Get-Item -LiteralPath (Join-Path $hostBin $name) -Force
+            if ($file.Name -cne $name -or $file.LinkType -or $file.Directory.FullName -ne $hostBin) {
+                throw 'Expected a regular temporary test assembly.'
+            }
+            # Replace the directory entry, never write through an MSBuild hard link.
+            $replacement = Join-Path $hostBin ([IO.Path]::GetRandomFileName())
+            $stream = [IO.File]::Open($replacement, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+            try { $stream.Write($assemblies[$name], 0, $assemblies[$name].Length) }
+            finally { $stream.Dispose() }
+            [IO.File]::Move($replacement, $file.FullName, $true)
+        }
+    }
     $suite = 'FullyQualifiedName~RFiDGear.Tests.SieEncodeOriginalTests.'
     if ($TaskCommandsOnly) { $suite += 'GeneratedTaskKeysUseFakeReader' }
     $options = $test + @('--filter', $suite,
         '--logger', 'trx;LogFileName=interop.trx', '--results-directory', $lab)
     if ($OriginalNuGetConfig) { $options += "-p:RestoreConfigFile=$OriginalNuGetConfig" }
+    if ($published) { $options += '--no-build', '--no-restore' }
     & $sdk @options
     if ($LASTEXITCODE) { throw 'Original interoperability test failed.' }
     [xml]$result = Get-Content -LiteralPath (Join-Path $lab 'interop.trx') -Raw
@@ -114,9 +155,12 @@ try {
         }
         $projectCases = @($cases | Where-Object { $_.testName -like '*.GeneratedProjectsLoadWithNativeSlots(*' })
         if ($projectCases.Count -ne 6) { throw 'Missing generated project round trips.' }
-        if ($cases.Count -ne 85 -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
+        if ($published -and $cases.testName -cnotcontains 'RFiDGear.Tests.SieEncodeOriginalTests.PublishedAssembliesMatchReviewed230Package') {
+            throw 'The testhost did not verify the published assemblies.'
+        }
+        if ($cases.Count -ne $expectedTotal -or $scenarios.Count -ne $expectedSingle.Count -or $approved.Count -ne 2 -or
             $cardRuns.Count -ne $expectedCards.Count -or
-            @($cases.testName | Sort-Object -Unique).Count -ne 85 -or @($cases | Where-Object {
+            @($cases.testName | Sort-Object -Unique).Count -ne $expectedTotal -or @($cases | Where-Object {
             $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
         }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
         if ($commit -eq $extensionRevision) {
@@ -149,7 +193,6 @@ try {
     if ($LASTEXITCODE -or $changed -or (git -C $original rev-parse HEAD) -ne $commit) {
         throw 'Unexpected changes in upstream checkout.'
     }
-    $hostBin = Join-Path $build 'bin/RFiDGear.Tests/release'
     foreach ($assembly in 'RFiDGear.Builder.Core.dll', 'RFiDGear.Builder.RfPrj.dll', 'RFiDGear.Builder.Runtime.dll') {
         if ((Get-FileHash -LiteralPath (Join-Path $clientBin $assembly)).Hash -ne
             (Get-FileHash -LiteralPath (Join-Path $hostBin $assembly)).Hash) {
@@ -162,7 +205,7 @@ try {
         "PASS 6/6 synthetic reader command cases, upstream=$commit, hardware=false"
         return
     }
-    "PASS 85/85, commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
+    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
 }
 finally {
     Pop-Location

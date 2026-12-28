@@ -8,6 +8,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)../RFiDGear.Builder.Tests/OfficialProjectFixture.cs" Link="OfficialProjectFixture.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTaskTests.cs" Link="SieEncodeOriginalTaskTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalProjectTests.cs" Link="SieEncodeOriginalProjectTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SieEncodePublishedTests.cs" Link="SieEncodePublishedTests.cs"
+             Condition="'$(SieEncodeReleaseTest)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalTests.cs" Link="SieEncodeOriginalTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalRunTests.cs" Link="SieEncodeOriginalRunTests.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SieEncodeOriginalApprovalTests.cs" Link="SieEncodeOriginalApprovalTests.cs" />

@@ -9,7 +9,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Bundle,
-    [Parameter(Mandatory)][string]$DarkExe
+    [Parameter(Mandatory)][string]$DarkExe,
+    [hashtable]$TestAssemblies
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'WiX 3.14.1 on Windows is required.' }
@@ -61,6 +62,7 @@ try {
         if ($directory.Id -notin $roots -or !$source.StartsWith($sourceRoot, [StringComparison]::OrdinalIgnoreCase) -or
             $path -match '(^|/)\.{1,2}(/|$)|[\\:\x00-\x1f]') { throw 'Unexpected MSI file layout.' }
         [pscustomobject]@{
+            Source = $source
             Scope = $directory.Id
             File = $path
             Size = (Get-Item -LiteralPath $source).Length
@@ -88,6 +90,21 @@ try {
             throw 'The extracted tree does not match the reviewed release.'
         }
         $result
+    }
+
+    # The optional caller is the isolated software test host. Only return the four
+    # managed assemblies from the verified tree, never the setup, apphost or reader.
+    if ($PSBoundParameters.ContainsKey('TestAssemblies')) {
+        if ($null -eq $TestAssemblies -or $TestAssemblies.Count) { throw 'Expected an empty test assembly table.' }
+        foreach ($name in 'RFiDGear.dll', 'RFiDGear.Bridge.Contracts.dll', 'RFiDGear.Contracts.dll', 'RFiDGear.ExtensionSdk.dll') {
+            $item = @($files | Where-Object { $_.Scope -ceq 'INSTALLDIR' -and $_.File -ceq $name })
+            if ($item.Count -ne 1) { throw 'Missing managed test assembly.' }
+            $data = [IO.File]::ReadAllBytes($item[0].Source)
+            if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)) -cne $item[0].Hash) {
+                throw 'Managed test assembly changed since extraction.'
+            }
+            $TestAssemblies.Add($name, $data)
+        }
     }
 }
 finally {
