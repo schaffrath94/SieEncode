@@ -265,7 +265,7 @@ internal static partial class OfficialBridgeLab
         foreach (var (file, types) in flow.Projects())
         {
             var projection = RfPrjArchive.Load(Path.Combine(root, file));
-            OfficialTaskBindings.Validate(projection);
+            OfficialTaskBindings.ValidateBound(projection, file, fixture.Build.Bindings);
             var tasks = projection.Tasks;
             Require(types.SequenceEqual(tasks.Select(t => TaskXml.Get(t, "SelectedTaskType"))));
             for (int i = 0; i < tasks.Count; ++i)

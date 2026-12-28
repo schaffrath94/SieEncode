@@ -24,6 +24,10 @@ internal sealed class OfficialBridgeReadFile
             expectedBytes.Length is < 1 or > 65535 ||
             !Path.IsPathFullyQualified(projectRoot) || !Path.IsPathFullyQualified(expectedPath)) throw Invalid();
 
+        var projection = RfPrjDocument.Create();
+        projection.Append(task);
+        OfficialTaskBindings.ValidateBound(projection, expected.Artifact, [expected]);
+
         string Field(string name) =>
             task.Elements(name).Count() == 1 ? TaskXml.Get(task, name) : throw Invalid();
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot));

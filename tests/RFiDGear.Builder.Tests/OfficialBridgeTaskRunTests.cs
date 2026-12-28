@@ -69,11 +69,17 @@ internal static partial class OfficialBridgeRunTests
         try
         {
             string path = Path.Combine(directory.FullName, "read.hex");
-            var read = bindings[0] with { TaskType = "ReadData", KeyNumber = 2, Slot = "desfire.read" };
-            var task = new XElement("anyType", new XElement("SelectedTaskType", read.TaskType),
+            var read = bindings[0] with { TaskType = "ReadData", FileNumber = 3, KeyNumber = 2, Slot = "desfire.read" };
+            XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+            var task = new XElement("anyType", new XAttribute(xsi + "type", "MifareDesfireSetupViewModel"),
+                new XElement("SelectedTaskType", read.TaskType), new XElement("FileNumberCurrent", read.FileNumber),
+                new XElement("SelectedDesfireReadKeyNumber", read.KeyNumber),
+                new XElement("SelectedDesfireReadKeyEncryptionType", read.Algorithm),
                 new XElement("CurrentTaskIndex", 40), new XElement("AppNumberCurrent", "0x010203"),
                 new XElement("FileSizeCurrent", 4), new XElement("DesfireReadDataFilePath", path),
-                new XElement("OverwriteReadDataFileOnRead", "true"), new XElement("Reference", read.Reference));
+                new XElement("OverwriteReadDataFileOnRead", "true"),
+                new XElement("KeyBindings", new XElement("KeyBindingEntry", new XElement("Slot", read.Slot),
+                    new XElement("ProviderId", OfficialBridgeCheckPlan.Provider), new XElement("Reference", read.Reference))));
             byte[] wanted = [0x01, 0x02, 0xAB, 0xCD];
             OfficialBridgeReadFile FileCheck() => new(directory.FullName, task, read, path, wanted);
             bool Answer(OfficialBridgeTaskRun job, Action? beforeReply = null)
@@ -88,6 +94,9 @@ internal static partial class OfficialBridgeRunTests
             Reject(() => new OfficialBridgeReadFile(Path.Combine(directory.FullName, "other"), task, read, path, wanted));
             Reject(() => new OfficialBridgeReadFile(directory.FullName, task, read, path, wanted[..3]));
             Reject(() => new OfficialBridgeReadFile(directory.FullName, task, read with { Reference = "different" }, path, wanted));
+            foreach (var change in new[] { read with { FileNumber = 4 }, read with { FileNumber = null },
+                read with { Algorithm = "DF_KEY_DES" }, read with { KeyNumber = 1 }, read with { ApplicationId = 0x020304 } })
+                Reject(() => new OfficialBridgeReadFile(directory.FullName, task, change, path, wanted));
             var claimed = FileCheck();
             var first = Create([read], file: claimed);
             Reject(() => Create([read], file: claimed));

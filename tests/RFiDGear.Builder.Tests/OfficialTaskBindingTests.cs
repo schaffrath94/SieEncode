@@ -166,6 +166,18 @@ internal static class OfficialTaskBindingTests
             NoKeys(JsonSerializer.Serialize(result));
             Check(result.Preflight.Status == "OK" && result.Preflight.Projects.Count == (extension ? 6 : 7));
             var directory = result.ProjectDirectory;
+            foreach (var artifact in result.Bindings.Select(b => b.Artifact).Distinct())
+            {
+                var document = RfPrjArchive.Load(Path.Combine(directory, artifact));
+                OfficialTaskBindings.ValidateBound(document, artifact, result.Bindings);
+                foreach (var b in result.Bindings.Where(b => b.Artifact == artifact))
+                {
+                    bool fileTask = b.TaskType is "CreateFile" or "ChangeFileSettings" or "ReadData" or "WriteData" or "CheckFileSettings";
+                    bool directoryTask = b.TaskType is "CreateApplication" or "DeleteApplication" or "AppExistCheck";
+                    Check(b.FileNumber == (fileTask ? 3 : null) &&
+                        b.TargetApplicationId == (directoryTask ? (extension ? 0xF10203u : 0x010203u) : null));
+                }
+            }
             var directoryBindings = result.Bindings.Where(b => b.TaskType == "AppExistCheck").ToArray();
             Check(directoryBindings.Length == 3 && directoryBindings.All(b =>
                 b.Slot == "desfire.app.current" && b.Algorithm == fixture.Definition.Transport.PiccKey.Type));
@@ -255,6 +267,20 @@ internal static class OfficialTaskBindingTests
                 TaskXml.Set(document.Tasks.First(t => TaskXml.Get(t, "SelectedTaskType") == "AppExistCheck"), field, value);
                 Reject(() => OfficialTaskBindings.Validate(document));
             }
+            void WrongTarget(string type, string field, string value, bool structurallyValid)
+            {
+                var document = RfPrjArchive.Load(coding);
+                var task = document.Tasks.First(t => TaskXml.Get(t, "SelectedTaskType") == type);
+                TaskXml.Set(task, field, value);
+                if (structurallyValid) OfficialTaskBindings.Validate(document);
+                else Reject(() => OfficialTaskBindings.Validate(document));
+                Reject(() => OfficialTaskBindings.ValidateBound(document, Path.GetFileName(coding), result.Bindings));
+            }
+            WrongTarget("AppExistCheck", "AppNumberNew", "0x0F1234", true);
+            WrongTarget("WriteData", "FileNumberCurrent", "7", true);
+            WrongTarget("ReadData", "SelectedDesfireReadKeyNumber", "1", true);
+            WrongTarget("ReadData", "AppNumberCurrent", "0x030405", true);
+            foreach (var bad in new[] { "-1", "32", "03", "", " 3" }) WrongTarget("ReadData", "FileNumberCurrent", bad, false);
             ChangeDirectoryRequest("AppNumberCurrent", "1");
             ChangeDirectoryRequest("SelectedDesfireAppKeyNumberCurrent", "1");
             ChangeDirectoryRequest("SelectedDesfireAppKeyEncryptionTypeCurrent", "DF_KEY_AES");
