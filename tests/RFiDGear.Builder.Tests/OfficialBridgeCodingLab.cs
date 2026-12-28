@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Xml.Linq;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
 using RFiDGear.Builder.Runtime;
@@ -68,10 +67,9 @@ internal static partial class OfficialBridgeLab
                     var prefix = "step-" + step.Ordinal.ToString(CultureInfo.InvariantCulture);
                     stage = prefix + "-project";
                     string path = Path.Combine(pathRoot.FullName, prefix + ".rfPrj");
-                    RfPrjArchive.Save(path, step.Document);
-                    using var archive = LockInput(path);
+                    using var archive = RfPrjArchive.SaveNewLocked(path, step.Document);
                     var digest = Digest(archive);
-                    Require(inputs.Match());
+                    Require(inputs.Match() && vault.CanApprove());
                     var loaded = await client.CallAsync("loadProject", new { path });
                     if (step.Independent && !removed)
                     {
@@ -206,9 +204,8 @@ internal static partial class OfficialBridgeLab
 
                 stage = "metadata";
                 var metaPath = Path.Combine(pathRoot.FullName, "metadata.rfPrj");
-                RfPrjArchive.Save(metaPath, metadata.Project);
-                using var metaLock = LockInput(metaPath);
-                Require(metadata.MatchesGeneratedProject(RfPrjArchive.Load(metaPath)));
+                using var metaLock = RfPrjArchive.SaveNewLocked(metaPath, metadata.Project);
+                Require(vault.CanApprove() && metadata.MatchesGeneratedProject(RfPrjArchive.LoadPrepared(metaPath)));
                 var metaLoaded = await client.CallAsync("loadProject", new { path = metaPath });
                 var metaScan = await client.CallAsync("scanReader", new { });
                 var check = new OfficialBridgeCheckRun(session, metadata, Digest(metaLock), metaPath, Card, CardType,
@@ -288,7 +285,9 @@ internal static partial class OfficialBridgeLab
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (file, expected) in flow.Projects())
         {
-            var projection = RfPrjArchive.Load(Path.Combine(root, file));
+            using var source = LockInput(Path.Combine(root, file));
+            fixture.Session!.RequireCurrent();
+            var projection = RfPrjArchive.LoadPrepared(source.Name);
             OfficialTaskBindings.ValidateBound(projection, file, fixture.Build.Bindings);
             var tasks = projection.Tasks;
             Require(expected.Select(t => t.Type).SequenceEqual(tasks.Select(t => TaskXml.Get(t, "SelectedTaskType"))));
@@ -331,12 +330,7 @@ internal static partial class OfficialBridgeLab
                 }
                 // Restore the original chain on the Studio side: no next start until
                 // the exact preceding result and any fresh readback have been checked.
-                var document = RfPrjDocument.Create();
-                XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
-                var first = document.Append(new XElement("anyType", new XAttribute(xsi + "type", "GenericChipTaskViewModel")));
-                TaskXml.Set(first, "SelectedTaskType", "CheckUID");
-                TaskXml.Set(first, "SelectedUIDOfChip", OfficialBridgeCheckPlan.ExpectedUidVariable);
-                TaskXml.SetMetadata(first, OfficialBridgeCheckPlan.UidTaskIndex, "CheckUID");
+                var document = OfficialBridgeCheckPlan.StartWithUidCheck(projection.ManifestVersion);
                 TaskXml.SetCondition(document.Append(task), OfficialBridgeCheckPlan.UidTaskIndex, "NoError");
                 Require(RfPrjSecretProtection.FindPlaintextSecretElements(document).Count == 0);
                 yield return new(++ordinal, document, keys, read, target, plan.Absent,

@@ -92,9 +92,8 @@ internal static partial class OfficialBridgeLab
             var plan = vault?.Plan ?? Project();
             string path = Path.Combine(folder.FullName, "check.rfPrj");
             Require(RfPrjSecretProtection.FindPlaintextSecretElements(plan.Project).Count == 0);
-            RfPrjArchive.Save(path, plan.Project);
-            using var archive = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            Require(plan.MatchesGeneratedProject(RfPrjArchive.Load(path)));
+            using var archive = RfPrjArchive.SaveNewLocked(path, plan.Project);
+            Require(plan.MatchesGeneratedProject(RfPrjArchive.LoadPrepared(path)));
             string Digest()
             {
                 archive.Position = 0;

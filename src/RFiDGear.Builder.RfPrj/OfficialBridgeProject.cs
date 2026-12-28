@@ -46,18 +46,24 @@ public sealed record OfficialBridgeCheckPlan(RfPrjDocument Project, IReadOnlyLis
         if (Generated is null || RequiresUid || !MatchesGeneratedProject(Project))
             throw new InvalidDataException("Für die Kartenfreigabe wird ein unveränderter Prüfplan benötigt.");
 
-        var guarded = RfPrjDocument.Create(Project.ManifestVersion);
+        var guarded = StartWithUidCheck(Project.ManifestVersion);
+        // Use the private captured projection, never copy a caller-edited task.
+        foreach (var task in Generated.Xml.Root!.Element("TaskCollection")!.Elements("anyType"))
+            TaskXml.SetCondition(guarded.Append(task), UidTaskIndex, "NoError");
+
+        return new(guarded, Checks) { Generated = new(new XDocument(guarded.Xml), Checks, RequiresUid: true) };
+    }
+
+    internal static RfPrjDocument StartWithUidCheck(string manifestVersion)
+    {
+        var guarded = RfPrjDocument.Create(manifestVersion);
         XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
         var first = guarded.Append(new XElement("anyType",
             new XAttribute(xsi + "type", "GenericChipTaskViewModel")));
         TaskXml.Set(first, "SelectedTaskType", "CheckUID");
         TaskXml.Set(first, "SelectedUIDOfChip", ExpectedUidVariable);
         TaskXml.SetMetadata(first, UidTaskIndex, "CheckUID");
-        // Use the private captured projection, never copy a caller-edited task.
-        foreach (var task in Generated.Xml.Root!.Element("TaskCollection")!.Elements("anyType"))
-            TaskXml.SetCondition(guarded.Append(task), UidTaskIndex, "NoError");
-
-        return new(guarded, Checks) { Generated = new(new XDocument(guarded.Xml), Checks, RequiresUid: true) };
+        return guarded;
     }
 
     /// <summary>Check the exact generated tasks after a round trip, ignoring only XML indentation.</summary>

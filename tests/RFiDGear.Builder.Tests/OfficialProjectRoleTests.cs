@@ -1,13 +1,71 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Xml.Linq;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
 
 internal static class OfficialProjectRoleTests
 {
+    private static TaskShellLibrary Shells() =>
+        TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));
+
+    internal static void PublishedJob()
+    {
+        static void Reject<T>(Func<FileStream> open) where T : Exception
+        {
+            try { using var unexpected = open(); }
+            catch (T) { return; }
+            throw new Exception("Unapproved archive opened.");
+        }
+
+        using var fixture = new OfficialProjectFixture(Shells(), "DF_KEY_AES", false);
+        var root = fixture.Build.ProjectDirectory;
+        var source = RfPrjArchive.LoadPrepared(Path.Combine(root, "Synthetic_Kodierung.rfPrj"));
+        var write = source.Tasks.First(t => TaskXml.Get(t, "SelectedTaskType") == "WriteData");
+        var job = OfficialBridgeCheckPlan.StartWithUidCheck(source.ManifestVersion);
+        TaskXml.SetCondition(job.Append(write), OfficialBridgeCheckPlan.UidTaskIndex, "NoError");
+        var path = Path.Combine(root, "jobs", "single.rfPrj");
+        byte[] digest;
+        using (var locked = RfPrjArchive.SaveNewLocked(path, job))
+        {
+            if (locked.CanWrite || locked.Position != 0) throw new Exception("Expected a fresh read handle.");
+            digest = SHA256.HashData(locked);
+            var tasks = RfPrjArchive.LoadPrepared(path).Tasks;
+            if (tasks.Count != 2 || TaskXml.Get(tasks[0], "SelectedTaskType") != "CheckUID" ||
+                TaskXml.Get(tasks[0], "SelectedUIDOfChip") != OfficialBridgeCheckPlan.ExpectedUidVariable ||
+                TaskXml.Get(tasks[1], "SelectedExecuteConditionTaskIndex") != "1" ||
+                TaskXml.Get(tasks[1], "SelectedExecuteConditionErrorLevel") != "NoError" ||
+                TaskXml.Get(tasks[1], "SelectedTaskType") != "WriteData")
+                throw new Exception("Guarded job did not survive serialization.");
+            if (OperatingSystem.IsWindows())
+                Reject<IOException>(() => File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite));
+        }
+        Reject<IOException>(() => RfPrjArchive.SaveNewLocked(path, source));
+        var original = File.ReadAllBytes(path);
+        if (!SHA256.HashData(original).SequenceEqual(digest) ||
+            Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Count() != 1)
+            throw new Exception("Publishing an existing job changed the job directory.");
+
+        void Change(Action<IReadOnlyList<XElement>> edit)
+        {
+            var changed = RfPrjArchive.LoadPrepared(path);
+            edit(changed.Tasks);
+            RfPrjArchive.Save(path, changed);
+            Reject<InvalidDataException>(() => RfPrjArchive.OpenVerified(path, digest));
+            File.WriteAllBytes(path, original);
+        }
+        Change(tasks => TaskXml.Set(tasks[0], "SelectedUIDOfChip", ""));
+        Change(tasks => TaskXml.SetCondition(tasks[1], null, "Empty"));
+        Change(tasks => TaskXml.Set(tasks[1], "SelectedTaskType", "ReadData"));
+        Change(tasks => TaskXml.Set(tasks[1], "DesfireDataFilePath", "another.hex"));
+        Change(tasks => tasks[1].Descendants("Reference").Single().Value = "job/" + Guid.NewGuid().ToString("N"));
+        using var restored = RfPrjArchive.OpenVerified(path, digest);
+        if (!SHA256.HashData(restored).SequenceEqual(digest)) throw new Exception("Unchanged job was lost.");
+    }
+
     internal static void Verify()
     {
-        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));
+        var shells = Shells();
         var missed = new List<string>();
         foreach (var extension in new[] { false, true })
         {

@@ -3,6 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RFiDGear.Builder.Tests" />
     <ProjectReference Include="..\RFiDGear.Builder.Core\RFiDGear.Builder.Core.csproj" />
   </ItemGroup>
 </Project>
