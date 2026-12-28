@@ -29,7 +29,7 @@ public static class OfficialHostContract
     // projects from the manifest, never from the operations declared in the host file.
     // With a source we also compare build modes and extension targets to the profiles.
     public static bool MatchesLayout(JsonObject manifest, JsonObject host, JsonObject reader,
-        string name, ProjectDefinition? project, ComposedProfiles? profiles, out bool coding)
+        string name, ProjectDefinition? project, ComposedProfiles? profiles, out bool coding, JsonObject? acceptance = null)
     {
         coding = true;
         if (manifest["hostContract"]?.GetValue<string>() != Id ||
@@ -70,6 +70,18 @@ public static class OfficialHostContract
         if (extension && profiles is not null)
             aids = CardOperationMode.SelectApplications(profiles, definition)
                 .Select(application => ProfileValidator.NormalizeAid(application.Id)).ToArray();
+        if (acceptance is not null)
+        {
+            if (acceptance["projectName"]?.GetValue<string>() != name ||
+                acceptance["generatedAt"]?.GetValue<string>() != time ||
+                acceptance["cardVerified"]?.GetValue<bool>() != false) return false;
+            if (project is not null)
+            {
+                var stamp = DateTime.ParseExact(time, "s", System.Globalization.CultureInfo.InvariantCulture);
+                var context = new ContractArtifactContext(project, profiles!, "", "", stamp);
+                if (!JsonNode.DeepEquals(acceptance, ContractArtifactFactory.BuildAcceptancePlan(context, coding))) return false;
+            }
+        }
         return JsonNode.DeepEquals(host, ContractArtifactFactory.BuildHostContract(definition, time)) &&
                JsonNode.DeepEquals(reader, ContractArtifactFactory.BuildReaderPlan(name, time, aids));
     }

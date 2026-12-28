@@ -193,7 +193,7 @@ public static class ContractArtifactFactory
         };
     }
 
-    private static JsonObject BuildAcceptancePlan(ContractArtifactContext context, bool coding)
+    internal static JsonObject BuildAcceptancePlan(ContractArtifactContext context, bool coding)
     {
         var applications = new JsonArray();
         foreach (var application in CardOperationMode.SelectApplications(context.Profiles, context.Project))

@@ -191,7 +191,7 @@ public static class ProjectPreflight
 
     // Older operational builds can lack the optional recognition pair. A partial new
     // build must not inherit that compatibility exception or claim a full inventory.
-    private static HashSet<string>? InspectHostLayout(string root, ProjectPreflightReport report, ProjectDefinition? project,
+    private static OfficialProjectTasks? InspectHostLayout(string root, ProjectPreflightReport report, ProjectDefinition? project,
         ComposedProfiles? profiles, out bool coding)
     {
         coding = true;
@@ -207,8 +207,9 @@ public static class ProjectPreflight
             var recognition = Read("card-recognition.plan.json");
             if (manifest?["hostContract"] is null && manifest?["schemaVersion"]?.GetValue<string>() != "2.0" &&
                 host?["schemaVersion"]?.GetValue<string>() != "2.0" && recognition?["schemaVersion"]?.GetValue<string>() != "2.0") return null;
-            if (manifest is null || host is null || recognition is null ||
-                !OfficialHostContract.MatchesLayout(manifest, host, recognition, report.ProjectName, project, profiles, out coding) ||
+            var acceptance = Read("acceptance.plan.json");
+            if (manifest is null || host is null || recognition is null || acceptance is null ||
+                !OfficialHostContract.MatchesLayout(manifest, host, recognition, report.ProjectName, project, profiles, out coding, acceptance) ||
                 File.Exists(Path.Combine(root, "coding.schema.json")) != coding ||
                 File.Exists(Path.Combine(root, report.ProjectName + "_CardRecognition_ReadOnly.rfPrj")))
                 throw new InvalidDataException();
@@ -218,16 +219,18 @@ public static class ProjectPreflight
             if (prepared.Length == 0 || !prepared.Order(StringComparer.Ordinal).SequenceEqual(names.Order(StringComparer.Ordinal)))
                 throw new InvalidDataException();
             report.Limitations.Add("Nur lokale Vorbereitung für das separate RFiDGear. Keine Karteninventur oder Freigabe zur Ausführung.");
+            return OfficialProjectTasks.FromLayout(list, recognition, acceptance, project, profiles);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
             InvalidDataException or JsonException or ArgumentException)
         {
             report.Issues.Add(new InspectionIssue("HOST_LAYOUT", "Die Dateien für das separate RFiDGear sind unvollständig oder widersprüchlich. Projekt in einem neuen Ordner bauen."));
         }
-        return new(StringComparer.Ordinal);
+        // An invalid separate-host layout must never fall back to legacy inspection.
+        return new OfficialProjectTasks();
     }
 
-    private static void InspectRfPrj(string root, string name, ProjectPreflightReport report, HashSet<string>? bindings)
+    private static void InspectRfPrj(string root, string name, ProjectPreflightReport report, OfficialProjectTasks? bindings)
     {
         var path = Path.Combine(root, name);
         var exists = File.Exists(path);
@@ -236,7 +239,7 @@ public static class ProjectPreflight
         try
         {
             var project = RfPrjArchive.Load(path);
-            if (bindings is not null) OfficialTaskBindings.Validate(project, bindings);
+            if (bindings is not null) bindings.Validate(root, name, project);
             else if (project.Tasks.Any(t => t.Element("KeyBindings") is not null))
                 throw new InvalidDataException("Schlüsselbindungen ohne passenden Vertrag für das Original.");
             var plaintextSecrets = RfPrjSecretProtection.FindPlaintextSecretElements(project);
