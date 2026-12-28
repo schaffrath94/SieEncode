@@ -26,17 +26,17 @@ internal static partial class OfficialBridgeLab
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             var shells = TaskShellLibrary.Load(Environment.GetEnvironmentVariable("SIEENCODE_INTEROP_SHELLS") ??
                 throw new InvalidOperationException());
-            using var fixture = new OfficialProjectFixture(shells, "DF_KEY_AES", flow.Extension);
+            using var vault = new OfficialBridgeVaultLab(root.FullName, extension: flow.Extension, codingShells: shells);
+            var fixture = vault.Coding ?? throw new InvalidOperationException();
             string project = fixture.Build.ProjectDirectory;
             var preflight = new CardPreflightService();
             preflight.Prepare(project, CardPreflightMode.Transport);
             preflight.Prepare(project, CardPreflightMode.Productive);
             var coding = new CodingSessionService();
-            using var prepared = coding.Prepare(coding.Load(project), new Dictionary<string, string>(),
+            using var prepared = coding.PrepareInSession(fixture.Session!, new Dictionary<string, string>(),
                 Directory.CreateDirectory(Path.Combine(project, "synthetic-logs")).FullName);
             coding.EnsurePreparedPayloads(prepared);
-            var metadata = OfficialBridgeCheckPlan.Create(fixture.Profiles.Compose(
-                fixture.Definition.Profiles.Base, fixture.Definition.Profiles.Customers), fixture.Definition).ForApprovedCard();
+            var metadata = vault.Plan;
             var payload = Path.Combine(project, "payloads", flow.Output);
             using var payloadLock = LockInput(payload);
             var expected = prepared.Payloads.Single().Bytes;
@@ -94,7 +94,7 @@ internal static partial class OfficialBridgeLab
                     }
 
                     stage = prefix + "-receipt";
-                    Require(used.Add(job.Revision) && used.Add(job.RequestId));
+                    Require(used.Add(job.Revision) && used.Add(job.RequestId) && vault.CanApprove());
                     string receipt = Path.Combine(receiptRoot, job.RequestId + ".json");
                     var correlation = OfficialBridgeReceipt.Capture(job);
                     SaveReceipt(receipt, correlation);
@@ -121,8 +121,8 @@ internal static partial class OfficialBridgeLab
                             allowed = job.TryConfirmRequest(session, Digest(archive), request, binding =>
                             {
                                 Require(MatchesInput(payload, expected));
-                                if (scenario == "flow-denied" && step.IsPayloadWrite ||
-                                    scenario == "flow-revoked" && binding.Slot == "desfire.app.new")
+                                if (scenario == "flow-revoked" && binding.Slot == "desfire.app.new") vault.Revoke();
+                                if (!vault.CanApprove() || scenario == "flow-denied" && step.IsPayloadWrite)
                                 {
                                     refused = true;
                                     return false;
@@ -159,6 +159,7 @@ internal static partial class OfficialBridgeLab
                         }
                         return scenario;
                     }
+                    Require(vault.CanApprove());
                     previous = job.ResultSequence;
                     if (step.ExpectAbsent)
                     {
@@ -197,28 +198,23 @@ internal static partial class OfficialBridgeLab
                     expectTaskCount = check.TaskCount, variables = RunVariables(check, "match")
                 }));
                 Require(used.Add(check.RunId!));
-                var app = fixture.Definition.Productive.ApplicationKeys[flow.Aid.ToString("X6", CultureInfo.InvariantCulture)];
-                var key = Convert.FromHexString(app[0]);
-                try
+                var metaResult = await client.LookupAsync(check.RequestId,
+                    request => client.Resolve(check, Digest(metaLock), request, vault, "match"));
+                Require(metaResult.GetProperty("result").GetProperty("resultSeq").GetInt64() > previous);
+                var report = OfficialBridgeReadback.Assess(check, session.Instance, Digest(metaLock), metaResult);
+                if (report.Verdict != BridgeCheckVerdict.Matched)
+                    stage += "-" + report.Verdict + "-" + check.ConfirmedRequests + OutcomeShape(metaResult);
+                Require(report.Tasks.Count == 3 && report.Tasks[2].Fields.Count == 7);
+                if (scenario == "flow-metadata")
                 {
-                    var result = await client.LookupAsync(check.RequestId,
-                        request => client.Resolve(check, Digest(metaLock), request, null, "match", key));
-                    Require(result.GetProperty("result").GetProperty("resultSeq").GetInt64() > previous);
-                    var report = OfficialBridgeReadback.Assess(check, session.Instance, Digest(metaLock), result);
-                    if (report.Verdict != BridgeCheckVerdict.Matched)
-                        stage += "-" + report.Verdict + "-" + check.ConfirmedRequests + OutcomeShape(result);
-                    Require(report.Tasks.Count == 3 && report.Tasks[2].Fields.Count == 7);
-                    if (scenario == "flow-metadata")
-                    {
-                        Require(report.Verdict == BridgeCheckVerdict.Different);
-                        return scenario;
-                    }
-                    Require(report.Verdict == BridgeCheckVerdict.Matched);
-                    return "complete";
+                    Require(report.Verdict == BridgeCheckVerdict.Different);
+                    return scenario;
                 }
-                finally { CryptographicOperations.ZeroMemory(key); }
+                Require(report.Verdict == BridgeCheckVerdict.Matched);
+                return "complete";
             }, timeout.Token);
             stage = "terminal";
+            Require(vault.RefusedAfterUpdate == (scenario == "flow-revoked"));
             Require(stopped == (scenario is "flow-new" or "flow-prepared" or "flow-extend" ? "complete" : scenario));
             Console.WriteLine("PASS synthetic coding flow");
             return 0;
@@ -313,7 +309,7 @@ internal static partial class OfficialBridgeLab
         }
     }
 
-    // Only the random, in-memory fixture, never a project path, local key library or operating-system store.
+    // Only the explicitly resolved, version-pinned test library. Never a local operator or customer vault.
     private static byte[] ResolveTestSlot(ProjectDefinition project, SyntheticCodingFlow flow, Step step, OfficialTaskBinding binding)
     {
         Require(binding.ApplicationId == 0 || binding.ApplicationId == flow.Aid);

@@ -120,6 +120,27 @@ internal static partial class OfficialBridgeRunTests
         throw new Exception("Invalid lab input accepted.");
     }
 
+    internal static void CodingLibrary()
+    {
+        var folder = Directory.CreateTempSubdirectory("SieEncode-Coding-Vault-");
+        try
+        {
+            var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
+                "..", "..", "..", "assets", "task-shells")));
+            using var vault = new OfficialBridgeVaultLab(folder.FullName, codingShells: shells);
+            var project = vault.Coding ?? throw new InvalidDataException();
+            var session = project.Session ?? throw new InvalidDataException();
+            Require(vault.CanApprove() && session.CheckCurrent().Status == "OK");
+            var service = new CodingSessionService();
+            using var prepared = service.PrepareInSession(session, new Dictionary<string, string>(), folder.FullName);
+            service.EnsurePreparedPayloads(prepared);
+            Require(vault.CanApprove() && session.CheckCurrent().Status == "OK");
+            File.AppendAllText(project.Source, " ");
+            Require(!vault.CanApprove() && session.CheckCurrent().Issues.Single().Code == "SESSION_CHANGED");
+        }
+        finally { if (folder.Exists && folder.LinkTarget is null) folder.Delete(recursive: true); }
+    }
+
     internal static void Vault()
     {
         var folder = Directory.CreateTempSubdirectory("SieEncode-Read-Vault-");

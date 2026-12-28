@@ -17,9 +17,10 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     private readonly Dictionary<string, byte[]> selected = new(StringComparer.Ordinal);
     internal bool RefusedAfterUpdate { get; private set; }
     internal OfficialBridgeCheckPlan Plan { get; }
+    internal OfficialProjectFixture? Coding { get; }
 
     internal OfficialBridgeVaultLab(string directory, bool multiple = false, bool extension = false,
-        bool different = false, bool transportCardOnly = false)
+        bool different = false, bool transportCardOnly = false, TaskShellLibrary? codingShells = null)
     {
         var now = DateTimeOffset.UtcNow;
         device = new CertificateRequest("CN=Synthetic Read Lab", member, HashAlgorithmName.SHA256,
@@ -44,6 +45,73 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         trust.Enroll(authority, OfflineGroupTrustStore.AdministratorFingerprint(authority),
             OfflineGroupPolicyService.Sign(policy, administrator));
 
+        var (draft, profiles) = codingShells is null
+            ? MetadataDraft(multiple, extension, different)
+            : OfficialProjectFixture.Draft("DF_KEY_AES", extension, coding: true);
+        var entries = new List<KeyLibraryEntry>();
+        var secrets = new List<KeyLibrarySecret>();
+        var bindings = new List<ProjectKeyLibraryBinding>();
+        foreach (var (slot, algorithm) in ProjectKeyLibraryResolution.RequiredSlots(draft, profiles))
+        {
+            var id = Guid.NewGuid();
+            var address = new KeyLibraryAddress(id, 1);
+            entries.Add(new(customer, id, 1, slot, algorithm, slot, "Lab", KeyLibraryContracts.Active));
+            var random = RandomNumberGenerator.GetBytes(algorithm == "DF_KEY_3K3DES" ? 24 : 16);
+            try { secrets.Add(new(address, Convert.ToHexString(random))); }
+            finally { CryptographicOperations.ZeroMemory(random); }
+            bindings.Add(new(slot, address));
+        }
+        var snapshot = new KeyLibrarySnapshot(library, 1, entries.ToArray());
+        var payload = new KeyLibraryVaultPayload(snapshot, secrets.ToArray());
+        var authorization = KeyLibraryMutationAuthorization.Sign(KeyLibraryMutationAuthorization.Prepare(
+            "create", library, Group, trust.LoadOffline().Checkpoint, FileRevision.Missing, payload), administrator);
+        KeyLibraryVaultStore.Create(path, payload, trust, Group, [device], now, authorization);
+        ProfileBindingService.BindCurrent(draft, profiles);
+        var bound = ProjectKeyLibraryResolution.Bind(draft, profiles, snapshot, customer, bindings);
+        ProfileBindingService.EnsureBuildCompatible(bound, profiles);
+        Plan = transportCardOnly ? OfficialBridgeCheckPlan.CreateCardAuthentication(bound.Transport.PiccKey.Type).ForApprovedCard()
+            : OfficialBridgeCheckPlan.CreateForBoundProject(profiles, bound);
+
+        var opened = ProjectKeyLibrarySession.Resolve(bound, profiles, path, trust, Group, device, now);
+        basis = opened.Basis;
+        if (codingShells is not null)
+        {
+            Coding = new OfficialProjectFixture(codingShells, (opened.Hydrated, profiles), bound);
+            var stored = File.ReadAllText(Coding.Source);
+            if (secrets.Any(secret => stored.Contains(secret.HexValue, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Test project contains material from the library.");
+            var storedProject = ProjectJson.Load(Coding.Source);
+            ProjectKeyLibraryResolution.EnsureSafeStoredProject(storedProject);
+            if (storedProject.Project.KeyLibrary?.LibraryId != library ||
+                storedProject.Project.KeyLibrary.Bindings.Length != bindings.Count)
+                throw new InvalidDataException("Test project lost its versioned references.");
+        }
+        var encrypted = File.ReadAllText(path);
+        var projection = string.Concat(Plan.Project.Tasks.Select(task => task.ToString()));
+        if (secrets.Any(s => encrypted.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase) ||
+                projection.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Exposed test material.");
+        // A separate plan selects a single lab PICC transport binding. Never mix that
+        // with productive application slots or include existing apps in an extension.
+        foreach (var group in Plan.Checks.GroupBy(check => check.ApplicationId))
+        {
+            if (transportCardOnly != (group.Key == "000000") ||
+                transportCardOnly && group.Single().TaskType != "AuthenticateApplication") throw new InvalidDataException();
+            var slot = transportCardOnly ? ProjectKeyLibraryResolution.TransportPicc :
+                ProjectKeyLibraryResolution.ProductiveApplication(group.Key, OfficialBridgeCheckPlan.KeyNumber);
+            var address = bindings.Single(b => b.Slot == slot).Key;
+            var expected = entries.Single(e => e.KeyId == address.KeyId && e.Version == address.Version);
+            var hex = transportCardOnly ? opened.Hydrated.Transport.PiccKey.Value :
+                opened.Hydrated.Productive.ApplicationKeys[group.Key][OfficialBridgeCheckPlan.KeyNumber];
+            if (group.Any(check => check.Algorithm != expected.KeyType) ||
+                hex != secrets.Single(s => s.Key == address).HexValue)
+                throw new InvalidDataException("Incorrect test material.");
+            selected.Add(group.Key, Convert.FromHexString(hex));
+        }
+    }
+
+    private static (ProjectDefinition Project, ProfileLibrary Profiles) MetadataDraft(bool multiple, bool extension, bool different)
+    {
         var second = OfficialBridgeLab.Application();
         second.Id = "040506";
         var extra = OfficialBridgeLab.Application().Files.Single();
@@ -72,54 +140,7 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         };
         if (extension) draft.Project.CardMode = CardOperationMode.ExtendExisting;
         draft.Productive.PiccKey.Type = draft.Transport.PiccKey.Type = "DF_KEY_AES";
-        var entries = new List<KeyLibraryEntry>();
-        var secrets = new List<KeyLibrarySecret>();
-        var bindings = new List<ProjectKeyLibraryBinding>();
-        foreach (var (slot, algorithm) in ProjectKeyLibraryResolution.RequiredSlots(draft, profiles))
-        {
-            var id = Guid.NewGuid();
-            var address = new KeyLibraryAddress(id, 1);
-            entries.Add(new(customer, id, 1, slot, algorithm, slot, "Lab", KeyLibraryContracts.Active));
-            var random = RandomNumberGenerator.GetBytes(algorithm == "DF_KEY_3K3DES" ? 24 : 16);
-            try { secrets.Add(new(address, Convert.ToHexString(random))); }
-            finally { CryptographicOperations.ZeroMemory(random); }
-            bindings.Add(new(slot, address));
-        }
-        var snapshot = new KeyLibrarySnapshot(library, 1, entries.ToArray());
-        var payload = new KeyLibraryVaultPayload(snapshot, secrets.ToArray());
-        var authorization = KeyLibraryMutationAuthorization.Sign(KeyLibraryMutationAuthorization.Prepare(
-            "create", library, Group, trust.LoadOffline().Checkpoint, FileRevision.Missing, payload), administrator);
-        KeyLibraryVaultStore.Create(path, payload, trust, Group, [device], now, authorization);
-        ProfileBindingService.BindCurrent(draft, profiles);
-        var bound = ProjectKeyLibraryResolution.Bind(draft, profiles, snapshot, customer, bindings);
-        ProfileBindingService.EnsureBuildCompatible(bound, profiles);
-        Plan = transportCardOnly ? OfficialBridgeCheckPlan.CreateCardAuthentication(bound.Transport.PiccKey.Type).ForApprovedCard()
-            : OfficialBridgeCheckPlan.CreateForBoundProject(profiles, bound);
-
-        var opened = ProjectKeyLibrarySession.Resolve(bound, profiles, path, trust, Group, device, now);
-        basis = opened.Basis;
-        var encrypted = File.ReadAllText(path);
-        var projection = string.Concat(Plan.Project.Tasks.Select(task => task.ToString()));
-        if (secrets.Any(s => encrypted.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase) ||
-                projection.Contains(s.HexValue, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("Exposed test material.");
-        // A separate plan selects a single lab PICC transport binding. Never mix that
-        // with productive application slots or include existing apps in an extension.
-        foreach (var group in Plan.Checks.GroupBy(check => check.ApplicationId))
-        {
-            if (transportCardOnly != (group.Key == "000000") ||
-                transportCardOnly && group.Single().TaskType != "AuthenticateApplication") throw new InvalidDataException();
-            var slot = transportCardOnly ? ProjectKeyLibraryResolution.TransportPicc :
-                ProjectKeyLibraryResolution.ProductiveApplication(group.Key, OfficialBridgeCheckPlan.KeyNumber);
-            var address = bindings.Single(b => b.Slot == slot).Key;
-            var expected = entries.Single(e => e.KeyId == address.KeyId && e.Version == address.Version);
-            var hex = transportCardOnly ? opened.Hydrated.Transport.PiccKey.Value :
-                opened.Hydrated.Productive.ApplicationKeys[group.Key][OfficialBridgeCheckPlan.KeyNumber];
-            if (group.Any(check => check.Algorithm != expected.KeyType) ||
-                hex != secrets.Single(s => s.Key == address).HexValue)
-                throw new InvalidDataException("Incorrect test material.");
-            selected.Add(group.Key, Convert.FromHexString(hex));
-        }
+        return (draft, profiles);
     }
 
     private bool updated;
@@ -134,6 +155,11 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     internal bool CanApprove()
     {
         if (RefusedAfterUpdate) return false;
+        if (Coding is not null && Coding.Session?.CheckCurrent().Status != "OK")
+        {
+            RefusedAfterUpdate = true;
+            return false;
+        }
         try { ProjectKeyLibrarySession.RequireCurrent(basis, path, trust, device, DateTimeOffset.UtcNow); }
         catch (InvalidOperationException) when (updated)
         {
@@ -159,6 +185,7 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     {
         foreach (var value in selected.Values) CryptographicOperations.ZeroMemory(value);
         selected.Clear();
+        Coding?.Dispose();
         device.Dispose();
         member.Dispose();
         administrator.Dispose();
