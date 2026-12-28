@@ -73,6 +73,10 @@ internal static partial class OfficialBridgeRunTests
         Change("unknown state version", state.ToJsonString());
         Change("ambiguous state", "{\"State\":\"NotPrepared\"," + originalState[1..]);
 
+        state["SchemaVersion"] = "1.0";
+        state["Outputs"] = null;
+        Change("missing outputs", state.ToJsonString());
+
         using var second = new OfficialProjectFixture(shells, "DF_KEY_AES", false);
         var other = second.Build.ProjectDirectory;
         using var independent = service.Prepare(service.Load(other), new Dictionary<string, string>(), other);
@@ -99,6 +103,59 @@ internal static partial class OfficialBridgeRunTests
             File.Exists(Path.Combine(root, original)) || !File.Exists(unrelated) || File.ReadAllText(unrelated) != "keep")
             missed.Add("cleanup followed edited destination");
         if (missed.Count != 0) throw new Exception("Preparation error: " + string.Join(", ", missed));
+    }
+
+    internal static void WorkspaceInterruption()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
+            "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, "DF_KEY_AES", false);
+        var directory = sample.Build.ProjectDirectory;
+        var service = new CodingSessionService();
+        var definition = service.Load(directory);
+        var folder = Path.Combine(directory, "payloads");
+        var marker = Path.Combine(folder, PayloadPreparationStateService.StateFileName);
+        var output = Path.Combine(folder, PayloadEngine.CheckedOutputs(definition.Profiles.Applications).Single());
+        var missed = new List<string>();
+        PreparedCodingSession Prepare() => service.Prepare(definition, new Dictionary<string, string>(), directory);
+        static void ExpectIoError(Action operation)
+        {
+            try { operation(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+            throw new Exception("Synthetic file reservation was ignored.");
+        }
+        bool Blocked(bool dataMayRemain)
+        {
+            var state = JsonNode.Parse(File.ReadAllText(marker))!;
+            return state["State"]!.GetValue<string>() == "NotPrepared" &&
+                state["ContainsCardData"]!.GetValue<bool>() == dataMayRemain && state["PreparedAt"] is null;
+        }
+
+        // Force a failure after writing the payload and before declaring it ready.
+        var reserved = Directory.CreateDirectory(Path.Combine(directory, CodingSessionService.LastCodingFile));
+        ExpectIoError(() => { using var unexpected = Prepare(); });
+        if (File.Exists(output) || !Blocked(false)) missed.Add("interrupted preparation left output");
+        reserved.Delete();
+
+        if (OperatingSystem.IsWindows())
+            foreach (var target in new[] { marker, output })
+            {
+                using var session = Prepare();
+                var copy = session with { };
+                using (var held = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    ExpectIoError(() => service.InvalidatePreparedPayloads(session, "synthetic"));
+                Require(File.Exists(output));
+                if (target == output && !Blocked(true)) missed.Add("locked output remained ready");
+                try { service.EnsurePreparedPayloads(copy); missed.Add("interrupted cleanup could be reused"); }
+                catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException) { }
+                service.InvalidatePreparedPayloads(session, "retry cleanup");
+                Require(!File.Exists(output) && Blocked(false));
+            }
+        using var fresh = Prepare();
+        service.EnsurePreparedPayloads(fresh);
+        service.InvalidatePreparedPayloads(fresh, "test complete");
+        Require(!File.Exists(output) && Blocked(false) && !Directory.EnumerateFiles(folder, "*.tmp-*").Any());
+        if (missed.Count != 0) throw new Exception("Cleanup error: " + string.Join(", ", missed));
     }
 
     internal static void IndependentReport()
@@ -208,6 +265,13 @@ internal static partial class OfficialBridgeRunTests
                 Change(last, "SelectedExecuteConditionErrorLevel", "Empty");
                 Change(last, "FileSizeCurrent", "8");
                 Change(last, "OverwriteReadDataFileOnRead", "false");
+                var destinations = prepared.Definition.Profiles.Applications.SelectMany(a => a.Files)
+                    .Select(f => f.Coding!).Take(2).ToArray();
+                var (one, two) = (destinations[0].Output, destinations[1].Output);
+                (destinations[0].Output, destinations[1].Output) = (two, one);
+                Reject(() => service.EnsurePreparedPayloads(prepared));
+                (destinations[0].Output, destinations[1].Output) = (one, two);
+                service.EnsurePreparedPayloads(prepared);
                 var reordered = prepared.Payloads.Reverse().ToArray();
                 Reject(() => service.EnsurePreparedPayloads(prepared with { Payloads = reordered }));
                 Reject(() => service.EnsurePreparedPayloads(prepared with { Expectations = prepared.Expectations.Reverse().ToArray() }));

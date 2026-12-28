@@ -35,7 +35,7 @@ public sealed class PayloadPreparationStateService
     }
 
     internal PayloadInvalidationResult InvalidateUnderHeldLease(PreparedCodingSession session, string reason) =>
-        Clear(session.Definition.ProjectDirectory, session.RequireOwnedOutputs(), reason);
+        Clear(session.Definition.ProjectDirectory, session.RequireOwnedOutputs(forCleanup: true), reason);
 
     private static PayloadInvalidationResult Clear(string projectDirectory, IReadOnlyList<string> outputs, string reason)
     {
@@ -43,17 +43,34 @@ public sealed class PayloadPreparationStateService
         // Resolve every destination before touching a previous preparation.
         var paths = outputs.Select(output => SafeOutput(payloadRoot, output)).ToArray();
         Directory.CreateDirectory(payloadRoot);
-        var removed = 0;
-        foreach (var path in paths)
-        {
-            if (!File.Exists(path)) continue;
-            File.Delete(path);
-            removed++;
-        }
+        var existing = paths.Where(IsPresent).ToArray();
+        if (existing.Length != 0) MarkPending(payloadRoot, outputs);
+        foreach (var path in existing) File.Delete(path);
+        if (paths.Any(IsPresent))
+            throw new IOException("Die vorbereiteten Nutzdaten konnten nicht vollständig entfernt werden.");
         var state = new PayloadPreparationState("1.0", "NotPrepared", DateTimeOffset.Now, null, outputs, false,
             string.IsNullOrWhiteSpace(reason) ? "Neue Kartendaten wurden noch nicht bewusst bereitgestellt." : reason);
         var statePath = WriteState(payloadRoot, state);
-        return new(state, removed, statePath);
+        return new(state, existing.Length, statePath);
+
+        static bool IsPresent(string path)
+        {
+            try { _ = File.GetAttributes(path); return true; }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        }
+    }
+
+    // Publish the blocked state before creating or deleting the first file.
+    // On interruption, remaining data must never be advertised as ready or absent.
+    private static void MarkPending(string root, IReadOnlyList<string> outputs) =>
+        WriteState(root, new("1.0", "NotPrepared", DateTimeOffset.Now, null, outputs, true,
+            "Vorbereitung oder Bereinigung unvollständig. Gesperrte Nutzdaten können noch vorhanden sein."));
+
+    internal void MarkPreparingUnderHeldLease(PreparedCodingSession session)
+    {
+        var outputs = session.RequireOwnedOutputs();
+        session.RequirePreparedValues();
+        MarkPending(PayloadRoot(session.Definition.ProjectDirectory), outputs);
     }
 
     internal PayloadPreparationState MarkPreparedUnderHeldLease(PreparedCodingSession session)

@@ -29,8 +29,13 @@ public sealed record PreparedCodingSession(
 {
     internal SecureOperationalSession? Owner { get; init; }
 
-    private readonly (CodingSessionDefinition Definition, DateTimeOffset At, WorkspaceLease Lease) origin =
-        (Definition, PreparedAt, WorkspaceLease);
+    // A record copy shares the lifetime of the original preparation. In-memory
+    // revocation must also work if Windows has locked the state file itself.
+    private sealed record Preparation(CodingSessionDefinition Definition, DateTimeOffset At, WorkspaceLease Lease)
+    {
+        internal volatile bool Revoked;
+    }
+    private readonly Preparation origin = new(Definition, PreparedAt, WorkspaceLease);
     private readonly IReadOnlyList<string> preparedOutputs = CaptureOutputs(Definition, Payloads);
 
     private static IReadOnlyList<string> CaptureOutputs(CodingSessionDefinition definition, IReadOnlyList<PayloadArtifact> payloads)
@@ -43,13 +48,15 @@ public sealed record PreparedCodingSession(
 
     // Cleanup must work even after the profile or the underlying data changed.
     // Never redirect it to a new definition, lease or list of filenames.
-    internal IReadOnlyList<string> RequireOwnedOutputs()
+    internal IReadOnlyList<string> RequireOwnedOutputs(bool forCleanup = false)
     {
         if (!origin.Lease.IsHeld)
             throw new InvalidOperationException("Die exklusive Kodiersitzung ist nicht mehr aktiv.");
         if (!ReferenceEquals(origin.Lease, WorkspaceLease) || !ReferenceEquals(origin.Definition, Definition) ||
             origin.At != PreparedAt || Path.GetFullPath(Definition.ProjectDirectory) != origin.Lease.Directory)
             throw new InvalidDataException("Die Vorbereitung gehört nicht zur aktiven Kodiersitzung.");
+        if (forCleanup) origin.Revoked = true;
+        else if (origin.Revoked) throw new InvalidDataException("Der vorbereitete Datensatz ist bereits gesperrt.");
         return preparedOutputs;
     }
 
@@ -222,14 +229,29 @@ public sealed class CodingSessionService
             Directory.CreateDirectory(SafeChild(definition.ProjectDirectory, definition.VerificationDirectory, "Verification-Ordner"));
             var expectations = CodingRunEvaluator.CaptureBaseline(definition.ProjectDirectory, definition.VerificationDirectory, payloads);
             var logSnapshot = logMonitor.Snapshot(logDirectory);
-            WritePayloads(definition.ProjectDirectory, payloads);
             var preparedAt = DateTimeOffset.Now;
-            WriteLastCoding(definition, normalizedCardValues, payloads, preparedAt, owner, workspaceLease);
-            WriteExpectedCard(definition, normalizedCardValues, payloads, preparedAt);
-            owner?.RequireCurrent();
             var result = new PreparedCodingSession(definition, preparedAt, payloads, expectations, taskMap, logSnapshot, workspaceLease)
                 { Owner = owner };
-            payloadState.MarkPreparedUnderHeldLease(result);
+            payloadState.MarkPreparingUnderHeldLease(result);
+            try
+            {
+                WritePayloads(definition.ProjectDirectory, payloads);
+                RequirePayloadFiles(result);
+                WriteLastCoding(definition, normalizedCardValues, payloads, preparedAt, owner, workspaceLease);
+                WriteExpectedCard(definition, normalizedCardValues, payloads, preparedAt);
+                owner?.RequireCurrent();
+                payloadState.MarkPreparedUnderHeldLease(result);
+            }
+            catch (Exception failure)
+            {
+                try { payloadState.InvalidateUnderHeldLease(result, "Vorbereitung abgebrochen. Datensatz erneut vorbereiten."); }
+                catch (Exception cleanup)
+                {
+                    throw new IOException("Vorbereitung abgebrochen. Gesperrte Nutzdaten konnten nicht vollständig entfernt werden.",
+                        new AggregateException(failure, cleanup));
+                }
+                throw;
+            }
             workspaceLease = null;
             return result;
         }
@@ -302,6 +324,11 @@ public sealed class CodingSessionService
     {
         ArgumentNullException.ThrowIfNull(session);
         payloadState.RequirePrepared(session);
+        RequirePayloadFiles(session);
+    }
+
+    private static void RequirePayloadFiles(PreparedCodingSession session)
+    {
         var root = Path.Combine(session.Definition.ProjectDirectory, "payloads");
         for (var i = 0; i < session.Payloads.Count; i++)
         {
