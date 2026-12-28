@@ -17,6 +17,8 @@
   No desktop executable, personal credential store or physical reader is used.
   On the reviewed source including #481, a second process also exercises
   upstream composition, extension discovery, WPF bindings and dialog selection.
+  A separate set checks ELATEC and PC/SC selection, DESFire and file settings
+  with fixed software fixtures. It does not certify a FEIG or ELATEC model.
   With -PublishedBundle and -DarkExe, replace four managed host assemblies
   only in the temporary test output with the verified v2.3.0 versions. A
   separate test checks the loaded files. All other dependencies and tests
@@ -197,29 +199,43 @@ try {
             $_.outcome -ne 'Passed' -or $_.testName -notlike 'RFiDGear.Tests.SieEncodeOriginalTests.*'
         }).Count) { throw 'Missing, skipped, unexpected or failed interoperability cases.' }
         if ($commit -eq $extensionRevision) {
-            # Run the reviewed upstream tests in a fresh testhost. Their MEF catalogs
-            # and extensions are local fixtures, never the installed extension folders.
-            $classes = [ordered]@{
+            # Only these reviewed classes. All reader traffic in this set is
+            # simulated or replaced by pure selection and comparison tests.
+            function Invoke-ReviewedOriginalCases {
+                param([string]$Label, [int]$Total, [System.Collections.IDictionary]$Classes)
+                $filter = ($Classes.Keys | ForEach-Object { "FullyQualifiedName~RFiDGear.Tests.$_." }) -join '|'
+                $check = $test + @('--no-build', '--no-restore', '--filter', $filter,
+                    '--logger', "trx;LogFileName=$Label.trx", '--results-directory', $lab)
+                & $sdk @check
+                if ($LASTEXITCODE) { throw "Original $Label regression test failed." }
+                [xml]$xml = Get-Content -LiteralPath (Join-Path $lab "$Label.trx") -Raw
+                $results = @($xml.TestRun.Results.UnitTestResult)
+                if ($results.Count -ne $Total -or @($results.testName | Sort-Object -Unique -CaseSensitive).Count -ne $Total -or
+                    @($results | Where-Object outcome -ne Passed).Count) { throw "Missing, skipped or failed $Label tests." }
+                foreach ($class in $Classes.Keys) {
+                    if (@($results | Where-Object testName -CLike "RFiDGear.Tests.$class.*").Count -ne $Classes[$class]) {
+                        throw "Unexpected test coverage for $class."
+                    }
+                }
+            }
+
+            # Fresh testhosts, no installed extension folders or HIL test assembly.
+            Invoke-ReviewedOriginalCases 'extensions' 45 ([ordered]@{
                 MefHelperTests = 5
                 MefHelperLoadingTests = 15
                 ViewModelLocatorTests = 10
                 DialogBehaviorGenericTypeTests = 15
-            }
-            $filter = ($classes.Keys | ForEach-Object { "FullyQualifiedName~RFiDGear.Tests.$_." }) -join '|'
-            $check = $test + @('--no-build', '--no-restore', '--filter', $filter,
-                '--logger', 'trx;LogFileName=extensions.trx', '--results-directory', $lab)
-            & $sdk @check
-            if ($LASTEXITCODE) { throw 'Original extension regression test failed.' }
-            [xml]$xml = Get-Content -LiteralPath (Join-Path $lab 'extensions.trx') -Raw
-            $results = @($xml.TestRun.Results.UnitTestResult)
-            if ($results.Count -ne 45 -or @($results.testName | Sort-Object -Unique).Count -ne 45 -or
-                @($results | Where-Object outcome -ne Passed).Count) { throw 'Missing, skipped or failed extension tests.' }
-            foreach ($class in $classes.Keys) {
-                if (@($results | Where-Object testName -CLike "RFiDGear.Tests.$class.*").Count -ne $classes[$class]) {
-                    throw "Unexpected test coverage for $class."
-                }
-            }
+            })
             "PASS 45/45 upstream extension and UI tests, upstream=$commit, installedExtensions=false, hardware=false"
+            Invoke-ReviewedOriginalCases 'readers' 199 ([ordered]@{
+                ElatecNetProviderTests = 16
+                'Reader.ElatecDesfireIsoNamesTests' = 41
+                PcscReaderChoiceTests = 40
+                'CardAccess.PcscCardTypeSelectorTests' = 23
+                'CardAccess.PcscCardAtrTests' = 29
+                DesfireFileSettingsCheckerTests = 50
+            })
+            "PASS 199/199 upstream ELATEC, PC/SC and file settings software tests, upstream=$commit, hardware=false"
         }
     }
     $changed = git -C $original status --porcelain --untracked-files=normal
