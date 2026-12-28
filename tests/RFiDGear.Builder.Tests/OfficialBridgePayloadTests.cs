@@ -105,6 +105,64 @@ internal static partial class OfficialBridgeRunTests
         if (missed.Count != 0) throw new Exception("Preparation error: " + string.Join(", ", missed));
     }
 
+    internal static void WorkspaceMarker()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("SieEncode-Status-");
+        try
+        {
+            var root = folder.FullName;
+            var path = Path.Combine(root, PayloadPreparationStateService.StateFileName);
+            var blocked = new PayloadPreparationState("1.0", "NotPrepared", DateTimeOffset.UtcNow, null,
+                ["sample.hex"], true, "synthetic");
+            File.WriteAllText(path, "initial");
+            FileStream Hold() => File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var waits = new List<int>();
+            using (var held = Hold())
+            {
+                try
+                {
+                    PayloadPreparationStateService.WriteState(root, blocked, waits.Add);
+                    throw new Exception("Persistent marker lock was ignored.");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                Require(waits.SequenceEqual([50, 150]) && File.ReadAllText(path) == "initial");
+                waits.Clear();
+                try
+                {
+                    PayloadPreparationStateService.WriteState(root,
+                        blocked with { State = "Prepared", PreparedAt = DateTimeOffset.UtcNow }, waits.Add);
+                    throw new Exception("A blocked preparation became ready.");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                Require(waits.Count == 0 && File.ReadAllText(path) == "initial");
+            }
+            using (var held = Hold())
+                PayloadPreparationStateService.WriteState(root, blocked, delay => { waits.Add(delay); held.Dispose(); });
+            Require(waits.Count is 1 or 2 && JsonNode.Parse(File.ReadAllText(path))!["State"]!.GetValue<string>() == "NotPrepared");
+
+            foreach (var changeSource in new[] { false, true })
+            {
+                File.WriteAllText(path, "before");
+                using var held = Hold();
+                try
+                {
+                    PayloadPreparationStateService.WriteState(root, blocked, _ =>
+                    {
+                        held.Dispose();
+                        var changed = changeSource ? Directory.EnumerateFiles(root, "*.tmp-*").Single() : path;
+                        File.WriteAllText(changed, "changed");
+                    });
+                    throw new Exception("Changed status accepted during rename.");
+                }
+                catch (ConcurrentFileChangeException) { }
+                Require(File.ReadAllText(path) == (changeSource ? "before" : "changed"));
+                Require(!Directory.EnumerateFiles(root, "*.tmp-*").Any());
+            }
+        }
+        finally { if (folder.Exists && folder.LinkTarget is null) folder.Delete(recursive: true); }
+    }
+
     internal static void WorkspaceInterruption()
     {
         var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",

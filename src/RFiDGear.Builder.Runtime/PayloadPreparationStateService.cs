@@ -1,4 +1,4 @@
-using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using RFiDGear.Builder.Core;
 
@@ -134,17 +134,49 @@ public sealed class PayloadPreparationStateService
             new("Das Payloadziel ist über eine Verknüpfung umgeleitet oder liegt außerhalb des Projektordners.");
     }
 
-    private static string WriteState(string payloadRoot, PayloadPreparationState state)
+    private static string WriteState(string payloadRoot, PayloadPreparationState state) =>
+        WriteState(payloadRoot, state, Thread.Sleep);
+
+    // Retry only the atomic publication of a blocked marker. A successful
+    // preparation must never be granted later by replaying a failed rename.
+    internal static string WriteState(string payloadRoot, PayloadPreparationState state, Action<int> wait)
     {
+        const int accessDenied = unchecked((int)0x80070005);
+        const int sharingViolation = unchecked((int)0x80070020);
         Directory.CreateDirectory(payloadRoot);
-        var path = Path.Combine(payloadRoot, StateFileName);
+        var path = SafeOutput(payloadRoot, StateFileName);
+        var previous = ConcurrentFileWriter.Capture(path);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(state, new JsonSerializerOptions { WriteIndented = true });
+        var proposed = new FileRevision(true, Convert.ToHexString(SHA256.HashData(bytes)));
         var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        var created = false;
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
-            File.Move(temporary, path, true);
-            return path;
+            using (var file = File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                file.Write(bytes);
+            }
+            for (var attempt = 0; ; attempt++)
+            {
+                if (ConcurrentFileWriter.Capture(SafeOutput(payloadRoot, StateFileName)) != previous ||
+                    ConcurrentFileWriter.Capture(SafeOutput(payloadRoot, Path.GetFileName(temporary))) != proposed)
+                    throw new ConcurrentFileChangeException(path);
+                try
+                {
+                    File.Move(temporary, path, overwrite: previous.Exists);
+                    created = false;
+                    return path;
+                }
+                catch (Exception ex) when (OperatingSystem.IsWindows() && attempt < 2 &&
+                    state is { State: "NotPrepared", PreparedAt: null } &&
+                    ex is IOException or UnauthorizedAccessException &&
+                    ex.HResult is accessDenied or sharingViolation)
+                {
+                    wait(attempt == 0 ? 50 : 150);
+                }
+            }
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        finally { if (created) File.Delete(temporary); }
     }
 }
