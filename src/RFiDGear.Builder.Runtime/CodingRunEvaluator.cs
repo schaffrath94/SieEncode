@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
 
@@ -51,16 +50,11 @@ public static class CodingRunEvaluator
         var matching = 0;
         foreach (var expectation in expectations)
         {
-            if (!File.Exists(expectation.Path)) { waiting.Add(expectation.Output); continue; }
-            var info = new FileInfo(expectation.Path);
-            if (info.LastWriteTimeUtc.Ticks <= expectation.BaselineLastWriteTicksUtc) { waiting.Add(expectation.Output); continue; }
-            byte[] actual;
-            try { actual = ReadHexFile(expectation.Path); }
-            catch (InvalidDataException) { waiting.Add(expectation.Output); continue; }
-            if (actual.Length != expectation.ExpectedBytes.Length) { waiting.Add(expectation.Output); continue; }
-            if (!actual.AsSpan().SequenceEqual(expectation.ExpectedBytes))
-                mismatches.Add($"{expectation.Output}: SOLL {Convert.ToHexString(expectation.ExpectedBytes)}, IST {Convert.ToHexString(actual)}");
-            else matching++;
+            var state = CompareHexFile(expectation.Path, expectation.ExpectedBytes.Length,
+                SHA256.HashData(expectation.ExpectedBytes), expectation.BaselineLastWriteTicksUtc);
+            if (state == ReadbackState.Matched) matching++;
+            else if (state == ReadbackState.Different) mismatches.Add(expectation.Output);
+            else waiting.Add(expectation.Output);
         }
         var verification = new CodingVerificationSummary(expectations.Count, matching, waiting.Count, mismatches.Count);
         var structuredFailure = structured.TerminalEvent == "TaskLoop.Failure"
@@ -83,10 +77,10 @@ public static class CodingRunEvaluator
         }
         if (signal.StrongFailure)
             return new CodingRunEvaluation(CodingRunState.Failed, signal.Summary, signal.Category, signal, task, structured, verification);
-        if (waiting.Count > 0)
-            return new CodingRunEvaluation(CodingRunState.Waiting, "Noch keine neue vollständige finale Verifikation für: " + string.Join(", ", waiting), "", signal, task, structured, verification);
         if (mismatches.Count > 0)
             return new CodingRunEvaluation(CodingRunState.Failed, "Readback-Abweichung: " + string.Join(" | ", mismatches), "Readback / Verifikation", signal, task, structured, verification);
+        if (waiting.Count > 0)
+            return new CodingRunEvaluation(CodingRunState.Waiting, "Noch keine neue vollständige finale Verifikation für: " + string.Join(", ", waiting), "", signal, task, structured, verification);
         return new CodingRunEvaluation(CodingRunState.Successful, "Alle finalen Verifikations-Reads wurden nach dem Lauf aktualisiert und entsprechen den erwarteten Payloads.", "", signal, task, structured, verification);
     }
 
@@ -102,11 +96,61 @@ public static class CodingRunEvaluator
         }).ToArray();
     }
 
-    private static byte[] ReadHexFile(string path)
+    internal enum ReadbackState { Unconfirmed, Matched, Different }
+
+    // One bounded, stable file. Studio's historical text files may contain ASCII
+    // whitespace. The reviewed bridge emits exactly two consecutive digits per byte.
+    // No original or expected content is returned in a diagnostic.
+    internal static ReadbackState CompareHexFile(string path, int length, ReadOnlySpan<byte> expectedDigest,
+        long baselineTicks = 0, bool contiguous = false)
     {
-        var compact = Regex.Replace(File.ReadAllText(path), @"\s", "");
-        if (compact.Length % 2 != 0 || !compact.All(Uri.IsHexDigit)) throw new InvalidDataException("Verification-Datei enthält kein gültiges Hexformat.");
-        try { return Convert.FromHexString(compact); }
-        catch (FormatException exception) { throw new InvalidDataException("Verification-Datei enthält kein gültiges Hexformat.", exception); }
+        if (length is < 1 or > 65535 || expectedDigest.Length != SHA256.HashSizeInBytes)
+            return ReadbackState.Unconfirmed;
+        try
+        {
+            if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                return ReadbackState.Unconfirmed;
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (File.GetLastWriteTimeUtc(input.SafeFileHandle).Ticks <= baselineTicks ||
+                input.Length < length * 2 || input.Length > (contiguous ? length * 2 : 8 * length + 16))
+                return ReadbackState.Unconfirmed;
+
+            var data = new byte[length];
+            try
+            {
+                int digits = 0;
+                if (!contiguous)
+                {
+                    if (input.ReadByte() == 0xEF)
+                    {
+                        if (input.ReadByte() != 0xBB || input.ReadByte() != 0xBF) return ReadbackState.Unconfirmed;
+                    }
+                    else input.Position = 0;
+                }
+                for (int c; (c = input.ReadByte()) != -1;)
+                {
+                    if (!contiguous && c is ' ' or '\r' or '\n' or '\t') continue;
+                    int nibble = c switch
+                    {
+                        >= '0' and <= '9' => c - '0',
+                        >= 'A' and <= 'F' => c - 'A' + 10,
+                        >= 'a' and <= 'f' => c - 'a' + 10,
+                        _ => -1
+                    };
+                    if (nibble < 0 || digits >= length * 2) return ReadbackState.Unconfirmed;
+                    if ((digits & 1) == 0) data[digits / 2] = (byte)(nibble << 4);
+                    else data[digits / 2] |= (byte)nibble;
+                    digits++;
+                }
+                if (digits != length * 2) return ReadbackState.Unconfirmed;
+                return CryptographicOperations.FixedTimeEquals(SHA256.HashData(data), expectedDigest)
+                    ? ReadbackState.Matched : ReadbackState.Different;
+            }
+            finally { CryptographicOperations.ZeroMemory(data); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return ReadbackState.Unconfirmed;
+        }
     }
 }

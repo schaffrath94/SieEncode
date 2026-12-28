@@ -111,6 +111,7 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge requires a separate successful UID outcome in single and approved runs", OfficialBridgeRunTests.UidEvidence),
     ("Official bridge readback requires all correlated outcomes and exact file evidence", OfficialBridgeRunTests.Evidence),
     ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
+    ("Official bridge correlates one UID-gated task, every binding and a single terminal result", OfficialBridgeRunTests.TaskCorrelation),
     ("Official bridge separates applications, algorithms and key references across a single run", OfficialBridgeRunTests.MultipleApplications),
     ("Official bridge reports only validated fields once and rejects stale or incomplete evidence", OfficialBridgeRunTests.Comparisons),
     ("Official bridge receipt after client loss distinguishes missing details without restoring authority", OfficialBridgeRunTests.LookupAfterLoss),
@@ -2784,6 +2785,21 @@ static void TestCodingRunEvaluation()
         File.WriteAllText(path, "FF 02"); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(2));
         var mismatch = CodingRunEvaluator.Evaluate([expectation], "");
         Assert(mismatch.State == CodingRunState.Failed && mismatch.FailureCategory == "Readback / Verifikation", "Readback-Abweichung wurde nicht als Fehler erkannt.");
+        Assert(!mismatch.Detail.Contains("0102") && !mismatch.Detail.Contains("FF02") &&
+            !mismatch.Detail.Contains("FF 02"), "Rücklesefehler darf keine Kartendaten enthalten.");
+        var partial = CodingRunEvaluator.Evaluate([expectation, expectation with
+            { Output = "missing.hex", Path = Path.Combine(directory, "missing.hex") }], "");
+        Assert(partial.State == CodingRunState.Failed && partial.Verification is { Mismatched: 1, Waiting: 1 },
+            "Eine festgestellte Abweichung darf nicht hinter einem fehlenden Rückleseergebnis verschwinden.");
+        foreach (var invalid in new[] { "01", "0102FF", "0X02", "01\u200B02", new string(' ', 128) + "0102" })
+        {
+            File.WriteAllText(path, invalid);
+            Assert(CodingRunEvaluator.Evaluate([expectation], "").State == CodingRunState.Waiting,
+                "Unvollständige oder ungültige Verifikation darf keinen Erfolg melden.");
+        }
+        File.WriteAllText(path, "01\r\n02", new System.Text.UTF8Encoding(true));
+        Assert(CodingRunEvaluator.Evaluate([expectation], "").State == CodingRunState.Successful,
+            "Textdateien mit UTF-8-Kennung und Zeilenumbruch bleiben lesbar.");
         File.WriteAllText(path, "01 02"); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(3));
         Assert(CodingRunEvaluator.Evaluate([expectation], "").State == CodingRunState.Successful, "Bytegleicher neuer Readback wurde nicht als Erfolg erkannt.");
         var taskMap = new[]

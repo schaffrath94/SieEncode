@@ -20,6 +20,9 @@ internal sealed record OfficialBridgeReceipt(
     internal static OfficialBridgeReceipt Capture(OfficialBridgeCheckRun job) =>
         new(job.RequestId, Digest(job.Instance), Digest(job.Revision), job.ArchiveSha256, job.TaskCount, job.Card is not null);
 
+    internal static OfficialBridgeReceipt Capture(OfficialBridgeTaskRun job) =>
+        new(job.RequestId, Digest(job.Instance), Digest(job.Revision), job.ArchiveSha256, OfficialBridgeTaskRun.TaskCount, false);
+
     // Keep host-supplied strings out of the local record. Digests do not authenticate the record.
     private static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static bool ValidDigest(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);

@@ -32,30 +32,8 @@ internal sealed class OfficialBridgeCheckRun
     internal OfficialBridgeCheckRun(OfficialBridgeProtocol.Session host, OfficialBridgeCheckPlan plan,
         string archiveSha256, string path, string uid, int typeCode, JsonElement loaded, JsonElement scan, JsonElement provider)
     {
-        if (!host.Status.IdleStatusObserved || !host.Status.RequiredCapabilitiesObserved ||
-            string.IsNullOrWhiteSpace(host.Instance) || string.IsNullOrWhiteSpace(host.ConnectionId) ||
-            archiveSha256.Length != 64 || !archiveSha256.All(Uri.IsHexDigit) ||
-            !Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(uid) || !uid.All(Uri.IsHexDigit) ||
-            !plan.RequiresUid || plan.Checks.Count == 0 || !plan.MatchesGeneratedProject(plan.Project))
-            throw Invalid();
-
-        OfficialBridgeProtocol.RejectDuplicates(loaded);
-        OfficialBridgeProtocol.RejectDuplicates(scan);
-        OfficialBridgeProtocol.RejectDuplicates(provider);
-        if (!string.Equals(loaded.GetProperty("path").GetString(), path, StringComparison.OrdinalIgnoreCase) ||
-            loaded.GetProperty("taskCount").GetInt32() != plan.TaskCount ||
-            provider.GetProperty("providerId").GetString() != OfficialBridgeCheckPlan.Provider ||
-            !provider.GetProperty("ownRunsOnly").GetBoolean())
-            throw Invalid();
-
-        var reader = scan.GetProperty("reader");
-        var cards = reader.GetProperty("credentials");
-        if (reader.GetProperty("state").GetString() != "ready" || !reader.GetProperty("hasCard").GetBoolean() ||
-            cards.GetArrayLength() != 1 || !cards[0].GetProperty("isPrimary").GetBoolean() ||
-            cards[0].GetProperty("typeCode").GetInt32() != typeCode || cards[0].GetProperty("uid").GetString() != uid)
-            throw Invalid();
-
-        Revision = RequiredId(loaded, "revision");
+        if (!plan.RequiresUid || plan.Checks.Count == 0 || !plan.MatchesGeneratedProject(plan.Project)) throw Invalid();
+        Revision = ValidateContext(host, plan.TaskCount, archiveSha256, path, uid, typeCode, loaded, scan, provider);
         Instance = host.Instance;
         ConnectionId = host.ConnectionId;
         ArchiveSha256 = archiveSha256;
@@ -72,16 +50,49 @@ internal sealed class OfficialBridgeCheckRun
         }
     }
 
+    internal static string ValidateContext(OfficialBridgeProtocol.Session host, int taskCount, string archiveSha256,
+        string path, string uid, int typeCode, JsonElement loaded, JsonElement scan, JsonElement provider)
+    {
+        if (!host.Status.IdleStatusObserved || !host.Status.RequiredCapabilitiesObserved ||
+            string.IsNullOrWhiteSpace(host.Instance) || string.IsNullOrWhiteSpace(host.ConnectionId) ||
+            archiveSha256.Length != 64 || !archiveSha256.All(Uri.IsHexDigit) ||
+            !Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(uid) || !uid.All(Uri.IsHexDigit) || taskCount < 2)
+            throw Invalid();
+
+        OfficialBridgeProtocol.RejectDuplicates(loaded);
+        OfficialBridgeProtocol.RejectDuplicates(scan);
+        OfficialBridgeProtocol.RejectDuplicates(provider);
+        if (!string.Equals(loaded.GetProperty("path").GetString(), path, StringComparison.OrdinalIgnoreCase) ||
+            loaded.GetProperty("taskCount").GetInt32() != taskCount ||
+            provider.GetProperty("providerId").GetString() != OfficialBridgeCheckPlan.Provider ||
+            !provider.GetProperty("ownRunsOnly").GetBoolean())
+            throw Invalid();
+
+        var reader = scan.GetProperty("reader");
+        var cards = reader.GetProperty("credentials");
+        if (reader.GetProperty("state").GetString() != "ready" || !reader.GetProperty("hasCard").GetBoolean() ||
+            cards.GetArrayLength() != 1 || !cards[0].GetProperty("isPrimary").GetBoolean() ||
+            cards[0].GetProperty("typeCode").GetInt32() != typeCode || cards[0].GetProperty("uid").GetString() != uid)
+            throw Invalid();
+
+        return RequiredId(loaded, "revision");
+    }
+
+    internal static string ConfirmSingleStart(JsonElement answer, string requestId)
+    {
+        OfficialBridgeProtocol.RejectDuplicates(answer);
+        if (answer.GetProperty("requestId").GetString() != requestId ||
+            answer.GetProperty("state").GetString() != "running" || answer.GetProperty("duplicate").GetBoolean())
+            throw Invalid();
+        return RequiredId(answer, "runId");
+    }
+
     internal void ConfirmStart(JsonElement answer)
     {
         // A missing or ambiguous acknowledgement never opens a key callback.
         if (closed || Card is not null || RunId is not null) { closed = true; throw Invalid(); }
         closed = true;
-        OfficialBridgeProtocol.RejectDuplicates(answer);
-        if (answer.GetProperty("requestId").GetString() != RequestId ||
-            answer.GetProperty("state").GetString() != "running" || answer.GetProperty("duplicate").GetBoolean())
-            throw Invalid();
-        singleRunId = RequiredId(answer, "runId");
+        singleRunId = ConfirmSingleStart(answer, RequestId);
         closed = false;
     }
 
