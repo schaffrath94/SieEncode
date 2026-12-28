@@ -215,6 +215,7 @@ internal static class KeyLibraryDisclosureTests
                 throw new Exception("Read-only cold verification missed audit records or created a restore.");
             Reject<CryptographicException>(() => CentralKeyLibraryBackupService.VerifyCold(cold.Directory,
                 cold.Reference with { ManifestSha256 = new string('0', 64) }));
+            cold = CheckWindowsPublication(cold, Directory.CreateDirectory(Path.Combine(directory, "publication")).FullName);
             var restoredCold = CentralKeyLibraryBackupService.RestoreIsolated(cold.Directory, coldRecovery,
                 cold.Reference, centralHead);
             var restoredState = Path.Combine(restoredCold.Directory, "central-state.json");
@@ -384,6 +385,67 @@ internal static class KeyLibraryDisclosureTests
             Reject<ConcurrentFileChangeException>(() => Manage(copy, false));
         }
         finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    private static CentralKeyLibraryBackupResult CheckWindowsPublication(
+        CentralKeyLibraryBackupResult cold, string workspace)
+    {
+        if (!OperatingSystem.IsWindows()) return cold;
+        var destination = Path.Combine(workspace, "published");
+        static FileStream Hold(string source) => File.Open(Path.Combine(source, "CENTRAL-BACKUP.json"),
+            FileMode.Open, FileAccess.Read, FileShare.Read);
+        void Move(CentralKeyLibraryBackupResult source, bool isolated, Action<int> wait) =>
+            CentralKeyLibraryBackupService.MovePreparedDirectory(source.Directory, destination,
+                (source.Reference, source.AuditCount), isolated, wait);
+
+        // A child handle without FILE_SHARE_DELETE blocks the parent rename on Windows.
+        // Control when it closes instead of racing a timer or injecting a fake move.
+        int waits = 0;
+        using (var held = Hold(cold.Directory))
+        {
+            Reject<IOException>(() => Move(cold, false, _ => waits++));
+            if (waits != 2 || Path.Exists(destination))
+                throw new Exception("A persistent Windows lock was not bounded or published a partial backup.");
+        }
+        var copy = CentralKeyLibraryBackupService.RestoreIsolated(cold.Directory, workspace,
+            cold.Reference, cold.Reference.Head);
+        using (var held = Hold(copy.Directory))
+            Reject<IOException>(() => Move(copy, true, _ =>
+            {
+                held.Dispose();
+                File.Delete(Path.Combine(copy.Directory, "NOT-ACTIVATED.json"));
+            }));
+        if (Path.Exists(destination) || File.Exists(Path.Combine(copy.Directory, "NOT-ACTIVATED.json")))
+            throw new Exception("Did not reject a restore after loss of the isolation marker.");
+        copy = CentralKeyLibraryBackupService.RestoreIsolated(cold.Directory, workspace,
+            cold.Reference, cold.Reference.Head);
+        using (var held = Hold(copy.Directory))
+            Reject<CryptographicException>(() => Move(copy, true, _ =>
+            {
+                held.Dispose();
+                File.AppendAllText(Path.Combine(copy.Directory, "CENTRAL-BACKUP.json"), " ");
+            }));
+        if (Path.Exists(destination)) throw new Exception("An altered recovery archive was published.");
+
+        copy = CentralKeyLibraryBackupService.RestoreIsolated(cold.Directory, workspace,
+            cold.Reference, cold.Reference.Head);
+        using (var held = Hold(copy.Directory))
+            Move(copy, true, _ => held.Dispose());
+        CentralKeyLibraryBackupService.RequireIsolatedMarker(destination, cold.Reference, cold.AuditCount);
+        if (Directory.Exists(copy.Directory) ||
+            CentralKeyLibraryBackupService.VerifyCold(destination, cold.Reference) != cold.AuditCount)
+            throw new Exception("Retry did not publish the exact verified restore.");
+        Reject<IOException>(() => Move(cold, false, _ => throw new Exception("Existing destination retried.")));
+        CentralKeyLibraryBackupService.RequireIsolatedMarker(destination, cold.Reference, cold.AuditCount);
+
+        destination = Path.Combine(Path.GetDirectoryName(cold.Directory)!, "backup");
+        using (var held = Hold(cold.Directory))
+            Move(cold, false, _ => held.Dispose());
+        if (Directory.Exists(cold.Directory) ||
+            CentralKeyLibraryBackupService.VerifyCold(destination, cold.Reference) != cold.AuditCount ||
+            Path.Exists(Path.Combine(destination, "NOT-ACTIVATED.json")))
+            throw new Exception("Retry did not publish the exact verified cold archive.");
+        return cold with { Directory = destination };
     }
 
     private static void Reject<T>(Action operation) where T : Exception

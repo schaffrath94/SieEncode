@@ -37,7 +37,7 @@ public static class CentralKeyLibraryBackupService
         center.VerifyBackupState(independentlyConfirmedHead, independentlyConfirmedAdministratorFingerprint);
         var sourceRevision = ConcurrentFileWriter.Capture(source);
         var originalAudit = CaptureAudit(source + ".audit");
-        return Publish(backupWorkspace, "central-backup-", staging =>
+        return Publish(backupWorkspace, isolated: false, staging =>
         {
             var state = Path.Combine(staging, StateName);
             var hash = CopyFile(source, state, MaximumStateBytes);
@@ -78,7 +78,7 @@ public static class CentralKeyLibraryBackupService
             throw new CryptographicException("Historischer Zentralstand darf nicht automatisch wieder in Betrieb gehen.");
         var source = Path.GetFullPath(backupDirectory);
         var (manifest, bytes) = ReadConfirmedManifest(source, independentlyConfirmed);
-        return Publish(recoveryWorkspace, "central-recovery-not-activated-", staging =>
+        return Publish(recoveryWorkspace, isolated: true, staging =>
         {
             var state = Path.Combine(staging, StateName);
             if (CopyFile(Path.Combine(source, StateName), state, MaximumStateBytes) != manifest.StateSha256)
@@ -223,24 +223,57 @@ public static class CentralKeyLibraryBackupService
         return ids.OrderBy(id => id, StringComparer.Ordinal).ToArray();
     }
 
-    private static CentralKeyLibraryBackupResult Publish(string workspace, string prefix,
+    private static CentralKeyLibraryBackupResult Publish(string workspace, bool isolated,
         Func<string, (CentralKeyLibraryBackupReference Reference, int Count)> prepare)
     {
         var root = Path.GetFullPath(workspace);
         RequireDirectory(root);
         var id = Guid.NewGuid().ToString("N");
         var staging = Path.Combine(root, ".central-pending-" + id);
+        var prefix = isolated ? "central-recovery-not-activated-" : "central-backup-";
         var destination = Path.Combine(root, prefix + id);
         Directory.CreateDirectory(staging);
         try
         {
             var result = prepare(staging);
-            Directory.Move(staging, destination);
+            MovePreparedDirectory(staging, destination, result, isolated, Thread.Sleep);
             return new(destination, result.Reference, result.Count);
         }
         finally
         {
             if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    internal static void MovePreparedDirectory(string staging, string destination,
+        (CentralKeyLibraryBackupReference Reference, int Count) prepared, bool isolated, Action<int> wait)
+    {
+        // Only retry this same-directory rename. A non-sharing child handle can
+        // cause ERROR_ACCESS_DENIED instead of ERROR_SHARING_VIOLATION on Windows.
+        // Never repeat capture, activation or a write to an existing destination.
+        const int accessDenied = unchecked((int)0x80070005);
+        const int sharingViolation = unchecked((int)0x80070020);
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(staging, destination);
+                return;
+            }
+            catch (IOException ex) when (OperatingSystem.IsWindows() && attempt < 2 &&
+                ex.HResult is accessDenied or sharingViolation &&
+                Directory.Exists(staging) && !Path.Exists(destination))
+            {
+                wait(attempt == 0 ? 50 : 150);
+                if (Path.Exists(destination)) throw;
+                RequireDirectory(Path.GetDirectoryName(staging)!);
+                RequireDirectory(staging);
+                RequireDirectory(Path.Combine(staging, StateName + ".audit"));
+                if (isolated) RequireIsolatedMarker(staging, prepared.Reference, prepared.Count);
+                if (VerifyCold(staging, prepared.Reference) != prepared.Count ||
+                    Directory.EnumerateFileSystemEntries(staging).Take(5).Count() != (isolated ? 4 : 3))
+                    throw new CryptographicException("Vorbereitete Sicherung wurde vor dem Verschieben verändert.");
+            }
         }
     }
 
