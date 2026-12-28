@@ -99,3 +99,57 @@ $badSuffix = Get-BridgeReadinessFromStatus -Lines @('main window: answersUnexpec
 Assert-True ($null -eq $badSuffix.uiResponsive) 'A partial status token must not match'
 
 Write-Output 'PASS: 16 synthetic bridge status scenarios; no RFiDGear process, card or reader used.'
+
+# Keep the diagnostic report independent of an installation and of the real sample client.
+if ($env:OS -eq 'Windows_NT') {
+    $diagnostic = Join-Path $PSScriptRoot 'Test-OfficialRFiDGearBridgeReadiness.ps1'
+    $parent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+    $leaf = 'SieEncode-Status-[' + [Guid]::NewGuid().ToString('N') + ']'
+    $work = [IO.Directory]::CreateDirectory((Join-Path $parent $leaf))
+    try {
+        $names = 'RFiDGear.exe','RFiDGear.dll','RFiDGear.Bridge.Contracts.dll','RFiDGear.Contracts.dll','RFiDGear.ExtensionSdk.dll'
+        $reportFile = Join-Path $work.FullName 'result.json'
+        $value = 1
+        foreach ($name in $names) {
+            [IO.File]::WriteAllBytes((Join-Path $work.FullName $name), [byte[]]@(1,2,$value++))
+        }
+        $json = & $diagnostic -RFiDGearDirectory $work.FullName -ReportPath $reportFile
+        $result = $json | ConvertFrom-Json
+        $listed = @($result.engine, $result.hostAssembly, $result.contract, $result.hostContracts, $result.extensionSdk)
+        Assert-True (($listed.file -join '|') -ceq ($names -join '|')) 'Report identifies apphost and four DLLs in a literal path'
+        Assert-True ($json -notlike '*SieEncode-Status-*' -and [IO.File]::ReadAllText($reportFile) -ceq $json) 'Report omits the private path'
+        Assert-True (!$result.fullInstallationVerified -and !$result.productiveBridgeApproved -and
+            !$result.productiveWritingApproved -and !$result.selectedFilesMatchPublishedHashes -and $null -eq $result.liveStatus) 'Synthetic files give no approval'
+        foreach ($entry in $listed) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $work.FullName $entry.file)).Hash
+            Assert-True ($hash -ceq $entry.sha256 -and !$entry.matchesPublishedHash -and !!$entry.signatureStatus) 'Each file has separate hash and signature evidence'
+        }
+        $hostPath = Join-Path $work.FullName 'RFiDGear.dll'
+        [IO.File]::WriteAllBytes($hostPath, [byte[]]@(1,2,99))
+        $changed = & $diagnostic -RFiDGearDirectory $work.FullName | ConvertFrom-Json
+        Assert-True ($changed.engine.sha256 -ceq $result.engine.sha256 -and
+            $changed.hostAssembly.sha256 -cne $result.hostAssembly.sha256) 'A same-length change in the host DLL remains visible'
+        $refused = $false
+        try { $null = & $diagnostic -RFiDGearDirectory $work.FullName -LiveStatus }
+        catch { $refused = $_.Exception.Message -like 'Unexpected RFiDGear files*' }
+        Assert-True $refused 'Unreviewed files cannot trigger a status client'
+        $refused = $false
+        try { $null = & $diagnostic -RFiDGearDirectory $work.FullName -ReportPath $reportFile }
+        catch { $refused = $_.Exception.Message -like 'Der Bericht existiert bereits*' }
+        Assert-True ($refused -and [IO.File]::ReadAllText($reportFile) -ceq $json) 'Existing evidence is preserved'
+        [IO.File]::Delete($hostPath)
+        $refused = $false
+        try { $null = & $diagnostic -RFiDGearDirectory $work.FullName }
+        catch { $refused = $_.Exception.Message -ceq 'Required RFiDGear file missing: RFiDGear.dll' }
+        Assert-True $refused 'Missing host assembly is rejected'
+        Write-Output 'PASS: offline readiness report, five binaries, hash change, missing DLL, live refusal and evidence preservation.'
+    }
+    finally {
+        $work.Refresh()
+        if ($work.Exists -and $work.Parent.FullName -eq $parent -and $work.Name -ceq $leaf -and
+            !($work.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+            (Resolve-Path -LiteralPath $work.FullName).Path -eq $work.FullName) {
+            Remove-Item -LiteralPath $work.FullName -Recurse -Force
+        }
+    }
+}

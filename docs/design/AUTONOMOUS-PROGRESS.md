@@ -1,5 +1,52 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Dateiabgleich und Signatur getrennt prüfen
+
+Der [Windows-Lauf auf GitHub](https://github.com/schaffrath94/SieEncode/actions/runs/52197995060)
+bestätigte den gepushten Studio-Stand [c6363c8](https://github.com/schaffrath94/SieEncode/commit/c6363c8d90cd664666b5347d9a992b568896a34e).
+Die nachfolgende Ergänzung betrifft die eigenständige Diagnose
+und deren Tests. Am Studio-Installer wurde dafür nichts geändert.
+
+### Ergebnis am Prüfplatz
+
+- Das [veröffentlichte Original-Setup 2.3.0](https://github.com/c3rebro/RFiDGear/releases/tag/v2.3.0)
+  hat eine Authenticode-Signatur mit Zeitstempel. Windows meldete
+  `UnknownError` mit einem nicht vertrauenswürdigen Stammzertifikat,
+  auch im normalen Benutzerkontext. Die SHA-256 des öffentlichen
+  Signaturzertifikats ist `B34A7CDAA9BBF90876404E6492996D0FC95529925AD6BE334E0619DBEFDFD73B`.
+- Für die eingebettete MSI, `RFiDGear.exe`, `RFiDGear.dll`,
+  `RFiDGear.Bridge.Contracts.dll`, `RFiDGear.Contracts.dll` und
+  `RFiDGear.ExtensionSdk.dll` meldete Windows `NotSigned`. Alle fünf
+  Programmdateien entsprachen den erwarteten SHA-256-Werten aus dem
+  [Paketvergleich](RFIDGEAR-230-2026-12-28.md).
+- Es wurde kein Zertifikat installiert. Der Dateivergleich belegt die
+  Übereinstimmung mit der geprüften Ausgabe. Für die Vertrauensprüfung
+  des Herausgebers ist die Signaturkette gesondert zu klären. Siehe
+  [Microsoft zu Authenticode](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode)
+  und [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature).
+  Die produktive Schlüsselauskunft bleibt gesperrt.
+
+### Kurze Diagnose ohne Programmstart
+
+```powershell
+$ordner = Join-Path $env:ProgramFiles 'Messgeraetetechnik Hansen/RFiDGear'
+./tools/Test-OfficialRFiDGearBridgeReadiness.ps1 -RFiDGearDirectory $ordner
+```
+
+Die Ausgabe nennt den Hashvergleich und den Windows-Signaturstatus je Datei.
+`selectedFilesMatchPublishedHashes` bezieht sich ausschließlich auf fünf
+Dateien. Für die vollständige Prüfung aller 149 Dateien und der
+Erweiterungsordner die [Studio-Prüfung](RFIDGEAR-230-2026-12-28.md#nachvollziehen)
+verwenden. Die Diagnose allein bestätigt keine installierte Ausgabe,
+keinen Antwortgeber und keine Karteneignung.
+
+Mit PowerShell 7 und Windows PowerShell 5.1 bestanden die 16 synthetischen
+Statusfälle und die neuen Prüfungen. Darunter waren eine fehlende
+Programm-DLL, eine Änderung bei gleicher Länge und unveränderter EXE,
+ein Pfad mit eckigen Klammern, die Ablehnung der optionalen Live-Abfrage
+bei abweichendem Hash und der Schutz eines bereits gespeicherten
+Berichts. Kein Start des Originalprogramms durch diese Prüfläufe.
+
 ## 28.12.2026 · Studio mit separat installiertem RFiDGear 2.3.0
 
 **Entwicklung, keine Weitergabe.** Maßgeblich sind [Paket und Verbindung](RFIDGEAR-230-2026-12-28.md),
