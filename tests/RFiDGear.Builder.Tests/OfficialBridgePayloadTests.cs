@@ -42,6 +42,65 @@ internal static partial class OfficialBridgeRunTests
         Require(ProjectContractValidator.Validate(sample.Definition, sample.Profiles).Any(issue => issue.Code == "CODING_OUTPUT"));
     }
 
+    internal static void PreparedWorkspace()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
+            "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, "DF_KEY_AES", false);
+        var directory = sample.Build.ProjectDirectory;
+        var service = new CodingSessionService();
+        var missed = new List<string>();
+        void Refuse(string label, Action operation)
+        {
+            try { operation(); }
+            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException) { return; }
+            missed.Add(label);
+        }
+
+        using var first = service.Prepare(service.Load(directory), new Dictionary<string, string>(), directory);
+        service.EnsurePreparedPayloads(first);
+        var root = Path.Combine(directory, "payloads");
+        var marker = Path.Combine(root, PayloadPreparationStateService.StateFileName);
+        var originalState = File.ReadAllText(marker);
+        void Change(string label, string json)
+        {
+            File.WriteAllText(marker, json);
+            try { Refuse(label, () => service.EnsurePreparedPayloads(first)); }
+            finally { File.WriteAllText(marker, originalState); }
+        }
+        var state = JsonNode.Parse(originalState)!.AsObject();
+        state["SchemaVersion"] = "2.0";
+        Change("unknown state version", state.ToJsonString());
+        Change("ambiguous state", "{\"State\":\"NotPrepared\"," + originalState[1..]);
+
+        using var second = new OfficialProjectFixture(shells, "DF_KEY_AES", false);
+        var other = second.Build.ProjectDirectory;
+        using var independent = service.Prepare(service.Load(other), new Dictionary<string, string>(), other);
+        Refuse("unrelated lease", () => service.EnsurePreparedPayloads(first with { WorkspaceLease = independent.WorkspaceLease }));
+        Refuse("unrelated project", () => service.InvalidatePreparedPayloads(first with { Definition = independent.Definition }, "test"));
+        var independentFile = Path.Combine(other, "payloads", independent.Payloads.Single().Output);
+        if (!File.Exists(independentFile)) missed.Add("other project lost its file");
+        else service.EnsurePreparedPayloads(independent);
+
+        first.Dispose();
+        using (var replacement = WorkspaceLease.Acquire(directory, "synthetic"))
+            Refuse("substituted lease", () => service.EnsurePreparedPayloads(first with { WorkspaceLease = replacement }));
+
+        using var next = service.Prepare(service.Load(directory), new Dictionary<string, string>(), directory);
+        var original = next.Payloads.Single().Output;
+        var unrelated = Path.Combine(root, "unrelated.hex");
+        File.WriteAllText(unrelated, "keep");
+        // An editor can change a mutable output definition after preparation.
+        // Cleanup is still required, but only for the original session's outputs.
+        next.Definition.Profiles.Applications.Single().Files.Single().Coding!.Output = "unrelated.hex";
+        Refuse("changed destination", () => service.EnsurePreparedPayloads(next));
+        var cleared = service.InvalidatePreparedPayloads(next, "test");
+        if (cleared.RemovedPayloads != 1 || !cleared.State.Outputs.SequenceEqual([original]) ||
+            File.Exists(Path.Combine(root, original)) || !File.Exists(unrelated) || File.ReadAllText(unrelated) != "keep")
+            missed.Add("cleanup followed edited destination");
+        if (missed.Count != 0) throw new Exception("Preparation error: " + string.Join(", ", missed));
+    }
+
     internal static void IndependentReport()
     {
         var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",

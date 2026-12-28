@@ -29,8 +29,17 @@ public sealed class PayloadPreparationStateService
     internal PayloadInvalidationResult InvalidateUnderHeldLease(CodingSessionDefinition definition, string reason)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var outputs = Outputs(definition);
-        var payloadRoot = PayloadRoot(definition.ProjectDirectory);
+        var outputs = PayloadEngine.CheckedOutputs(definition.Profiles.Applications)
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return Clear(definition.ProjectDirectory, outputs, reason);
+    }
+
+    internal PayloadInvalidationResult InvalidateUnderHeldLease(PreparedCodingSession session, string reason) =>
+        Clear(session.Definition.ProjectDirectory, session.RequireOwnedOutputs(), reason);
+
+    private static PayloadInvalidationResult Clear(string projectDirectory, IReadOnlyList<string> outputs, string reason)
+    {
+        var payloadRoot = PayloadRoot(projectDirectory);
         // Resolve every destination before touching a previous preparation.
         var paths = outputs.Select(output => SafeOutput(payloadRoot, output)).ToArray();
         Directory.CreateDirectory(payloadRoot);
@@ -47,36 +56,41 @@ public sealed class PayloadPreparationStateService
         return new(state, removed, statePath);
     }
 
-    internal PayloadPreparationState MarkPreparedUnderHeldLease(CodingSessionDefinition definition, DateTimeOffset preparedAt)
+    internal PayloadPreparationState MarkPreparedUnderHeldLease(PreparedCodingSession session)
     {
-        var state = new PayloadPreparationState("1.0", "Prepared", DateTimeOffset.Now, preparedAt, Outputs(definition), true,
+        var outputs = session.RequireOwnedOutputs();
+        session.RequirePreparedValues();
+        var state = new PayloadPreparationState("1.0", "Prepared", DateTimeOffset.Now, session.PreparedAt, outputs, true,
             "Payloads wurden für genau diesen Sitzungsdatensatz vollständig und atomar bereitgestellt.");
-        WriteState(PayloadRoot(definition.ProjectDirectory), state);
+        WriteState(PayloadRoot(session.Definition.ProjectDirectory), state);
         return state;
     }
 
     public PayloadPreparationState RequirePrepared(PreparedCodingSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        var expectedOutputs = session.RequireOwnedOutputs();
+        session.Owner?.RequireCurrent();
+        session.RequirePreparedValues();
         var path = Path.Combine(PayloadRoot(session.Definition.ProjectDirectory), StateFileName);
         if (!File.Exists(path)) throw new InvalidDataException("Payload-Sicherheitsstatus fehlt. RFiDGear wird nicht gestartet; Datensatz neu bereitstellen.");
         PayloadPreparationState state;
         try
         {
-            state = JsonSerializer.Deserialize<PayloadPreparationState>(File.ReadAllText(path))
+            using var json = JsonDocument.Parse(File.ReadAllText(path));
+            var root = json.RootElement;
+            var fields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Any(p => !fields.Add(p.Name)))
+                throw new InvalidDataException("Payload-Sicherheitsstatus ist nicht eindeutig.");
+            state = root.Deserialize<PayloadPreparationState>()
                 ?? throw new InvalidDataException("Payload-Sicherheitsstatus ist leer.");
         }
         catch (JsonException exception) { throw new InvalidDataException("Payload-Sicherheitsstatus ist ungültig.", exception); }
-        var expectedOutputs = Outputs(session.Definition);
-        if (!string.Equals(state.State, "Prepared", StringComparison.Ordinal) || state.PreparedAt != session.PreparedAt || !state.ContainsCardData ||
-            !state.Outputs.SequenceEqual(expectedOutputs, StringComparer.OrdinalIgnoreCase))
+        if (state.SchemaVersion != "1.0" || state.State != "Prepared" || state.PreparedAt != session.PreparedAt ||
+            !state.ContainsCardData || state.Outputs is null || !state.Outputs.SequenceEqual(expectedOutputs, StringComparer.Ordinal))
             throw new InvalidDataException("Payload-Sicherheitsstatus gehört nicht zur aktiven Sitzung. RFiDGear wird nicht gestartet; Datensatz neu bereitstellen.");
         return state;
     }
-
-    private static IReadOnlyList<string> Outputs(CodingSessionDefinition definition)
-        => PayloadEngine.CheckedOutputs(definition.Profiles.Applications)
-            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static string PayloadRoot(string projectDirectory)
     {

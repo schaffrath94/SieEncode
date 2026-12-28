@@ -118,6 +118,7 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
     ("Official bridge keeps coding destinations separate before invalidating prior inputs", OfficialBridgeRunTests.PayloadDestinations),
     ("Official bridge keeps coding payloads distinct across applications and file numbers", OfficialBridgeRunTests.MultiplePayloads),
+    ("Official bridge prepared workspace rejects stale ownership and preserves unrelated outputs", OfficialBridgeRunTests.PreparedWorkspace),
     ("Official bridge prepares coding inside the versioned library session", OfficialBridgeRunTests.CodingLibrary),
     ("Official bridge correlates one UID-gated task, every binding and a single terminal result", OfficialBridgeRunTests.TaskCorrelation),
     ("Official bridge separates applications, algorithms and key references across a single run", OfficialBridgeRunTests.MultipleApplications),

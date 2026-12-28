@@ -29,6 +29,30 @@ public sealed record PreparedCodingSession(
 {
     internal SecureOperationalSession? Owner { get; init; }
 
+    private readonly (CodingSessionDefinition Definition, DateTimeOffset At, WorkspaceLease Lease) origin =
+        (Definition, PreparedAt, WorkspaceLease);
+    private readonly IReadOnlyList<string> preparedOutputs = CaptureOutputs(Definition, Payloads);
+
+    private static IReadOnlyList<string> CaptureOutputs(CodingSessionDefinition definition, IReadOnlyList<PayloadArtifact> payloads)
+    {
+        var outputs = PayloadEngine.CheckedOutputs(definition.Profiles.Applications);
+        if (!outputs.SequenceEqual(payloads.Select(p => p.Output), StringComparer.Ordinal))
+            throw new InvalidDataException("Die Ausgabeziele stimmen nicht mit der Vorbereitung überein.");
+        return Array.AsReadOnly(outputs.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    // Cleanup must work even after the profile or the underlying data changed.
+    // Never redirect it to a new definition, lease or list of filenames.
+    internal IReadOnlyList<string> RequireOwnedOutputs()
+    {
+        if (!origin.Lease.IsHeld)
+            throw new InvalidOperationException("Die exklusive Kodiersitzung ist nicht mehr aktiv.");
+        if (!ReferenceEquals(origin.Lease, WorkspaceLease) || !ReferenceEquals(origin.Definition, Definition) ||
+            origin.At != PreparedAt || Path.GetFullPath(Definition.ProjectDirectory) != origin.Lease.Directory)
+            throw new InvalidDataException("Die Vorbereitung gehört nicht zur aktiven Kodiersitzung.");
+        return preparedOutputs;
+    }
+
     // PayloadArtifact and VerificationExpectation expose byte arrays. A change to
     // both the caller's array and the file must not redefine the prepared value.
     private readonly (string Aid, int Id, string Output, int Length, byte[] Hash)[] approved = Payloads
@@ -43,6 +67,10 @@ public sealed record PreparedCodingSession(
     {
         if (Payloads.Count != approved.Length || Expectations.Count != approved.Length ||
             verification.Length != approved.Length || approved.Length == 0) throw Changed();
+        var destinations = Definition.Profiles.Applications.SelectMany(app =>
+            app.Files.Where(file => file.Coding is not null).Select(file =>
+                (ProfileValidator.NormalizeAid(app.Id), file.Id, file.Coding!.Output)));
+        if (!destinations.SequenceEqual(approved.Select(a => (a.Aid, a.Id, a.Output)))) throw Changed();
         for (var i = 0; i < approved.Length; i++)
         {
             var original = approved[i];
@@ -59,7 +87,7 @@ public sealed record PreparedCodingSession(
         static InvalidDataException Changed() =>
             new("Die vorbereiteten Nutzdaten oder Rückleseziele wurden verändert. Bitte den Datensatz erneut vorbereiten.");
     }
-    public void Dispose() => WorkspaceLease.Dispose();
+    public void Dispose() => origin.Lease.Dispose();
 }
 
 public sealed class CodingSessionService
@@ -199,9 +227,9 @@ public sealed class CodingSessionService
             WriteLastCoding(definition, normalizedCardValues, payloads, preparedAt, owner, workspaceLease);
             WriteExpectedCard(definition, normalizedCardValues, payloads, preparedAt);
             owner?.RequireCurrent();
-            payloadState.MarkPreparedUnderHeldLease(definition, preparedAt);
             var result = new PreparedCodingSession(definition, preparedAt, payloads, expectations, taskMap, logSnapshot, workspaceLease)
                 { Owner = owner };
+            payloadState.MarkPreparedUnderHeldLease(result);
             workspaceLease = null;
             return result;
         }
@@ -259,8 +287,7 @@ public sealed class CodingSessionService
     public PayloadInvalidationResult InvalidatePreparedPayloads(PreparedCodingSession session, string reason)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (!session.WorkspaceLease.IsHeld) throw new InvalidOperationException("Die exklusive Kodiersitzung ist nicht mehr aktiv.");
-        return payloadState.InvalidateUnderHeldLease(session.Definition, reason);
+        return payloadState.InvalidateUnderHeldLease(session, reason);
     }
 
     public CodingRunEvaluation Evaluate(PreparedCodingSession session, string? logDelta = null, IEnumerable<string>? knownSecrets = null)
@@ -274,9 +301,6 @@ public sealed class CodingSessionService
     public void EnsurePreparedPayloads(PreparedCodingSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (!session.WorkspaceLease.IsHeld) throw new InvalidOperationException("Die exklusive Kodiersitzung ist nicht mehr aktiv.");
-        session.Owner?.RequireCurrent();
-        session.RequirePreparedValues();
         payloadState.RequirePrepared(session);
         var root = Path.Combine(session.Definition.ProjectDirectory, "payloads");
         for (var i = 0; i < session.Payloads.Count; i++)
