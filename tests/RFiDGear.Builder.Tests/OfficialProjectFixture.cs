@@ -35,7 +35,7 @@ internal sealed class OfficialProjectFixture : IDisposable
         catch { Dispose(); throw; }
     }
 
-    internal static (ProjectDefinition Project, ProfileLibrary Profiles) Draft(string algorithm, bool extension, bool coding)
+    internal static (ProjectDefinition Project, ProfileLibrary Profiles) Draft(string algorithm, bool extension, bool coding, bool multiple = false)
     {
         ProfileDefinition Profile(string id, string kind, string aid) => new()
         {
@@ -61,6 +61,20 @@ internal sealed class OfficialProjectFixture : IDisposable
         };
         var primary = Profile("alpha", "base", "010203");
         var extra = Profile("bravo", "customer", "F10203");
+        if (multiple)
+        {
+            var second = Profile("gamma", "customer", "040506").Applications.Single();
+            var other = second.Files.Single();
+            other.Coding!.Recipe.Single().Value = "89ABCDEF01234567";
+            other.Access = new() { Read = 1, Write = 2, ReadWrite = 0, Change = 0 };
+            var additional = Profile("delta", "customer", second.Id).Applications.Single().Files.Single();
+            additional.Id = 7;
+            additional.Size = 4;
+            additional.Name = "Additional";
+            additional.Coding!.Recipe.Single().Value = "0123ABCD";
+            second.Files.Add(additional);
+            (extension ? extra : primary).Applications.Add(second);
+        }
         var profiles = ProfileLibrary.FromProfiles(extension ? [primary, extra] : [primary]);
         var project = new ProjectDefinition
         {
@@ -85,6 +99,8 @@ internal sealed class OfficialProjectFixture : IDisposable
                 }
             }
         };
+        if (multiple)
+            project.Productive.ApplicationKeys["040506"] = Enumerable.Range(0, 3).Select(_ => KeyVaultService.GenerateKey(algorithm)).ToList();
         return (project, profiles);
     }
 

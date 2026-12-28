@@ -47,7 +47,7 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
 
         var (draft, profiles) = codingShells is null
             ? MetadataDraft(multiple, extension, different)
-            : OfficialProjectFixture.Draft("DF_KEY_AES", extension, coding: true);
+            : OfficialProjectFixture.Draft("DF_KEY_AES", extension, coding: true, multiple: multiple);
         var entries = new List<KeyLibraryEntry>();
         var secrets = new List<KeyLibrarySecret>();
         var bindings = new List<ProjectKeyLibraryBinding>();

@@ -112,6 +112,7 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge requires a separate successful UID outcome in single and approved runs", OfficialBridgeRunTests.UidEvidence),
     ("Official bridge readback requires all correlated outcomes and exact file evidence", OfficialBridgeRunTests.Evidence),
     ("Official bridge temporary signed library refuses a superseded membership", OfficialBridgeRunTests.Vault),
+    ("Official bridge keeps coding payloads distinct across applications and file numbers", OfficialBridgeRunTests.MultiplePayloads),
     ("Official bridge prepares coding inside the versioned library session", OfficialBridgeRunTests.CodingLibrary),
     ("Official bridge correlates one UID-gated task, every binding and a single terminal result", OfficialBridgeRunTests.TaskCorrelation),
     ("Official bridge separates applications, algorithms and key references across a single run", OfficialBridgeRunTests.MultipleApplications),

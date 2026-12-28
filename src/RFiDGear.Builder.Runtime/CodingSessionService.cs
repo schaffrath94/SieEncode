@@ -28,6 +28,37 @@ public sealed record PreparedCodingSession(
     WorkspaceLease WorkspaceLease) : IDisposable
 {
     internal SecureOperationalSession? Owner { get; init; }
+
+    // PayloadArtifact and VerificationExpectation expose byte arrays. A change to
+    // both the caller's array and the file must not redefine the prepared value.
+    private readonly (string Aid, int Id, string Output, int Length, byte[] Hash)[] approved = Payloads
+        .Select(p => (p.Aid, p.FileId, p.Output, p.Bytes.Length, System.Security.Cryptography.SHA256.HashData(p.Bytes))).ToArray();
+    private readonly (string Path, long Baseline)[] verification = Expectations
+        .Select(e => (e.Path, e.BaselineLastWriteTicksUtc)).ToArray();
+
+    internal CodingRunEvaluator.ReadbackState CheckFile(int index, string path) =>
+        CodingRunEvaluator.CompareHexFile(path, approved[index].Length, approved[index].Hash);
+
+    internal void RequirePreparedValues()
+    {
+        if (Payloads.Count != approved.Length || Expectations.Count != approved.Length ||
+            verification.Length != approved.Length || approved.Length == 0) throw Changed();
+        for (var i = 0; i < approved.Length; i++)
+        {
+            var original = approved[i];
+            var payload = Payloads[i];
+            var expected = Expectations[i];
+            if (payload.Aid != original.Aid || payload.FileId != original.Id || payload.Output != original.Output ||
+                expected.Output != original.Output || expected.Path != verification[i].Path ||
+                expected.BaselineLastWriteTicksUtc != verification[i].Baseline || payload.Bytes.Length != original.Length ||
+                !payload.Bytes.AsSpan().SequenceEqual(expected.ExpectedBytes) ||
+                !System.Security.Cryptography.SHA256.HashData(payload.Bytes).AsSpan().SequenceEqual(original.Hash))
+                throw Changed();
+        }
+
+        static InvalidDataException Changed() =>
+            new("Die vorbereiteten Nutzdaten oder Rückleseziele wurden verändert. Bitte den Datensatz erneut vorbereiten.");
+    }
     public void Dispose() => WorkspaceLease.Dispose();
 }
 
@@ -158,6 +189,9 @@ public sealed class CodingSessionService
             owner?.RequireCurrent();
             payloadState.InvalidateUnderHeldLease(definition, "Neue Sitzung wird vorbereitet; vorherige Payloads sind nicht mehr freigegeben.");
             var (normalizedCardValues, payloads) = ValidateAndEncode(definition, cardValues);
+            var document = RfPrjArchive.Load(definition.CodingProjectPath);
+            if (owner is not null) ValidatePayloadTasks(definition, payloads, document, owner.Build.Bindings);
+            var taskMap = document.Summarize();
             Directory.CreateDirectory(SafeChild(definition.ProjectDirectory, definition.VerificationDirectory, "Verification-Ordner"));
             var expectations = CodingRunEvaluator.CaptureBaseline(definition.ProjectDirectory, definition.VerificationDirectory, payloads);
             var logSnapshot = logMonitor.Snapshot(logDirectory);
@@ -165,7 +199,6 @@ public sealed class CodingSessionService
             var preparedAt = DateTimeOffset.Now;
             WriteLastCoding(definition, normalizedCardValues, payloads, preparedAt, owner, workspaceLease);
             WriteExpectedCard(definition, normalizedCardValues, payloads, preparedAt);
-            var taskMap = RfPrjArchive.Load(definition.CodingProjectPath).Summarize();
             owner?.RequireCurrent();
             payloadState.MarkPreparedUnderHeldLease(definition, preparedAt);
             var result = new PreparedCodingSession(definition, preparedAt, payloads, expectations, taskMap, logSnapshot, workspaceLease)
@@ -174,6 +207,54 @@ public sealed class CodingSessionService
             return result;
         }
         finally { workspaceLease?.Dispose(); }
+    }
+
+    // A prepared original-host session must map each payload to one exact
+    // write/immediate-read pair, then to a separate read in the final block.
+    internal static void ValidatePayloadTasks(CodingSessionDefinition definition, IReadOnlyList<PayloadArtifact> payloads,
+        RfPrjDocument document, IReadOnlyList<OfficialTaskBinding> bindings)
+    {
+        OfficialTaskBindings.ValidateBound(document, Path.GetFileName(definition.CodingProjectPath), bindings);
+        var tasks = document.Tasks;
+        var finalStart = tasks.Count - payloads.Count;
+        if (payloads.Count == 0 || definition.PayloadCount != payloads.Count || finalStart < 2 * payloads.Count ||
+            definition.VerificationDirectory != "verification" ||
+            payloads.Select(p => (p.Aid, p.FileId)).Distinct().Count() != payloads.Count) throw Invalid();
+
+        var pairs = 0;
+        var pendingRead = false;
+        string? prior = null;
+        for (int i = 0; i < tasks.Count; ++i)
+        {
+            var task = tasks[i];
+            string Field(string name) => task.Elements(name).Count() == 1 ? TaskXml.Get(task, name) : throw Invalid();
+            if (prior is null ? task.Elements("SelectedExecuteConditionTaskIndex").Any() ||
+                    Field("SelectedExecuteConditionErrorLevel") != "Empty"
+                : Field("SelectedExecuteConditionTaskIndex") != prior ||
+                    Field("SelectedExecuteConditionErrorLevel") != "NoError") throw Invalid();
+            prior = Field("CurrentTaskIndex");
+            var type = Field("SelectedTaskType");
+            bool final = i >= finalStart;
+            if (final && (pendingRead || pairs != payloads.Count)) throw Invalid();
+            if (!final && !pendingRead && type is not ("ReadData" or "WriteData")) continue;
+
+            bool write = !final && !pendingRead;
+            if (type != (write ? "WriteData" : "ReadData") || !final && pairs >= payloads.Count) throw Invalid();
+            var payload = payloads[final ? i - finalStart : pairs];
+            var directory = write ? "payloads" : final ? "verification" : "readback";
+            var root = Path.Combine(definition.ProjectDirectory, directory);
+            var expectedPath = SafeChild(root, payload.Output, "Nutzdaten");
+            if (Field("AppNumberCurrent") != "0x" + payload.Aid ||
+                Field("FileNumberCurrent") != payload.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                Field("FileSizeCurrent") != payload.Bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                Field(write ? "RefreshDesfireDataFromFileBeforeWrite" : "OverwriteReadDataFileOnRead") != "true" ||
+                Field(write ? "DesfireDataFilePath" : "DesfireReadDataFilePath") != expectedPath) throw Invalid();
+            if (pendingRead) ++pairs;
+            pendingRead = write;
+        }
+
+        static InvalidDataException Invalid() =>
+            new("Kodierprojekt, Schreibdaten und Rückleseziele passen nicht eindeutig zusammen. Bitte das Projekt erneut erstellen.");
     }
 
     public PayloadInvalidationResult InvalidatePreparedPayloads(PreparedCodingSession session, string reason)
@@ -196,14 +277,15 @@ public sealed class CodingSessionService
         ArgumentNullException.ThrowIfNull(session);
         if (!session.WorkspaceLease.IsHeld) throw new InvalidOperationException("Die exklusive Kodiersitzung ist nicht mehr aktiv.");
         session.Owner?.RequireCurrent();
+        session.RequirePreparedValues();
         payloadState.RequirePrepared(session);
         var root = Path.Combine(session.Definition.ProjectDirectory, "payloads");
-        foreach (var payload in session.Payloads)
+        for (var i = 0; i < session.Payloads.Count; i++)
         {
+            var payload = session.Payloads[i];
             var path = SafeChild(root, payload.Output, "Payload");
             if (!File.Exists(path)) throw new InvalidDataException($"Vorbereitete Payloaddatei fehlt: {payload.Output}");
-            var state = CodingRunEvaluator.CompareHexFile(path, payload.Bytes.Length,
-                System.Security.Cryptography.SHA256.HashData(payload.Bytes));
+            var state = session.CheckFile(i, path);
             if (state == CodingRunEvaluator.ReadbackState.Unconfirmed)
                 throw new InvalidDataException($"Vorbereitete Payloaddatei ist nicht mehr gültig: {payload.Output}");
             if (state == CodingRunEvaluator.ReadbackState.Different)
