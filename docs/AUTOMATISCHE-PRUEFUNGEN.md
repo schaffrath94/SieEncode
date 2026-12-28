@@ -99,17 +99,24 @@ Alle übrigen Abhängigkeiten kommen aus dem Testbuild. Die Option
 Grenzen](design/RFIDGEAR-230-2026-12-28.md) gelten für die geprüfte Ausgabe.
 
 Für eine gezielte Wiederholung der drei Kartenstände mit je einer oder
-zwei Zielanwendungen und der 20 Abbruchfälle an den letzten Befehl
+zwei Zielanwendungen und der 22 Abbruchfälle an den letzten Befehl
 `-CodingFlowOnly` anhängen.
 Der Lauf umfasst zusätzlich den Vergleich der vier geladenen Bibliotheken.
 Jeder Fall verwendet ein neues Testprojekt, eine kurzlebige signierte
 Schlüsselbibliothek und einen simulierten Reader. Die [Prüfmatrix](design/RFIDGEAR-KODIERLAEUFE-2026-12-28.md)
 nennt den erwarteten Stopp je Fehlerfall. Für einen neuen Gesamtstand den
-ungekürzten Lauf einmal ausführen. Er enthält bereits alle 26 Fälle.
+ungekürzten Lauf einmal ausführen. Er enthält bereits alle 28 Fälle.
 Im vollständigen Durchlauf kommen 45 Originaltests zu Erweiterungen und
 Oberfläche sowie 199 zur Readerauswahl, Kartenart und Dateiprüfung hinzu.
 Die getrennten Ergebnisse stehen in `extensions.trx` und `readers.trx`.
 Sie ersetzen keine [Hardwareabnahme](design/RFIDGEAR-READER-1.0.md).
+
+Für den Nachweis die letzte PASS-Zeile und die zugehörigen TRX-Dateien
+lokal aufbewahren. Die Zeile enthält die SHA-256-Werte des Studio-Testclients,
+der RFiDGear-Hauptbibliothek, der drei gemeinsamen Studio-Bibliotheken und
+der ausgeführten Testprotokolle. `-Verbose` zeigt den temporären Ordner.
+Die kompilierten Testdateien werden nach dem Lauf entfernt. Keine lokalen
+Pfade oder vollständigen Testprotokolle veröffentlichen.
 
 Die [Installerprobe](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md#installer)
 erzeugt nur ein gegen Installation gesperrtes Prüfmuster.

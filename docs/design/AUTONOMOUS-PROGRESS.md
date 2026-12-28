@@ -1,5 +1,22 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Eindeutige Einzelaufträge und gemischte Dateitypen
+
+[Gesamtlauf unter 2b59b13](RFIDGEAR-KODIERLAEUFE-2026-12-28.md#übergabe-der-einzelaufträge)
+mit 123 Studio-, 112 Schnittstellen-, 45 Erweiterungs- und Oberflächen-
+sowie 199 Reader- und Dateitests bestanden. Neue Aufträge sind eindeutig
+auf ein Projekt im Archiv begrenzt und an die vorbereiteten Bytes gebunden.
+
+[Gezielte Prüfung unter d28e1b0](RFIDGEAR-KODIERLAEUFE-2026-12-28.md#gemischte-standard--und-backup-dateien)
+mit 31 Studio- und 29 Labortests bestanden. Für neue, vorbereitete und zu
+ergänzende Karten sind Standard- und Backup-Dateien gemeinsam geprüft.
+Die 28 Kodierfälle umfassen sechs vollständige Abläufe und 22 erwartete
+Stopps. Diese Läufe verwenden simulierte Reader und Testdaten.
+
+Nächster externer Nachweis ist die vollständige Inventur im Original.
+Die [Abnahme für den Kartenbetrieb](FREIGABE-KARTENBETRIEB-1.0.md) bleibt
+für jeden einzelnen Reader offen. Keine Freigabe zur Weitergabe.
+
 ## 28.12.2026 · Archivzuordnung, Backup-Dateien und Windows-Dateisperren
 
 Die [Ergebnisse mit Prüfsummen](RFIDGEAR-KODIERLAEUFE-2026-12-28.md#ergänzung-für-projektprüfung-und-backup-dateien)

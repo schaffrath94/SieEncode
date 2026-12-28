@@ -3,7 +3,10 @@
 Stand vom 28.12.2026 auf `codex/offline-vault-groups`.
 [Erster Prüflauf](https://github.com/schaffrath94/SieEncode/commit/a684a4fb38f229c831d6773b69718859ad974972).
 
-Die [Zusatzprüfung von Projektarchiven und Backup-Dateien](#ergänzung-für-projektprüfung-und-backup-dateien) dokumentiert die nachfolgenden Änderungen.
+Der [gezielte Folgelauf](#gemischte-standard--und-backup-dateien) prüft beide Dateitypen auf derselben Karte.
+Den letzten Gesamtlauf beschreibt die [Prüfung der Auftragsübergabe](#übergabe-der-einzelaufträge).
+Die [Zusatzprüfung von Projektarchiven und Backup-Dateien](#ergänzung-für-projektprüfung-und-backup-dateien)
+dokumentiert den vorangegangenen Stand.
 Die erweiterte Prüfung mit mehreren Anwendungen bezieht sich auf
 [4d66bcb](https://github.com/schaffrath94/SieEncode/commit/4d66bcbdbfe6fc4f555bf0a259466958c892b656).
 
@@ -25,6 +28,8 @@ Schreibbetrieb in der Station bleibt gesperrt.
 2. Der .NET-8-Testclient liest die generierten Aufgaben und kontrolliert
    Reihenfolge, Bedingungen, Pfade und Schlüsselverweise. Für jeden Schritt
    erzeugt er ein eigenes Archiv mit einer vorgeschalteten UID-Prüfung.
+   Das Archiv bleibt ab dem Abgleich mit der vorbereiteten Prüfsumme bis
+   zum Ergebnis geöffnet.
    Die Studio-Seite führt die Bedingungen zwischen den Schritten fort.
    Es wird kein unverändertes Komplettarchiv in einem Durchgang gestartet.
 3. Der .NET-10-Testhost lädt das Archiv über die reguläre Schnittstelle.
@@ -67,10 +72,10 @@ keinen Nachweis zur Transaktionsbestätigung des realen Readeranbieters.
 
 Jeder Kartenstand wird zusätzlich mit **zwei Zielanwendungen und drei
 Dateien** ausgeführt. Beide Anwendungen haben eine Datei mit der Nummer 3
-und derselben Größe. Inhalt und Rechte unterscheiden sich. Die zweite
+und derselben Größe. Inhalt, Typ und Rechte unterscheiden sich. Die zweite
 Anwendung enthält zusätzlich eine kürzere Datei mit der Nummer 7.
 Ein Vergleich nach Dateinummer oder Größe allein würde hier nicht
-ausreichen. Insgesamt gibt es sechs erfolgreiche Abläufe und 20 Fälle
+ausreichen. Insgesamt gibt es sechs erfolgreiche Abläufe und 22 Fälle
 mit erwartetem Stopp.
 
 ## Abbruchfälle
@@ -97,6 +102,8 @@ mit erwartetem Stopp.
 | `flow-multi-revoked` | Entzug nach der Bearbeitung der ersten Anwendung. Die zweite wird nicht beschrieben. Der erste Teil bleibt geändert. |
 | `flow-backup-lost` | Schreiben und unmittelbares Lesen passen. Nach der Entnahme liefert der simulierte Reader den alten Stand. Die unabhängige Prüfung meldet die Abweichung. |
 | `flow-backup-size` | Beide Leseaufträge liefern die erwarteten Daten. Bei der Dateiprüfung fehlt eine gültige Größe. Der Auftrag endet mit `TransportError`. |
+| `flow-multi-backup-lost` | Nach der Entnahme fehlt nur der neue Inhalt von Datei 3 der zweiten Anwendung. Die erste Datei 3 wird korrekt gelesen. Der Lauf stoppt vor der nächsten Datei. |
+| `flow-multi-type` | Alle Nutzdaten stimmen, aber nur Datei 3 der zweiten Anwendung wird als Standard- statt als Backup-Datei gemeldet. Genau dieser Typvergleich muss abweichen. |
 
 ## Im Studio korrigiert
 
@@ -270,6 +277,79 @@ war nicht Teil des zuvor genannten Schnittstellenlaufs unter `69b6c18`.
 
 SHA-256 des lokalen Protokolls von `Test-CI.ps1` unter `6bb3321`
 ist `FC08C49C3FDE219A94EA2CD4671B30660DC952EBE4CE4CD9C8E1346D1F7C2F45`.
+
+## Übergabe der Einzelaufträge
+
+[Studio 2b59b13](https://github.com/schaffrath94/SieEncode/commit/2b59b1375e140ed50a237143d0e3616f3873d5bf).
+Das [Original 2.3.0](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Infrastructure/FileAccess/ProjectManager.cs#L522-L565)
+unterstützt auch ein altes Archivformat. Bei mehreren Einträgen konnten
+Studio und RFiDGear deshalb unterschiedliche Projekte auswählen. Acht
+Prüfungen mit synthetischen Archiven sahen zunächst keinen Fehler.
+Nach der Korrektur verlangen beide Vorprüfungen für den neuen Host genau
+eine `taskdatabase.xml`. Beim Import älterer Projekte bleiben
+Begleitdateien zulässig.
+
+Jeder Einzelauftrag im Labor erhält einen neuen Dateinamen. Die Prüfsumme
+entsteht bei exklusiv geöffneter Datei, bevor der Auftrag unter dem
+vorgesehenen Namen sichtbar ist. Der Client prüft sie nach dem Öffnen und
+hält die Datei bis zum Ergebnis zum Lesen geöffnet. Unter Windows
+sind dabei Schreibzugriffe gesperrt. Ein vorhandener Auftrag darf nicht
+überschrieben werden. Der Test erkannte geänderte UID-Prüfung, Bedingung,
+Aufgabenart, Nutzdatenpfad und Schlüsselreferenz. Er prüfte außerdem den
+Schreibschutz während der Übergabe unter Windows. Der Test betrifft die
+lokale Datei. Er bescheinigt keinen Karteninhalt und keine Freigabe zur
+Schlüsselübergabe an die installierte Anwendung.
+
+Die Studio-Prüfung bestand mit 123/123 Tests, darunter 31 zur
+Originalschnittstelle. Die Builds meldeten keine Warnungen. Zusätzlich
+bestanden CLI, Bibliotheksablauf unter einem Windows-Profil und lokales
+HTTPS mit Neustart und Wiederherstellung.
+Mit den vier Bibliotheken aus dem Setup 2.3.0 bestanden 112/112
+Schnittstellentests (einschließlich 26 Kodierabläufen), 45/45 Tests
+zu Oberfläche und Erweiterungen und 199/199 zur Readerauswahl und
+Dateiprüfung. Die drei TRX-Protokolle enthalten je Gruppe eindeutige
+Testnamen. Der Build für das Original meldete 134 Warnungen.
+Core, RfPrj und Runtime hatten in beiden Testverzeichnissen jeweils
+dieselbe Prüfsumme.
+
+| Objekt unter `2b59b13` | SHA-256 |
+| --- | --- |
+| Studio-Testclient | `BF0ED3BE1B30FCE19902C7E76C01FFCD0AE380698C01BF5F5A209557D750F25D` |
+| Studio Core | `74EAB2C6F10C7508280FC8AB80EE3D5359B09AD5EBECC0836AEC20C081BA2ADF` |
+| Studio RfPrj | `8D0F9C5BE75196A2E42547FCB5E8190A660CEB90F24F643AF66AB766F3D69705` |
+| Studio Runtime | `E379BA6A21A1DCF2B9371B7A4CCCA82ADCD5B867058C28F56142CC2060F272B3` |
+| RFiDGear.dll | `384ADEB666395A0F61897E67BE4D43064B79ACC1E7A328CADD3CA78B32F774DE` |
+| Test-CI.ps1, lokales Protokoll | `A368E737025CE70D9F1310FB1CAF4827E1A58BCAAF788E01C1393B5B11180A27` |
+| interop.trx | `C78184C876380F30AA7E29D3904502A85DE3C7BE1C30DA4AF39AF60A9209AE31` |
+| extensions.trx | `513A596DEA4C36DA178854145E10B32628C538D9C1A688D0A04C7CD093A5ABBB` |
+| readers.trx | `CED4798C6132761ED4C7BB5B250C88EFB279AB6206D060447DFAC177615B93A0` |
+
+## Gemischte Standard- und Backup-Dateien
+
+[Geänderter Testaufbau d28e1b0](https://github.com/schaffrath94/SieEncode/commit/d28e1b01028d90c0f09b1692d6b8663f12a66a4f).
+Alle 31 ausgewählten Studio-Tests zur Schnittstelle und 29/29 Fälle
+mit `-CodingFlowOnly` bestanden. Im zweiten Lauf prüft ein Fall die vier
+Bibliotheken aus dem Setup. Die übrigen 28 prüfen die Kodierabläufe.
+Der Testhost prüft für jede Aufgabe mit Dateibezug Typ, Nummer und Größe.
+In der zweiten Anwendung hat Datei 3 eine andere Art als die gleich große
+Datei 3 der ersten Anwendung. Nur die vorgesehene Backup-Datei verliert im
+ersten neuen Fehlerfall ihren Stand. Im zweiten bleiben die Inhalte korrekt,
+aber der gemeldete Typ genau dieser Datei weicht ab. Die Prüfung verlangt
+die erwartete Abweichung bei der richtigen Anwendung und Dateinummer.
+
+Die `interop.trx` enthält 29 eindeutige Testnamen und keine übersprungenen
+Tests. SHA-256 ist `1BF1894D7D37DB408F0B96BE30C8A4A364C2D028E44EBBB3EA69C3036BB46DD0`.
+Die Client- und Hostkopien von Core, RfPrj und Runtime wurden zur Laufzeit
+des Tests paarweise verglichen. Der Kurzlauf hat die einzelnen Prüfsummen
+des Clients und der Studio-Bibliotheken vor dem automatischen Aufräumen
+nicht protokolliert. Die Werte des früheren Gesamtlaufs gelten nur für
+dessen eigenen Testaufbau. Die Läufe werden getrennt gezählt.
+
+Die [ergänzte Protokollausgabe](https://github.com/schaffrath94/SieEncode/commit/59fa44413a8af430755789e54530aa5068f5f161)
+schreibt auch bei Kurzläufen die SHA-256-Werte in die Abschlusszeile.
+Der Ausgabeteil wurde separat mit synthetischen Dateien für vier Varianten
+geprüft. Alle drei einzeln veränderten gemeinsamen Bibliotheken und alle
+drei einzeln fehlenden Testprotokolle führten jeweils zum Abbruch.
 
 ## Grenzen
 

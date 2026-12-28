@@ -91,7 +91,10 @@ Die [Laborprüfung](RFIDGEAR-KODIERLAEUFE-2026-12-28.md) nutzt einen
 synthetischen Reader. In einem Fehlerfall sind die geänderten Daten zuerst
 lesbar und nach erneuter Vorlage verschwunden. Im zweiten Fall meldet der
 Reader trotz korrekter Daten keine gültige Dateigröße. Beides stoppt den
-Ablauf. Der Test bildet weder einen physischen Transaktionsabschluss noch
+Ablauf. Im gemischten Projekt haben zwei gleich große Dateien mit derselben
+Nummer in verschiedenen Anwendungen unterschiedliche Typen. Der Test prüft
+auch, ob nur der Stand oder der gemeldete Typ der zweiten Datei abweicht.
+Die Simulation bildet weder einen physischen Transaktionsabschluss noch
 einen FEIG-Treiber nach.
 Der ergänzende Originaltestlauf prüft ELATEC mit Testdoppel, die Auswahl
 des PC/SC-Readers, die Einordnung von Karten und die Dateivergleiche.
