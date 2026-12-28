@@ -88,8 +88,12 @@ internal static partial class OfficialBridgeTests
         {
             Answer("noReader", Card(uid)), Answer("later"), Answer("ready", Card(uid, false)),
             Answer("ready", Card(uid), Card(uid, false)), Answer("ready", Card(uid), Card("12345678")),
-            Answer("ready", Card("private-not-a-uid")), Answer("ready", Card("ABC"))
+            Answer("ready", Card("private-not-a-uid")), Answer("ready", Card("ABC")),
+            Answer("ready", Card("010203040506ab")), Answer("ready", Card(new string('F', 66)))
         }) await Probe(Reply(invalid), null);
+        var cached = Answer("ready", Card(uid));
+        cached["stale"] = false;
+        await Probe(Reply(cached), null);
         var mismatch = Answer("ready");
         mismatch["reader"]!["hasCard"] = true;
         await Probe(Reply(mismatch), null);

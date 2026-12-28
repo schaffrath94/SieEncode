@@ -107,6 +107,7 @@ var tests = new (string Name, Action Run)[]
     ("Official bridge startup checks only the launched host and requires operator confirmation", OfficialBridgeTests.StartupProcess),
     ("Official bridge installation matches the complete MSI trees, denies modified content and user overrides", OfficialBridgeTests.Installation),
     ("Official bridge metadata-only application checks and scoped selection", OfficialBridgeProjectTests.Verify),
+    ("Official bridge reader admission requires a direct scan and an identified DESFire family", OfficialBridgeRunTests.ReaderAdmission),
     ("Official bridge read-only admission and per-request correlation", OfficialBridgeRunTests.Binding),
     ("Official bridge UID check directly controls every task in the approved projection", OfficialBridgeRunTests.UidPlan),
     ("Official bridge requires a separate successful UID outcome in single and approved runs", OfficialBridgeRunTests.UidEvidence),

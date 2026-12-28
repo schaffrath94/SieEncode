@@ -28,14 +28,8 @@ internal sealed class OfficialBridgeRecheck
     {
         if (consumed) throw Invalid();
         consumed = true;
-        OfficialBridgeProtocol.RejectDuplicates(scan);
-        if (connection is not null || !Fresh(host, digest) || scan.ValueKind != JsonValueKind.Object ||
-            scan.EnumerateObject().Count() != 1 || !scan.TryGetProperty("reader", out var reader) ||
-            reader.ValueKind != JsonValueKind.Object ||
-            !reader.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || !state.ValueEquals("ready") ||
-            !reader.TryGetProperty("hasCard", out var hasCard) || hasCard.ValueKind != JsonValueKind.False ||
-            !reader.TryGetProperty("credentials", out var cards) || cards.ValueKind != JsonValueKind.Array ||
-            cards.GetArrayLength() != 0) throw Invalid();
+        if (connection is not null || !Fresh(host, digest) ||
+            OfficialBridgeProtocol.ParseReaderScan(scan).State != OfficialReaderState.NoCard) throw Invalid();
         connection = host.ConnectionId;
         consumed = false;
     }

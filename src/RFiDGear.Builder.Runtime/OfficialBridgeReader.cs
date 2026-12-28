@@ -30,7 +30,23 @@ internal static partial class OfficialBridgeProtocol
         try
         {
             using var reply = await ReadAsync(pipe, session.MessageLimit, token).ConfigureAwait(false);
-            var reader = Result(reply, 100).GetProperty("reader");
+            return ParseReaderScan(Result(reply, 100));
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            throw Invalid();
+        }
+    }
+
+    // The pinned scanReader response contains just the reader. A getStatus
+    // snapshot also contains a reader, even if it is stale or no scan was made.
+    internal static OfficialReaderScan ParseReaderScan(JsonElement scan)
+    {
+        try
+        {
+            RejectDuplicates(scan);
+            if (scan.ValueKind != JsonValueKind.Object || scan.EnumerateObject().Count() != 1) throw Invalid();
+            var reader = scan.GetProperty("reader");
             var state = reader.GetProperty("state").GetString();
             var cards = reader.GetProperty("credentials");
             var count = cards.GetArrayLength();

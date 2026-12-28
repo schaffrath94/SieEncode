@@ -22,18 +22,19 @@ internal static partial class OfficialBridgeRunTests
     }
 
     private static OfficialBridgeCheckRun Prepare(Action<JsonObject>? change = null,
-        OfficialBridgeProtocol.Session? session = null, OfficialBridgeCheckPlan? plan = null)
+        OfficialBridgeProtocol.Session? session = null, OfficialBridgeCheckPlan? plan = null,
+        string uid = OfficialBridgeLab.Card, int typeCode = OfficialBridgeLab.CardType)
     {
         plan ??= Plan;
         var setup = Object(new
         {
             load = new { path = Project, taskCount = plan.TaskCount, revision = Revision },
             scan = new { reader = new { state = "ready", hasCard = true, credentials = new[]
-                { new { isPrimary = true, uid = OfficialBridgeLab.Card, typeCode = OfficialBridgeLab.CardType } } } },
+                { new { isPrimary = true, uid, typeCode } } } },
             provider = new { providerId = OfficialBridgeCheckPlan.Provider, ownRunsOnly = true }
         });
         change?.Invoke(setup);
-        return new(session ?? Session, plan, Digest, Project, OfficialBridgeLab.Card, OfficialBridgeLab.CardType,
+        return new(session ?? Session, plan, Digest, Project, uid, typeCode,
             Json(setup["load"]!), Json(setup["scan"]!), Json(setup["provider"]!));
     }
 
@@ -164,6 +165,27 @@ internal static partial class OfficialBridgeRunTests
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
             folder.Delete(recursive: true);
         }
+    }
+
+    internal static void ReaderAdmission()
+    {
+        // Agreement between two copies of a bad observation does not make it valid.
+        foreach (var uid in new[] { "A", "ABC", "010203040506ab", new string('A', 66) })
+            Reject(() => Prepare(uid: uid));
+        foreach (var code in new[] { -1, 0, 0x4000, 0x4A00, 0x5001, 0x5500, 0x6600, 0x7600, 0x8000, 0x9000, int.MaxValue })
+            Reject(() => Prepare(typeCode: code));
+        foreach (var code in new[] { 0x5000, 0x5100, 0x5200, 0x5300, 0x5400,
+            0x6000, 0x6100, 0x6200, 0x6300, 0x6400, 0x6500, 0x7000, 0x7100, 0x7200, 0x7300, 0x7400, 0x7500 })
+        {
+            var run = Prepare(x => x["scan"]!["reader"]!["credentials"]![0]!["displayName"] = "untrusted",
+                uid: "010203040506AB", typeCode: code);
+            Require(run.CardType == code && run.ConfirmedRequests == 0 && run.RunId is null);
+        }
+        foreach (var stale in new[] { true, false })
+            Reject(() => Prepare(x => x["scan"]!["stale"] = stale));
+        Reject(() => Prepare(x => x["scan"]!["isRunning"] = false));
+        Reject(() => Prepare(x => x["scan"]!["reader"]!["credentials"]![0]!["displayName"] = "DESFireEV1",
+            typeCode: 0x9000));
     }
 
     internal static void Binding()

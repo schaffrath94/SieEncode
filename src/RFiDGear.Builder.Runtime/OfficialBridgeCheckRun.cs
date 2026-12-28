@@ -56,11 +56,10 @@ internal sealed class OfficialBridgeCheckRun
         if (!host.Status.IdleStatusObserved || !host.Status.RequiredCapabilitiesObserved ||
             string.IsNullOrWhiteSpace(host.Instance) || string.IsNullOrWhiteSpace(host.ConnectionId) ||
             archiveSha256.Length != 64 || !archiveSha256.All(Uri.IsHexDigit) ||
-            !Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(uid) || !uid.All(Uri.IsHexDigit) || taskCount < 2)
+            !Path.IsPathFullyQualified(path) || taskCount < 2)
             throw Invalid();
 
         OfficialBridgeProtocol.RejectDuplicates(loaded);
-        OfficialBridgeProtocol.RejectDuplicates(scan);
         OfficialBridgeProtocol.RejectDuplicates(provider);
         if (!string.Equals(loaded.GetProperty("path").GetString(), path, StringComparison.OrdinalIgnoreCase) ||
             loaded.GetProperty("taskCount").GetInt32() != taskCount ||
@@ -68,15 +67,22 @@ internal sealed class OfficialBridgeCheckRun
             !provider.GetProperty("ownRunsOnly").GetBoolean())
             throw Invalid();
 
-        var reader = scan.GetProperty("reader");
-        var cards = reader.GetProperty("credentials");
-        if (reader.GetProperty("state").GetString() != "ready" || !reader.GetProperty("hasCard").GetBoolean() ||
-            cards.GetArrayLength() != 1 || !cards[0].GetProperty("isPrimary").GetBoolean() ||
-            cards[0].GetProperty("typeCode").GetInt32() != typeCode || cards[0].GetProperty("uid").GetString() != uid)
+        var observed = OfficialBridgeProtocol.ParseReaderScan(scan);
+        if (observed.State != OfficialReaderState.OneCard || observed.TypeCode != typeCode ||
+            !IdentifiedDesfire(typeCode) ||
+            scan.GetProperty("reader").GetProperty("credentials")[0].GetProperty("uid").GetString() != uid)
             throw Invalid();
 
         return RequiredId(loaded, "revision");
     }
+
+    // RFiDGear 2.3.0 CARD_TYPE. A diagnostic may display any type. For
+    // DESFire jobs reject generic, reserved and other families even if both
+    // sides repeat the same code. A known type is not a hardware approval.
+    private static bool IdentifiedDesfire(int code) => code is
+        0x5000 or 0x5100 or 0x5200 or 0x5300 or 0x5400 or
+        0x6000 or 0x6100 or 0x6200 or 0x6300 or 0x6400 or 0x6500 or
+        0x7000 or 0x7100 or 0x7200 or 0x7300 or 0x7400 or 0x7500;
 
     internal static string ConfirmSingleStart(JsonElement answer, string requestId)
     {
