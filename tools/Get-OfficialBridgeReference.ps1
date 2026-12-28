@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-  Independently reproduce the RFiDGear 2.1.1 x64 file references from the published bundle.
+  Independently reproduce the RFiDGear 2.3.0 x64 file references from the published bundle.
 .DESCRIPTION
   Windows, trusted WiX 3.14.1 installation. No network, installation or registry changes.
   The installer is read as data. This never approves a new version or the local copy.
@@ -34,12 +34,20 @@ $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $lab = [IO.Directory]::CreateTempSubdirectory('SieEncode-WixReference-')
 try {
     $out = $lab.FullName
-    Expand-VerifiedPackage (Resolve-Path -LiteralPath $Bundle).Path '9BE92BBA9AF2B2C228CAA7229FBBDC90B9A83881D01679E8C3101285A3D495F7' "$out/bundle"
+    Expand-VerifiedPackage (Resolve-Path -LiteralPath $Bundle).Path '404A2C5CAA848BCF9CC6314CD28F80CABC7C82DE05EDA9E7F80ED31EB92DEE41' "$out/bundle"
     $msi = @(Get-ChildItem -LiteralPath "$out/bundle" -Filter 'RFiDGear_Setup_x64.msi' -Recurse -File)
     if ($msi.Count -ne 1) { throw 'Expected one x64 MSI.' }
-    Expand-VerifiedPackage $msi[0].FullName '30F290236A32DB544C45F33575C78F9F3B12DC93B2C5D66369E8D43C7730F657' "$out/msi"
+    Expand-VerifiedPackage $msi[0].FullName 'B373197C54AF5222294DBE3A8440002BC239C6E37450F8A4B6ADBE2FF0241E42' "$out/msi"
 
     [xml]$wix = Get-Content -LiteralPath "$out/msi.wxs" -Raw
+    $product = $wix.SelectSingleNode("//*[local-name()='Product']")
+    if ($product.Version -ne '2.3.0.0' -or $product.Id -ne '{A52D6B31-7B6B-4BFD-B166-8630BD3BE475}') {
+        throw 'Unexpected RFiDGear product identity.'
+    }
+    $expected = @{
+        INSTALLDIR = @(149, 98352183, 'BE1D2420241A446ABCAFFE72344369591A5ED6AC90F16872B1FC532F8EFB98EB')
+        RFiDGearExtensionsFolder = @(0, 0, 'E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855')
+    }
     $roots = 'INSTALLDIR', 'RFiDGearExtensionsFolder'
     $sourceRoot = [IO.Path]::GetFullPath("$out/msi/File/")
     $files = foreach ($file in $wix.SelectNodes("//*[local-name()='File']")) {
@@ -62,17 +70,24 @@ try {
 
     foreach ($scope in $roots) {
         $set = @($files | Where-Object { $_.Scope -eq $scope })
-        if (!$set.Count -or @($set.File | Sort-Object -Unique).Count -ne $set.Count) { throw 'Missing or duplicate MSI file.' }
+        if (@($set | Select-Object -ExpandProperty File | Sort-Object -Unique).Count -ne $set.Count) {
+            throw 'Duplicate MSI file.'
+        }
         # The path is relative, slash-separated and case-sensitive. Each line ends in LF, including the last.
         $rows = [string[]]@($set | ForEach-Object { $_.File + [char]9 + $_.Hash + [char]10 })
         [Array]::Sort($rows, [StringComparer]::Ordinal)
         $bytes = [Text.Encoding]::UTF8.GetBytes(($rows -join ''))
-        [pscustomobject]@{
+        $result = [pscustomobject]@{
             Root = $scope
             Count = $set.Count
             Bytes = [long]($set | Measure-Object -Property Size -Sum).Sum
             TreeSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
         }
+        $count, $size, $hash = $expected[$scope]
+        if ($result.Count -ne $count -or $result.Bytes -ne $size -or $result.TreeSha256 -cne $hash) {
+            throw 'The extracted tree does not match the reviewed release.'
+        }
+        $result
     }
 }
 finally {

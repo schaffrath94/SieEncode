@@ -32,14 +32,14 @@ public static partial class OfficialBridgeInspector
 [SupportedOSPlatform("windows")]
 internal sealed class OfficialBridgeInstallation : IDisposable
 {
-    // Reference computed from the extracted x64 MSI of the official v2.1.1 release.
+    // Reference computed from the extracted x64 MSI of the official v2.3.0 release.
     // Never derive an accepted reference from the installed copy or a Studio project.
-    internal const string Version = "2.1.1";
+    internal const string Version = "2.3.0";
     internal sealed record Reference(int Count, long Bytes, string Tree);
-    private static readonly Reference Program = new(281, 168345896,
-        "51F9CC8C5CD860F24F5A057D7FDC120BED229C65AB8052F69F7EA694246686D1");
-    private static readonly Reference Extensions = new(22, 6362231,
-        "96FBE294B65C7859F3E210FA7BB5553B737AD8AA18F51669B500D0972176E524");
+    private static readonly Reference Program = new(149, 98352183,
+        "BE1D2420241A446ABCAFFE72344369591A5ED6AC90F16872B1FC532F8EFB98EB");
+    private static readonly Reference Extensions = new(0, 0,
+        "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855");
 
     private readonly List<FileStream> handles = [];
     private readonly string program, shared, user;
@@ -92,13 +92,13 @@ internal sealed class OfficialBridgeInstallation : IDisposable
     internal void Verify(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        string reason = "Das separat installierte RFiDGear 2.1.1 (x64) fehlt im Standardordner oder seine Dateien weichen vom Originalpaket ab.";
+        string reason = $"Bitte das Originalpaket RFiDGear {Version} (x64) im Standardordner installieren oder reparieren. Die Programmdateien fehlen oder weichen ab.";
         try
         {
             CheckTree(program, programFiles, token);
-            reason = "Die gemeinsamen RFiDGear-Erweiterungen fehlen oder weichen vom Originalpaket 2.1.1 ab.";
-            CheckTree(shared, extensionFiles, token);
-            reason = "Benutzerspezifische RFiDGear-Erweiterungen sind vorhanden oder lassen sich nicht ausschließen. Der Statustest bleibt gesperrt.";
+            reason = $"RFiDGear {Version} enthält keine gemeinsamen Erweiterungen. Bitte den gemeinsamen Erweiterungsordner auf Reste früherer Installationen oder fehlende Leserechte prüfen.";
+            CheckTree(shared, extensionFiles, token, allowAbsent: extensionFiles == Extensions);
+            reason = "Benutzerspezifische RFiDGear-Erweiterungen sind vorhanden oder lassen sich nicht ausschließen. Der Start über Studio bleibt gesperrt.";
             // A user-installed version takes precedence over the machine-wide copy.
             // The upstream extension service can create a regular .lock file here.
             if (NoLinks(user, optional: true))
@@ -132,11 +132,12 @@ internal sealed class OfficialBridgeInstallation : IDisposable
         return true;
     }
 
-    private void CheckTree(string root, Reference reference, CancellationToken token)
+    private void CheckTree(string root, Reference reference, CancellationToken token, bool allowAbsent = false)
     {
-        NoLinks(root);
+        // An upgrade can leave an empty shared directory. A fresh setup may omit it.
+        // In both cases enforce count, bytes and SHA-256, including during rechecks.
         var pending = new Stack<DirectoryInfo>();
-        pending.Push(new DirectoryInfo(root));
+        if (NoLinks(root, optional: allowAbsent)) pending.Push(new DirectoryInfo(root));
         var entries = new List<string>(reference.Count);
         int directories = 0;
         long remaining = reference.Bytes;

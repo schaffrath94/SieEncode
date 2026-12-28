@@ -88,7 +88,7 @@ $report = [ordered]@{
     caveats = @(
         'A file version or digest does not prove that a bridge capability works.'
         'The live SampleClient status is not cryptographically bound to the EXE in RFiDGearDirectory; process-to-file identity is NOT verified.'
-        'The v2.1.1 release includes PRs #396 through #404. Always inspect actual capabilities instead of inferring them from a version label.'
+        'Studio currently checks the published x64 setup of RFiDGear 2.3.0. Always inspect actual capabilities instead of inferring them from a version label.'
         'Approval mode also requires a confirmed requireApproval handshake and one matching presence per approval. A status probe cannot demonstrate them.'
         'Capability observations do not verify the Check UID task gate, ownRunsOnly enforcement or a verified card readback.'
         'A project revision is valid only within its RFiDGear process; external payloads need separate SHA-256 checks.'

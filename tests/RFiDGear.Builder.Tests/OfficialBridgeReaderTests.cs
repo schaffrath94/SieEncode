@@ -61,7 +61,7 @@ internal static partial class OfficialBridgeTests
             using var wire = new Duplex(Frame(Rpc(1, hello)) + Frame(Rpc(2, state)) + response);
             try
             {
-                var result = await OfficialBridgeProtocol.ScanReaderAsync(wire, "2.1.1", limit.Token);
+                var result = await OfficialBridgeProtocol.ScanReaderAsync(wire, "2.3.0", limit.Token);
                 Require(expected == result.State && result.TypeCode == (expected == OfficialReaderState.OneCard ? 0x5000 : null));
                 Require(!result.ProductiveWritingApproved && !result.InventoryComplete &&
                     !JsonSerializer.Serialize(result).Contains(uid) && !result.ToString().Contains("private-"));
@@ -105,6 +105,7 @@ internal static partial class OfficialBridgeTests
         await Probe(valid, null, s => s["project"]!["loaded"] = true, expectScan: false);
         await Probe(valid, null, s => s["lastResultSeq"] = 1, expectScan: false);
         await Probe(valid, null, changeHello: h => h["appVersion"] = "other", expectScan: false);
+        await Probe(valid, null, changeHello: h => h["appVersion"] = "2.1.1", expectScan: false);
         await Probe(valid, null, changeHello: h => h["capabilities"]!.AsArray().RemoveAt(Array.IndexOf(Capabilities, "reader.scan")),
             expectScan: false);
     }

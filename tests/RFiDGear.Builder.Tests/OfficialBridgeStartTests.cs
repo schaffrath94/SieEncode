@@ -11,7 +11,7 @@ internal static partial class OfficialBridgeTests
     private static JsonObject StartHello()
     {
         var hello = Hello();
-        hello["appVersion"] = "2.1.1";
+        hello["appVersion"] = "2.3.0";
         return hello;
     }
 
@@ -33,7 +33,7 @@ internal static partial class OfficialBridgeTests
         pending["startupComplete"] = false;
         pending["readerInitializing"] = true;
         using var wire = new Duplex(Frame(Rpc(1, StartHello())) + Frame(Rpc(2, pending)) + Frame(Rpc(3, StartStatus())));
-        var observed = await OfficialBridgeProtocol.ObserveStartupAsync(wire, "2.1.1", limit.Token);
+        var observed = await OfficialBridgeProtocol.ObserveStartupAsync(wire, "2.3.0", limit.Token);
         Require(observed.IdleStatusObserved && observed.ApprovalCapabilitiesObserved);
         Require(!observed.ProductiveBridgeApproved && !observed.ProductiveWritingApproved);
         var frames = Encoding.UTF8.GetString(wire.Sent.ToArray()).Split("Content-Length: ", StringSplitOptions.RemoveEmptyEntries);
@@ -50,6 +50,7 @@ internal static partial class OfficialBridgeTests
 
         foreach (var corrupt in new Action<JsonObject, JsonObject>[]
         {
+            (hello, _) => hello["appVersion"] = "2.1.1", (hello, _) => hello["appVersion"] = "2.3.0.0",
             (hello, _) => hello["appVersion"] = "2.1.0", (hello, _) => hello.Remove("appVersion"),
             (hello, _) => hello["capabilities"]!.AsArray().RemoveAt(Capabilities.Length - 1),
             (_, x) => x["instanceId"] = "unrelated", (_, x) => x["lastResultSeq"] = 1,
@@ -68,7 +69,7 @@ internal static partial class OfficialBridgeTests
             using var failed = new Duplex(Frame(Rpc(1, hello)) + Frame(Rpc(2, state)));
             try
             {
-                await OfficialBridgeProtocol.ObserveStartupAsync(failed, "2.1.1", limit.Token);
+                await OfficialBridgeProtocol.ObserveStartupAsync(failed, "2.3.0", limit.Token);
                 throw new Exception("Invalid fresh host accepted.");
             }
             catch (InvalidDataException ex) { Require(!ex.ToString().Contains("hidden-", StringComparison.Ordinal)); }
@@ -76,7 +77,7 @@ internal static partial class OfficialBridgeTests
 
         using var cancelled = new CancellationTokenSource();
         using var stalled = new Duplex(Frame(Rpc(1, StartHello())) + Frame(Rpc(2, pending)));
-        var reading = OfficialBridgeProtocol.ObserveStartupAsync(stalled, "2.1.1", cancelled.Token);
+        var reading = OfficialBridgeProtocol.ObserveStartupAsync(stalled, "2.3.0", cancelled.Token);
         cancelled.Cancel();
         try { await reading; throw new Exception("Cancelled probe accepted."); }
         catch (OperationCanceledException) { }

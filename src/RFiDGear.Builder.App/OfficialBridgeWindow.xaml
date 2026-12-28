@@ -15,8 +15,7 @@
       <StackPanel>
         <TextBlock x:Name="Outcome" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"
                    Text="Installationsdateien werden geprüft …" TextWrapping="Wrap"/>
-        <TextBlock x:Name="Detail" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,6,0,0"
-                   Text="Studio vergleicht den Standardordner und die Erweiterungen mit dem Originalpaket 2.1.1 für Windows x64."/>
+        <TextBlock x:Name="Detail" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,6,0,0"/>
       </StackPanel>
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

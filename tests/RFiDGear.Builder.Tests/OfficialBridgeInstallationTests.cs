@@ -64,6 +64,34 @@ internal static partial class OfficialBridgeTests
                 File.Delete(extra);
             }
 
+            // The official 2.3.0 MSI has no shared extensions. Test fresh and upgraded machines.
+            Require(OfficialBridgeInspector.ReviewedVersion == "2.3.0");
+            var empty = new OfficialBridgeInstallation.Reference(0, 0, Hash([]));
+            var clean = Path.Combine(lab.FullName, "shared");
+            OfficialBridgeInstallation OpenClean() => OfficialBridgeInstallation.Open(program, clean, user, app, empty, cancel.Token);
+            void RejectClean() => Refuse(() => { using var unexpected = OpenClean(); });
+            using (var verified = OpenClean())
+            {
+                Require(verified.Report.SharedExtensionFiles == 0 && verified.Report.SharedExtensionTreeSha256 == Hash([]));
+                Directory.CreateDirectory(clean);
+                verified.Verify(cancel.Token);
+                string leftover = Path.Combine(clean, "private.dll");
+                File.WriteAllBytes(leftover, []);
+                Refuse(() => verified.Verify(cancel.Token));
+                RejectClean();
+                File.Delete(leftover);
+                Directory.CreateDirectory(leftover);
+                RejectClean();
+                Directory.Delete(leftover);
+            }
+            using (var upgraded = OpenClean()) upgraded.Verify(cancel.Token);
+            Directory.Delete(clean);
+            File.WriteAllBytes(clean, []);
+            RejectClean();
+            File.Delete(clean);
+            Refuse(() => { using var wrong = OfficialBridgeInstallation.Open(program, clean, user, app, ext, cancel.Token); });
+            Refuse(() => { using var wrong = OfficialBridgeInstallation.Open(clean, shared, user, empty, ext, cancel.Token); });
+
             // Same size and count, modified bytes, swapped subpaths and partial upgrades.
             File.WriteAllBytes(support, [9]);
             RejectOpen();
@@ -81,7 +109,9 @@ internal static partial class OfficialBridgeTests
             Directory.CreateDirectory(user);
             File.WriteAllBytes(Path.Combine(user, ".lock"), []);
             using (var valid = Open()) valid.Verify(cancel.Token);
+            using (var cleanUser = OpenClean()) cleanUser.Verify(cancel.Token);
             Directory.CreateDirectory(Path.Combine(user, "private"));
+            RejectClean();
             RejectOpen();
             cancel.Cancel();
             try { using var unused = Open(); throw new Exception("Cancelled installation check accepted."); }

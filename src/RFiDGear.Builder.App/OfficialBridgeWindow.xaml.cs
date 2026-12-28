@@ -26,6 +26,7 @@ public partial class OfficialBridgeWindow : Window
         this.inspect = inspect;
         this.start = start;
         InitializeComponent();
+        Detail.Text = $"Studio prüft den Standardordner und die Erweiterungen für RFiDGear {OfficialBridgeInspector.ReviewedVersion} (x64).";
         MainWindow.InitializeAutomationContract(this, "OfficialBridge");
     }
 
@@ -88,7 +89,7 @@ public partial class OfficialBridgeWindow : Window
             verified = true;
             Prepared.IsEnabled = true;
             Outcome.Text = $"RFiDGear {files.Version} · Dateien stimmen überein";
-            Detail.Text = $"{files.ProgramFiles} Programmdateien und {files.SharedExtensionFiles} Dateien im gemeinsamen Erweiterungsordner geprüft. RFiDGear wurde noch nicht gestartet.";
+            Detail.Text = $"{files.ProgramFiles} Programmdateien geprüft. Keine zusätzlichen Erweiterungen gefunden. RFiDGear wurde noch nicht gestartet.";
         }
         catch (Exception ex) { Failure("Installation nicht bestätigt", ex); }
     }

@@ -348,7 +348,7 @@ public partial class MainWindow
 
         // Use the real dialog controls, a synthetic inventory and a status-only
         // response. Smoke tests must never inspect or launch an installation.
-        var files = new OfficialBridgeFiles("2.1.1", 281, 22, "synthetic-program", "synthetic-extensions");
+        var files = new OfficialBridgeFiles("2.3.0", 149, 0, "synthetic-program", "synthetic-extensions");
         var idle = new OfficialBridgeObservation(true, true, false, false, false, [], []);
         foreach (string scenario in new[] { "missing", "ready", "busy", "failure" })
         {
@@ -381,6 +381,10 @@ public partial class MainWindow
                 if (inspections != 1 || starts != 0 || dialog.RunProbe.IsEnabled ||
                     dialog.Prepared.IsEnabled != (scenario != "missing"))
                     throw new InvalidOperationException("Unzulässiger Programmstart oder fehlende Installationsprüfung.");
+                if (scenario != "missing" && (!dialog.Outcome.Text.Contains(OfficialBridgeInspector.ReviewedVersion, StringComparison.Ordinal)
+                    || !dialog.Detail.Text.Contains("149 Programmdateien", StringComparison.Ordinal)
+                    || !dialog.Detail.Text.Contains("Keine zusätzlichen Erweiterungen", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("Falscher Dateistand im RFiDGear-Dialog.");
                 if (previews != 0 || dialog.ProjectScope.IsExpanded)
                     throw new InvalidOperationException("Vorschau ohne ausdrückliche Auswahl geladen.");
                 var before = dialog.Outcome.Text;
