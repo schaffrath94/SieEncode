@@ -127,7 +127,9 @@ $documents = @(
     'docs/ERSTES-PROJEKT.md','docs/SCHLUESSELBIBLIOTHEK-1.0.md','docs/VAULT-EINFACH-1.0.md',
     'docs/STARTSEITE-UND-EINSTELLUNGEN.md','docs/KODIERSTATION-UND-ANALYSE.md','docs/GRUNDPROFILE.md',
     'docs/HARDWARE-ABNAHME.md','docs/DATENBAUSTEINE.md','docs/OFFLINE-GRUPPEN-SCHNELLSTART.md',
-    'docs/design/RFIDGEAR-RECHTE-2026-12-26.md','legal/THIRD-PARTY-NOTICES.md','legal/components.json',
+    'docs/design/RFIDGEAR-UMSTELLUNG-2026-12-27.md','docs/design/RFIDGEAR-RECHTE-2026-12-26.md',
+    'docs/design/RFIDGEAR-230-2026-12-28.md',
+    'docs/AUTOMATISCHE-PRUEFUNGEN.md','docs/ROADMAP.md','legal/THIRD-PARTY-NOTICES.md','legal/components.json',
     'legal/GPL-3.0.rtf','legal/GPL-3.0.txt','legal/LGPL-3.0.txt'
 )
 & (Join-Path $root 'tools/Test-DistributionNotices.ps1') -LegalRoot (Join-Path $root 'legal')

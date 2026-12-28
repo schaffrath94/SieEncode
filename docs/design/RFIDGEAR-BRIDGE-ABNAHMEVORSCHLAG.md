@@ -1,5 +1,12 @@
 # Vorschlag für einen gemeinsamen Bridge-Abnahmetest
 
+## Installationsprüfung vom 28.12.2026
+
+[Die veröffentlichte x64-Version 2.3.0](RFIDGEAR-230-2026-12-28.md)
+bestand den Dateivergleich und den Starttest nach dem Upgrade.
+Der Test umfasste den Leerlauf ohne Projekt und ohne Reader.
+Die vorherigen Befunde bleiben als Verlauf erhalten.
+
 ## Installationsprüfung vom 27.12.2026
 
 [Studio hat das installierte Original gestartet und dessen Status geprüft](RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md).

@@ -1,6 +1,6 @@
 # Das erste Projekt in SieEncode prüfen
 
-Kurzanleitung für den Kollegentest · Standardansicht · Stand 26.12.2026
+Interne Bedienprüfung · Standardansicht · Stand 27.12.2026
 
 **Ziel** ist ein geprüftes Testprojekt mit einer Eingabe, die beim Wechsel
 in die Transponderanalyse erhalten bleibt. Dafür bleiben Leser und Karten
@@ -76,19 +76,21 @@ berechtigtes Teammitglied „Gruppen-Vault für dieses Projekt einrichten“. Da
    abgelegte Laufdateien steht „Projekt prüfen“ nach dem Laden zur Verfügung.
    In der Station den Projektnamen erneut prüfen und „Projekt prüfen“ wählen.
 3. Die Projektprüfung muss erfolgreich sein. Der Kartenstatus bleibt offen.
-   Bei fehlender RFiDGear-Einrichtung weist die Station auf „Einstellungen“
-   → „Ordner und Leser“ hin. Für diese Probe genügt der Hinweis.
+   Bei fehlender RFiDGear-Installation kann die lokale Prüfung fortgesetzt
+   werden.
 
 ## 5 · Eingabe und Rückweg kontrollieren
 
 1. Im Kartennummernfeld einen erfundenen passenden Wert eintragen, etwa
-   **000123** bei sechs Stellen. **Nicht Enter drücken. Keine Daten
-   bereitstellen. Keine Kartenaktion starten.**
-2. „Karten untersuchen“ → „Transponderanalyse“ → „Mit einem Projekt
-   vergleichen“ aufklappen. „Projekt wählen“ drücken. In „Suchen“ einen
+   **000123** bei sechs Stellen. Weitere Pflichtfelder ausfüllen. „Daten lokal
+   prüfen (Enter)“ wählen. „DATEN LOKAL GEPRÜFT“ muss erscheinen. Dafür
+   wird keine Nummer verbraucht. „Transponder erkennen“ nicht betätigen.
+2. „Karten untersuchen“ → „Transponderanalyse“ → „Prüfumfang im Projekt
+   ansehen“ aufklappen. „Projekt wählen“ drücken. In „Suchen“ einen
    Text ohne Treffer eintragen. Projektaktionen müssen gesperrt sein.
 3. Den Suchtext löschen und die ursprüngliche Zeile erneut markieren.
    „← Zurück“ wählen. Die Prüfvorlage muss wieder denselben Namen zeigen.
+   „Prüfumfang anzeigen“ öffnet die lokale Vorschau. Danach schließen.
 4. Über „Karten kodieren“ zur Station zurückkehren. Die Nummer muss erhalten
    sein. Dasselbe über „Projekte“ → „Bibliothek“ → „Zur Kodierstation“
    prüfen. Unter „Weitere Projektaktionen · untersuchen, Ordner und Löschen“

@@ -75,10 +75,11 @@ nicht. Bei einer **anderen** Bibliotheks-ID „Weitere Gruppenbibliothek“ →
    Gemeinsamen Projekt- und Profilordner einstellen und „Einstellungen
    speichern“ wählen. Ist das Netzlaufwerk vorübergehend getrennt, nach
    Wiederverbindung „Projektbibliothek neu laden“ wählen.
-2. Für spätere Kartenarbeit den Leser über „Reader-Einstellungen in RFiDGear
-   öffnen“ konfigurieren und RFiDGear nach dem Speichern schließen.
-   „Leserkonfiguration neu prüfen“ liest nur die gespeicherten Angaben.
-   Ein Test mit Reader und Karte ist ein eigener Schritt.
+2. Die Schlüsselbibliothek funktioniert ohne Reader. Für eine gesonderte
+   Testabfrage zuerst [„Installation prüfen“](STARTSEITE-UND-EINSTELLUNGEN.md#ordner-und-leser-einrichten)
+   wählen. „Reader-Einstellungen in RFiDGear öffnen“ startet das separate
+   Original nach Bestätigung. Nach dem Speichern RFiDGear schließen.
+   Die Prüfung einer Testkarte ist ein eigener Schritt.
 3. Unter „Mein Zugang“ → „Zu meinen Projekten“ das Projekt auswählen und
    „Projekt bearbeiten“ wählen. Auf der Übersicht führt bei einem ausgewählten
    Bibliotheksprojekt auch „Bibliotheksprojekt öffnen“ zum Entwurf. Die

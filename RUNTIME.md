@@ -1,14 +1,30 @@
-# RFiDGear-Runtime-Vertrag
+# Separat installiertes RFiDGear
 
-`RFiDGear.Builder.Runtime` trennt Prozess- und Laufzeitauswertung vollständig
-von einer späteren Bedienoberfläche.
+Für diesen Entwicklungsbranch gilt der [Umstellungsbericht](docs/design/RFIDGEAR-UMSTELLUNG-2026-12-27.md).
+Studio wählt ausschließlich RFiDGear 2.3.0 (Windows x64) aus dem
+Standardordner und prüft das Originalpaket ohne zusätzliche Erweiterungen.
+Ein gespeicherter Altpfad, ein manuell gewähltes Programm oder eine
+mitgelieferte EXE qualifizieren sich nicht. Die Klassenbibliothek
+`RFiDGear.Builder.Runtime` bleibt Bestandteil von Studio.
 
-Der [optionale Starttest](docs/design/RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md)
-vergleicht die x64-Standardinstallation mit den Dateien des geprüften
-Originalpakets 2.1.1. Nur nach Bestätigung startet er eine eigene
-sichtbare Instanz mit `EXTERNALCONTROL=1`. Bis zum Schließen durch
-den Bediener bleibt die externe Steuerung für diesen Start aktiv.
-Die regulären Kartenstationen bleiben bei SieEncode.Runtime.
+## Aktiver Vertrag
+
+- „Installation prüfen“ vergleicht Dateien. Der bestätigte [Statustest](docs/design/RFIDGEAR-230-2026-12-28.md)
+  nutzt `hello` und `getStatus`. Nur die gesondert bestätigte Erkennung
+  ergänzt einmal `scanReader`. Studio öffnet dabei kein Projekt und liefert
+  keine Schlüssel. Nach der Prüfung RFiDGear schließen.
+- Die Dokumente `rfidgear.host-contract.json` und der Erkennungsplan mit
+  Schema `2.0` beschreiben die lokale Vorbereitung. Die Kennung
+  `SieEncode.RFiDGear.ExternalControl.v2` gehört zu Studio. Sie ist
+  unabhängig von der Versionsnummer des RFiDGear-Protokolls.
+- Generierte Aufgaben verwenden native `KeyBindings` mit `bridge-client`
+  und pro Build neu vergebenen Verweisen. Es gibt keine Schlüsselübergabe
+  an den installierten Host. `executionApproved` bleibt falsch.
+- Ein Readerbefund erlaubt keine Aussage über den Inhalt oder die
+  Beschreibbarkeit einer Karte. Ein unterbrochener Auftrag darf nicht
+  automatisch wiederholt werden.
+
+## Softwareprüfungen
 
 Die [lokale Projektvorschau](docs/STARTSEITE-UND-EINSTELLUNGEN.md#lokale-projektvorschau)
 zählt Prüfaufgaben aus dem gespeicherten Projekt. Sie ist vom Starttest getrennt.
@@ -18,10 +34,8 @@ Auftrag und die Auswertung von Inventurdaten der bisherigen Runtime.
 Eine erfolgreiche Prozessmeldung ohne nachgewiesene Auflistung darf weder
 einen Leerbefund noch die Eignung für eine Erweiterung begründen.
 
-Die [passive Statusprüfung einer laufenden Originalinstanz](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
-ist getrennt vom Ausführungspfad. Sie sendet nur `hello` und `getStatus`
-an eine bereits laufende, ausdrücklich ausgewählte Installation. Keiner
-der nachfolgenden Start- oder Freigabeverträge wird dadurch geändert.
+Die [passive Statusprüfung](docs/design/RFIDGEAR-ENTKOPPLUNG-2026-12-26.md)
+sendet nur `hello` und `getStatus` an die geprüfte Instanz.
 Der [Leselauf mit simuliertem Reader](docs/design/RFIDGEAR-LESELAUF-2026-12-26.md)
 ist ausschließlich im Testprogramm verfügbar. Beim Einzelauftrag kann die
 Verzeichnisabfrage der Karte bereits vor der ersten Schlüsselanfrage erfolgen.
@@ -34,6 +48,13 @@ bindet den aktiven Testclient vor dem ersten Aufruf an Prozess-ID, Startzeit,
 Windows-Sitzung und EXE-Pfad. Er verlangt `CheckUID` mit `$EXPECTEDUID`
 vor jeder Gruppe von Leseaufgaben. Eine zweite Prüfung setzt eine beobachtete
 Entfernung und eine eigene Freigabe voraus.
+
+## Historische Referenz und weiterhin geprüfte Fachlogik
+
+Die folgenden Abschnitte dokumentieren die frühere Kopplung und die
+zugehörigen Fachregeln. Insbesondere Startargumente, Freigaben,
+Serienbetrieb und Hardwareanweisungen sind keine Betriebsanleitung
+für diesen Entwicklungsstand. Vorhandene Kundendaten bleiben unberührt.
 
 ## Versionierter Hostvertrag V1.1
 

@@ -1,5 +1,7 @@
 # Funktionsparität zu PowerShell v10.39
 
+> Historischer Nachweis. Die beschriebenen Start- und Kartenabläufe sind für den aktuellen Entwicklungsstand gesperrt. Maßgeblich sind [Umstellung und Prüfstand](docs/design/RFIDGEAR-UMSTELLUNG-2026-12-27.md) und die [Stationsanleitung](docs/KODIERSTATION-UND-ANALYSE.md).
+
 ## Geltungsbereich des aktuellen Kandidaten
 
 Der Kandidat `1.1.0-releasecheck.20260917` ist softwareseitig mit 37 UI-Prüfungen,

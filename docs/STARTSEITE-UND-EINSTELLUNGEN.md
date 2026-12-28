@@ -27,23 +27,23 @@ Zum Üben führt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) von
 ## Ordner und Leser einrichten
 
 1. Auf der Übersicht „Ordner und Leser“ wählen. Für die Projektbibliothek über „Ordner wählen“ den übergeordneten Projektordner auswählen. In der zweiten Zeile den gemeinsamen Profilordner festlegen. Diese Einstellungen gelten für das aktuelle Windows-Konto.
-2. Vor dem Mastering unter „Sicherungsordner für Projekt-Vaults · bei Mastering erforderlich“ einen unabhängigen Ort außerhalb der Projektbibliothek vorsehen. Der Speicherort ersetzt keine getrennte Recovery-Sicherung.
+2. Falls ein Sicherungsordner vorgesehen ist, einen unabhängigen Ort außerhalb der Projektbibliothek vorsehen. Der Speicherort ersetzt keine getrennte Recovery-Sicherung. Mastering ist in diesem Stand gesperrt.
 3. „Einstellungen speichern“ übernimmt die Eingaben. Der Zusatz „ungespeichert“ am Reiter bleibt auch beim Wechsel der Seite erhalten. „Eingaben zurücksetzen“ verwirft nur die noch ungespeicherten Pfade. Bei einem unerreichbaren Projektordner die Verbindung wiederherstellen und „Projektbibliothek neu laden“ wählen. Unbekannte oder nicht erreichbare Bestände zuerst mit der zuständigen Person klären.
-4. Fehlt RFiDGear, unter „RFiDGear-Integration“ die dafür vorgesehene Programmdatei über „Datei wählen“ auswählen. Falls vorhanden, lässt sie sich über „Gebündelte SieEncode Runtime verwenden“ übernehmen. Die Vorschau lässt die aktive Station unverändert. Erst speichern, dann den Leser einrichten.
-5. „Reader-Einstellungen in RFiDGear öffnen“ wählen. In RFiDGear Anbieter und bei Bedarf den Port auswählen, dort speichern und RFiDGear schließen. „Leserkonfiguration neu prüfen“ liest die Einstellungen. Die Verbindung zu Leser und Karte muss separat geprüft werden.
-6. Bei einem laufenden Vorgang oder bereitgestellten Datensatz bleiben Änderungen der Ordner und der aktiven Programmdatei bis zum Abschluss gesperrt. Zur [Kodierstation](KODIERSTATION-UND-ANALYSE.md) zurückkehren und den Status prüfen.
+4. Im Abschnitt „RFiDGear-Integration“ auf „Installation prüfen“ klicken. Studio prüft die unterstützte separate x64-Installation im Standardordner. Es startet dabei kein Programm. Der Pfad ist schreibgeschützt. Frühere Einstellungen zur gebündelten Runtime werden ignoriert. Für Projektarbeit und lokale Vorschauen können Sie ohne RFiDGear weiterarbeiten.
+5. Nur am freigegebenen Testplatz ohne Karte und ohne automatischen Projektstart „Reader-Einstellungen in RFiDGear öffnen“ wählen. Die Rückfrage bestätigen, in RFiDGear Anbieter und gegebenenfalls Port auswählen und dort speichern. Schließen Sie anschließend RFiDGear.
+6. Der Dateiabgleich bestätigt weder eine Verbindung zum Reader noch eine Karte. Für den getrennten Versuch gilt die [Anleitung zur einmaligen Readerabfrage](KODIERSTATION-UND-ANALYSE.md#einzelne-readerabfrage-am-freigegebenen-testplatz).
 
 ## Separates RFiDGear prüfen
 
-Der optionale Test ist für die x64-Standardinstallation von RFiDGear 2.1.1 bestimmt. Für die tägliche Arbeit oder die Einrichtung des Readers ist er nicht erforderlich. Beide Kartenstationen verwenden weiter SieEncode.Runtime.
+Dieser zusätzliche Statustest ist für das geprüfte Original RFiDGear 2.3.0 (x64) bestimmt. Beide Stationen nutzen ausschließlich die separate Installation. Bei einem anderen oder geänderten Paket bleibt der Zugriff gesperrt.
 
 1. Den Schalter oben rechts auf „Erweiterte Ansicht“ stellen und „Hilfe“ öffnen.
-2. Unter „Werkzeuge · Experten“ auf „Separates RFiDGear prüfen“ klicken. Studio prüft 281 Programmdateien und 22 Dateien im gemeinsamen Erweiterungsordner. Zum reinen Dateiabgleich können Sie das Fenster jetzt schließen.
+2. Unter „Werkzeuge · Experten“ auf „Separates RFiDGear prüfen“ klicken. Studio prüft alle 149 Programmdateien und kontrolliert, ob zusätzliche Erweiterungen vorhanden sind. Zum reinen Dateiabgleich können Sie das Fenster jetzt schließen.
 3. Für den Statustest RFiDGear schließen, den Reader abziehen und sicherstellen, dass RFiDGear beim Öffnen kein Projekt automatisch lädt. Erst danach das Bestätigungsfeld markieren.
 4. „RFiDGear zum Statustest starten“ anklicken. Das separat installierte Programm öffnet sich sichtbar. Warten Sie auf „Statustest bestanden“. Der Test überträgt weder Schlüssel noch ein Projekt.
 5. **RFiDGear selbst schließen.** Die externe Steuerung für diesen Start endet erst dann. Danach können Sie das Studio-Prüffenster schließen und den Reader wieder anschließen.
 
-Bei „Installation nicht bestätigt“ unterbleibt der Start. Lassen Sie vorhandene Dateien und Erweiterungen unverändert. Eine andere Version oder zusätzliche Erweiterungen müssen vor einem solchen Test geprüft werden. Bei „Statustest nicht bestanden“ das geöffnete RFiDGear schließen. Weitere Hinweise enthält der [Prüfbericht](design/RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md).
+Bei „Installation nicht bestätigt“ unterbleibt der Start. Lassen Sie vorhandene Dateien und Erweiterungen unverändert. Das Originalpaket 2.3.0 enthält keine Erweiterungen. Auch der separat angebotene „Card Check Assistant“ gehört derzeit nicht zum geprüften Umfang. Bei einer Abweichung die zuständige Betreuung um Prüfung bitten. Bei „Statustest nicht bestanden“ das geöffnete RFiDGear schließen. Weitere Hinweise enthält der [Prüfbericht](design/RFIDGEAR-230-2026-12-28.md).
 
 ### Lokale Projektvorschau
 

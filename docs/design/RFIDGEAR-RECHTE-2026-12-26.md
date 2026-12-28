@@ -1,6 +1,43 @@
 # RFiDGear und SieEncode · Rechte vor der Weitergabe
 
-Stand 27.12.2026 (MEZ) · Technische Bestandsaufnahme für SieEncode 1.0, keine Rechtsberatung und keine Freigabe zur Weitergabe.
+Stand 28.12.2026 (MEZ). Technische Bestandsaufnahme für SieEncode 1.0.
+Eine Freigabe zur Weitergabe liegt nicht vor.
+
+## Aktueller Paketvergleich
+
+Studio setzt eine separate Installation des [Originals 2.3.0 für Windows x64](https://github.com/c3rebro/RFiDGear/releases/tag/v2.3.0)
+voraus. Der Studio-Installer übernimmt weder das Originalprogramm noch die
+bisherige Runtime, die Reader-Bibliotheken oder den Card Check Assistant.
+Die folgenden Befunde beziehen sich auf das
+[geprüfte Originalpaket](RFIDGEAR-230-2026-12-28.md).
+
+- Die aus dem Bundle entnommene `license.rtf` hat die SHA-256
+  `1E719640B4AFFEC5D286821DF3FA4AA179422A54086F10A8353774ED08DCC017`.
+  Der Text des MSI-Dialogs `LicenseAgreementDlg/LicenseText` hat denselben
+  Inhalt wie die [RTF im Quellstand](https://github.com/c3rebro/RFiDGear/blob/v2.3.0/RFiDGear/Resources/license.rtf)
+  und die Bundle-Datei. Geprüft wurde der Text nach Vereinheitlichung der
+  Zeilenenden und ohne äußere Leerzeichen.
+- Die im MSI enthaltene Datei `Licenses/RFiDGear-LICENSE.txt` stimmt nach
+  Vereinheitlichung der Zeilenenden mit der [MIT-Lizenz](https://github.com/c3rebro/RFiDGear/blob/v2.3.0/LICENSE)
+  überein. SHA-256 der ausgelieferten Datei
+  `049516138592C5FF34B9FD9DD11A1C9D9DBAC48146240DE2A49413D056F3E6AA`.
+- Die [Hinweise zu Drittkomponenten](https://github.com/c3rebro/RFiDGear/blob/v2.3.0/RFiDGear/Licenses/THIRD-PARTY-NOTICES.txt)
+  stimmen bei gleicher Textprüfung mit der installierbaren Fassung überein.
+  SHA-256 der ausgelieferten Datei
+  `AC49175B72D3DEDA3038AAA0D6CAF43E6F5240F2621CAF4D465885D202C167CE`.
+  Die Abschnitte zu Wrapper, nativem Paket und cppkcs11 wurden ergänzt.
+  Der Herausgeber beschreibt weiterhin offene Fragen zur Lizenzzuordnung.
+
+Die Prüfung belegt den Textbestand des separaten Setups. Für eine
+Weitergabe von Studio sind eigene Nutzungsbedingungen, übernommene
+Quellteile, Vorlagen und alle tatsächlich enthaltenen Komponenten
+gesondert zu prüfen. Aus den Pakettexten folgt keine Freigabe für eine
+Bündelung, eine Store-Ausgabe oder eine Übernahme von Reader-Bibliotheken.
+
+## Historische Prüfung bis zum 27.12.2026
+
+Die folgenden Angaben zum kombinierten Paket, zur damaligen Releasefolge
+und zu den Anfragen gelten jeweils für die dort genannten Stände.
 
 Die Fragen zur Free Edition, zur Herkunft der LibLogicalAccess-Komponenten und zu übernommenen Quellteilen wurden am 26.12.2026 direkt im Originalprojekt unter [c3rebro/RFiDGear #480](https://github.com/c3rebro/RFiDGear/issues/480) an den Entwickler gerichtet. Die Anfrage dokumentiert offene Nachweise. Die eigenen Verteilbedingungen, die endgültige Datei- und Lizenzliste und die Auswahl der nativen Reader-Komponenten sind separat in SieEncode zu prüfen.
 

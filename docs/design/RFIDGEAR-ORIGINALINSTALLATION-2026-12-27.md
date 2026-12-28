@@ -1,5 +1,9 @@
 # Separates RFiDGear · Installations- und Startprüfung
 
+> Historischer Nachweis zu 2.1.1. Für den aktuellen Branch gelten
+> [RFiDGear 2.3.0 und der neue Dateiabgleich](RFIDGEAR-230-2026-12-28.md).
+> Das Prüfskript im aktuellen Branch erwartet das Paket 2.3.0.
+
 Stand 27.12.2026 (MEZ) · [Studio-CLI und Startlogik](https://github.com/schaffrath94/SieEncode/commit/ab3c1fd705d3d619de7355ac45fc9094029b5b47) · [Studio-Dialog](https://github.com/schaffrath94/SieEncode/commit/564c4a3bcac8dcd509e3e6426d67fe62bde0bce5) · [Paketvergleich](https://github.com/schaffrath94/SieEncode/commit/814d435825eddfeeb908e42d32b5b52a5a7d0f4b)
 
 **Ergebnis.** Die Studio-CLI hat das separat installierte

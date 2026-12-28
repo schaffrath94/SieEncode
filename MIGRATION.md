@@ -1,5 +1,7 @@
 # Migrationsvertrag von v10.39
 
+> Historischer Nachweis. Die beschriebenen Start- und Kartenabläufe sind für den aktuellen Entwicklungsstand gesperrt. Maßgeblich sind [Umstellung und Prüfstand](docs/design/RFIDGEAR-UMSTELLUNG-2026-12-27.md) und die [Stationsanleitung](docs/KODIERSTATION-UND-ANALYSE.md).
+
 `11.0-preview46` verändert keine Projektdefinitionen, Profile, Vaults, rfPrj-
 Dateien, Readbacks oder Berichte automatisch. Beim Eintritt in eine neue
 Kodiersitzung, bei ungültigen Sitzungswerten, nach Datensatzabschluss und beim

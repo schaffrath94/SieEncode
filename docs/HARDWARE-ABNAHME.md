@@ -1,5 +1,7 @@
 # Hardware-Abnahmevertrag
 
+> Historischer Nachweis. Die beschriebenen Start- und Kartenabläufe sind für den aktuellen Entwicklungsstand gesperrt. Maßgeblich sind [Umstellung und Prüfstand](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md) und die [Stationsanleitung](KODIERSTATION-UND-ANALYSE.md).
+
 ## Nachgewiesener Keywechsel-Vertrag (2026-08-20)
 
 Der in c3rebro/RFiDGear PR #205 enthaltene Stand `c771070` wurde mit einem

@@ -4,20 +4,21 @@ Für die Schlüsselbibliothek gibt es einen [Test über mehrere Prozesse und opt
 
 ## Ein Einstieg, getrennte Prüfbereiche
 
-Aus dem Studio-Repository mit PowerShell 7:
+Aus dem Studio-Repository mit PowerShell 7 auf Windows ausführen.
 
 ```powershell
-./tools/Invoke-Checks.ps1 -Suite Core,RuntimeStartup
+./tools/Invoke-Checks.ps1 -Suite Core
 ```
 
-`Core` verwendet die bestehende synthetische CI-Suite. `RuntimeStartup` führt
-gezielt die Update-/Startargumenttests des benachbarten Runtime-Repositories aus.
-Der Runtime-Prüfbereich setzt bereits wiederhergestellte NuGet-Pakete voraus.
+Die Suite `Core` führt `Test-CI.ps1` mit synthetischen Daten aus. Ein
+benachbartes Runtime-Repository ist dafür entbehrlich. Der Schalter
+`-LocalSyncOnly` am CI-Skript begrenzt den Test auf die lokale Zentrale.
 
-Für eine ausdrücklich ausgewählte, bereits gebaute Testanwendung:
+Für die separat gebaute Entwicklungsanwendung nach dem Release-Build
+aus dem Quellcode, ohne Installation oder Freigabe, diesen Befehl verwenden.
 
 ```powershell
-./tools/Invoke-Checks.ps1 -Suite AppSmoke -Executable ./artifacts/offline-groups-1.3.0-preview.5/release/Studio/SieEncode.exe
+./tools/Invoke-Checks.ps1 -Suite AppSmoke -Executable ./src/RFiDGear.Builder.App/bin/Release/net8.0-windows/SieEncode.exe
 ```
 
 Vorher SieEncode schließen. `AppSmoke` verwendet den bestehenden sichtbaren
@@ -48,14 +49,12 @@ Keine Logs oder synthetischen Schlüssel automatisch veröffentlichen. Der Runne
 startet Kindprozesse, trennt deren Ausgaben und beendet bei Timeout nur seinen
 eigenen gestarteten Prozessbaum. Eine Sperrdatei verhindert parallele Runner.
 
-## Grenzen und nächste Ausbaustufe
+## Grenzen
 
-Der bestehende AppSmoke ist eine Anwendungsintegration mit Testmethoden,
-kein vollständiger externer Klicktest. Noch ausstehend sind persistente synthetische
-Fixtures und externe Dialogtests für Kopierauswahl nach Neustart,
-Mitglied-/Geräteentzug und Delegation. Die bisherigen 22 Mehrbenutzer-API-Phasen
-und MSI-Upgrades bleiben historische Nachweise; ihre versionsgebundenen
-Einmalskripte werden nicht unbemerkt auf dem Host ausgeführt.
+AppSmoke ruft das Anwendungsmodell auf. Die externe Dialogprüfung
+ergänzt echte Windows-Dialoge einer separaten Testanwendung. Frühere
+Mehrbenutzer- und MSI-Tests bleiben historische Nachweise. Ihre
+versionsgebundenen Einmalskripte gehören nicht zum neuen Hostpfad.
 
 Die Freigabe vom 17.11.2026 erlaubt sichtbare Tests mit synthetischen Daten auf
 dem Host. Zweite Windows-Benutzer und zweite Rechner bleiben eigenständige
@@ -63,13 +62,44 @@ Nachweise. Produktive Einstellungen, Vaults und Identitäten bleiben außerhalb
 der Testdaten. Ein neuer Desktoptest muss ausschließlich seinen eigenen Prozess
 und seine eigenen Fixtures adressieren.
 
-## RFiDGear-Upstream separat bearbeiten
+## Originales RFiDGear im isolierten Softwaretest
 
-Erst diese Testbasis festigen, dann aktuelle Upstream-Änderungen inventarisieren,
-nach Kompatibilität und Nutzen bewerten und auf separatem Entwicklungsbranch
-selektiv übernehmen. Keine Upstream-Übernahme ist Teil dieses Runner-Schritts.
-Runtime-Start, Studio-/Runtime-Vertrag und Kartenabläufe brauchen unterschiedliche
-Nachweise. Bestandene Softwaretests ersetzen keine reale Hardwareabnahme.
+In einem eigenen sauberen Quellverzeichnis die im [Prüfbericht](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md)
+genannte Originalrevision bereitstellen. Studio verwendet das .NET-8-SDK.
+Das Original benötigt zusätzlich ein .NET-10-SDK.
+
+```powershell
+./tools/Test-OfficialBridgeInterop.ps1 -OriginalDirectory '<Originalquellen>' -OriginalDotnet '<dotnet.exe des 10er SDK>'
+```
+
+Der Test prüft die Revision und führt das Protokoll zwischen getrennten
+Prozessen mit künstlichem Reader aus. Zusätzlich lädt das Original die
+generierten Projekte, ohne deren Aufgabensequenzen auf Karten auszuführen.
+In sechs weiteren Fällen führt der Test die einzelnen Aufgaben an einem
+rein künstlichen Reader aus. Der originale Schlüsselanbieter erhält die
+Anfragen über einen Testkanal im selben Prozess. Der Schalter
+`-TaskCommandsOnly` beschränkt den Lauf auf diesen Teil. Den Nachweis
+für die vollständige Schnittstelle liefert nur der ungekürzte Lauf.
+Die aktuelle Installation und deren Erweiterungen bleiben unberührt.
+
+Für den Vergleich mit den ausgelieferten Bibliotheken den sauberen
+Quellstand `eb690a475e074da03da4d668ac352ecebdac5749`, das
+[veröffentlichte Setup 2.3.0](https://github.com/c3rebro/RFiDGear/releases/tag/v2.3.0)
+und WiX 3.14.1 bereitstellen. Die Platzhalter durch lokale Pfade ersetzen.
+
+```powershell
+./tools/Test-OfficialBridgeInterop.ps1 -OriginalDirectory '<Originalquellen>' -OriginalDotnet '<dotnet.exe des 10er SDK>' -PublishedBundle '<RFiDGearBundleSetup.exe>' -DarkExe '<WiX-3.14.1-bin>/dark.exe'
+```
+
+Dieser Lauf vergleicht Bundle, MSI und beide Dateibestände. Im temporären
+Testverzeichnis verwendet er vier Originalbibliotheken aus dem Setup. Ein
+eigener Test prüft die geladenen Dateien anhand ihrer SHA-256-Werte.
+Alle übrigen Abhängigkeiten kommen aus dem Testbuild. Die Option
+`-TaskCommandsOnly` ist für diesen Lauf gesperrt. Die [Ergebnisse und
+Grenzen](design/RFIDGEAR-230-2026-12-28.md) gelten für die geprüfte Ausgabe.
+
+Die [Installerprobe](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md#installer)
+erzeugt nur ein gegen Installation gesperrtes Prüfmuster.
 
 ## Externe Dialogprüfung
 
@@ -92,7 +122,7 @@ Die erzeugte Testanwendung wird getrennt von einem Installer verwendet.
 Für die neue Teamverwaltung wechselt der Runner zwischen **Gruppen**,
 **Personen und Geräte** und **Vollmachten**. Er sucht die Person und ihr
 zweites Gerät nach Namen und prüft den Entzug anhand des gespeicherten
-Standes. Die externe Prüfung dieser Dialogfassung ist noch offen. Das
+Standes. Die Ergebnisse stehen im [Prüfbericht](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md). Das
 [Bedienprotokoll](design/TEAMVERWALTUNG-ABNAHME-1.0.md) beschreibt die
 zusätzlichen Schritte für getrennte Konten und das erstmalige Erteilen
 einer Vollmacht.

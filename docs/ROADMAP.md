@@ -1,6 +1,6 @@
 # SieEncode 1.0 · Fahrplan und offene Abnahmen
 
-Stand 27.12.2026 für `codex/offline-vault-groups`. Das Ziel ist die erste
+Stand 28.12.2026 für `codex/offline-vault-groups`. Das Ziel ist die erste
 Produktfreigabe. Frühere RC-, MSI- und Kollegenkandidaten dienen als
 Vergleichsstände. Die bisherige Freigabe eines Einzeltests gilt jeweils nur
 für die dazu dokumentierte Konfiguration.
@@ -19,11 +19,11 @@ für die dazu dokumentierte Konfiguration.
    Projekt-Vault bleibt für unabhängige Bestände möglich. Eine bestehende
    Bindung wird nie stillschweigend ersetzt. Offline nutzbar ist der zuletzt
    berechtigt übernommene Bestand. Ein Entzug löscht keine alten Kopien.
-3. **Die offizielle RFiDGear-Bridge getrennt erproben.** Bis zur technischen
-   und rechtlichen Prüfung bleibt die bisherige Runtime für Kartenaktionen
-   aktiv. Der Wechsel ist frühestens nach der ersten Freigabe vorgesehen.
-   Bestehende PDF-Funktionen bleiben erhalten. Die visuelle PDF-Überarbeitung
-   ist zurückgestellt.
+3. **Nur das separat installierte Original verwenden.** Die Dateiprüfung
+   und der Statustest auf dem Prüfplatz mit 2.3.0 sind bestanden. Die Erkennung
+   fragt nach Bestätigung einmal den Reader ab. Für Kartenaufträge fehlen
+   noch Nachweise. Es gibt keinen Rückweg zur gebündelten Runtime im Betrieb.
+   PDF-Funktionen erhalten. Die visuelle Überarbeitung bleibt zurückgestellt.
 
 ## Stand und nächster Nachweis
 
@@ -36,28 +36,28 @@ für die dazu dokumentierte Konfiguration.
 | Projektanlage | [Getrennte Schlüsselquellen und geprüfte Versionsauswahl](SCHLUESSELBIBLIOTHEK-1.0.md#ich-verwende-die-bibliothek-in-einem-projekt), Zielrechte je Datei und synthetischer Prüfbuild | [Bedienprobe C und C2](VAULT-TEST-EINFACH-2026-11-21.md) mit freigegebenen Testprofilen, geteiltem Ordner, erneuter Anmeldung und zweitem Windows-Profil. Kurze Nummern und Standardwerte anhand der Bytevorschau prüfen. |
 | Team und Recovery | [Profiltest](design/SCHLUESSELBIBLIOTHEK-PROFILTEST.md) mit getrennten Prozessen und Datenverzeichnissen unter einem Windows-Konto | Zwei echte Benutzerprofile bzw. Arbeitsplätze, unabhängige Geräte, Wiederherstellung, Entzug und erneuter Abgleich. Für den VM-Test fehlt derzeit eine nutzbare lizenzierte Windows-Umgebung. |
 | Zentrale | [Lokaler HTTPS-Test ohne SieTask](design/ABNAHME-LOKAL-2026-12-26.md) und [SieTask-Hostingvertrag](design/SIETASK-FARGATE-HOSTING-1.0.md) | Freigegebener Linux-Container, Ingress mit Entra, Geräteidentität und TLS, EFS mit konkurrierenden Tasks, Wiederanlauf, Sicherung und Wiederherstellung mit unabhängiger Referenz. |
-| Separater RFiDGear-Host | [Echter Start und Status der geprüften x64-Installation 2.1.1](design/RFIDGEAR-ORIGINALINSTALLATION-2026-12-27.md), [lokale Projektvorschau und Vergleich der Prüfergebnisse](design/RFIDGEAR-PRUEFUMFANG-2026-12-27.md), [simulierte Kartenfreigabe](design/RFIDGEAR-UID-PRUEFUNG-2026-12-27.md) und [Quelltest zu 2.3.0.0](design/RFIDGEAR-PRUEFUMFANG-2026-12-27.md#ergänzung-zum-zusammengeführten-quellstand-2300) | [Nach 2.3.0 die AID-Liste mit #427 auf `master` prüfen](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8119804824). Danach die Dateiliste und die getrennte Vollständigkeit jeder Liste prüfen. Vor einer Umschaltung das Zielpaket, die Herkunft geladener Module und das Verhalten an Hardware prüfen. Der Kollegentest bleibt bei SieEncode.Runtime. |
+| Separates RFiDGear | [Umstellung, Quelltests und Grenzen](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md), [Installationsabgleich und Start mit 2.3.0 x64](design/RFIDGEAR-230-2026-12-28.md) | [AID- und Dateilisten mit eigener Vollständigkeit](https://github.com/c3rebro/RFiDGear/issues/232), freien Speicher und Fehlerfälle auf dem Original prüfen. Vor einer echten Schlüsselauskunft die Herkunft geladener Module und die Bindung an Auftrag und Karte prüfen. |
 | Weitergabe | [Rechte- und Herkunftsprüfung](design/RFIDGEAR-RECHTE-2026-12-26.md), Prüfskript für Pakethinweise | Rechte an Eigen- und Fremdanteilen, Empfängerkreis und native Reader-Dateien am konkreten Paket klären. Der Entwickler hat [zur Herkunft der Erweiterungsbausteine geantwortet](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8103055503). Diese und die weiteren offenen Komponenten vor Weitergabe klären. |
-| Installation | RC15-Referenz und interne Testpakete | Versionsfolge festlegen, dann MSI mit Studio- und Runtime-Stand, Inhalt und SHA-256 festhalten. Neuinstallation, Upgrade, Start und Deinstallation mit Datenerhalt in einer isolierten Umgebung prüfen. |
-| Kartenbetrieb | [Kodierstation und Transponderanalyse](KODIERSTATION-UND-ANALYSE.md), synthetischer Projektvergleich, Serienfehler und Rückkehr nach simuliertem Prozessende | [Hardwareabnahme](HARDWARE-ABNAHME.md) mit dem identifizierten Kandidaten, geeignetem Reader und freigegebenem Testtransponder. Auftragsstatus und unabhängiges Rücklesen getrennt belegen. |
+| Installation | [MSI-Prüfung ohne Installation](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md#installer), RC15-Baseline und frühere interne Testpakete | In lizenzierter Windows-Testumgebung Neuinstallation, Upgrade mit Entfernung der gebündelten Runtime, Datenerhalt, Start, Rücknahme und Deinstallation prüfen. Die separate RFiDGear-Installation muss unverändert bleiben. |
+| Kartenbetrieb | [Lokale Eingaben und einmalige Readerabfrage](KODIERSTATION-UND-ANALYSE.md), synthetische Tests mit dem Originalcode | Schlüsselanfragen, Berechtigungsentzug, Kartenwechsel, vollständige Inventur und unabhängiges Rücklesen vor einer technischen Freischaltung nachweisen. Hardware separat mit geeignetem Reader und freigegebenem Testtransponder abnehmen. |
 
-## Nächster gemeinsamer Teststand
+## Vor einem Kollegentest
 
-Die lokalen Softwareprüfungen zuerst abschließen. Für einen internen Test mit
-Kollegen die Weitergaberechte und den Versionspfad vor dem Verpacken klären.
-Die [Testschritte für Teammitglieder und Verwaltung](design/TEAMVERWALTUNG-ABNAHME-1.0.md)
-lassen sich unabhängig von einer produktiven SieTask-Instanz mit synthetischen
-Daten vorbereiten. Die Plattform- und Hardwareabnahme bleibt für die Freigabe
-offen, bis echte Ergebnisse vorliegen.
-
-**Installer vorbereiten.** Für die internen Kandidaten ist die numerische
-MSI-Version `1.3.0` belegt. `VERSION` und der Entwicklungsbuild tragen
-historische Bezeichnungen. Der Paketbau setzt jetzt eine ausdrückliche
-Produktbezeichnung und eine getrennte MSI-Version voraus. Die
-[reine Eingangsprüfung](design/ABNAHME-LOKAL-2026-12-26.md#installer-vorbereiten)
-prüft die bisherige Produktfamilie, Versionsfolge und Runtime-Dateien.
-`1.3.1` wurde als nächsthöhere MSI-Version rechnerisch geprüft. Die Wahl der
-Produktbezeichnung und das tatsächliche Upgrade sind noch offen.
+1. **Software automatisiert prüfen.** [Tests](AUTOMATISCHE-PRUEFUNGEN.md)
+   auf dem konkreten Quellstand ausführen. Unbekannte oder unvollständige
+   Resultate dürfen keine Kartenfreigabe ergeben. Keine produktiven Daten.
+2. **Getrennte Windows-Konten prüfen.** Die [Teamabläufe](design/TEAMVERWALTUNG-ABNAHME-1.0.md)
+   einschließlich Recovery und Entzug mit synthetischen Daten und
+   getrennten Anmeldungen durchspielen. Die echte Windows-Umgebung steht
+   noch aus. Ein Rollenwechsel im selben Konto reicht hierfür nicht aus.
+3. **Paketfolge, Rechte und Installation klären.** Die numerische MSI-Version
+   `1.3.0` ist belegt. `1.3.1` ist ein Laborwert. Die Produktbezeichnung
+   bleibt offen. Erst nach Freigabe den Kandidaten mit Commit, Prüfsummen,
+   Installationsprotokollen und den separat geprüften Hostdateien erfassen.
+4. **Gesamtablauf belegen.** Auf dem Testplatz ausschließlich freigegebene
+   Medien verwenden. Danach die Bedienanleitung am konkreten Stand abgleichen.
+   Erst nach Abschluss der offenen Abnahmen über eine Weitergabe entscheiden.
+   Bis dahin gibt es kein Paket für Kollegen.
 
 [Aktuelle Testbelege](design/AUTONOMOUS-PROGRESS.md) ·
 [UX-Entscheidungen und Historie](design/RELEASE-FIRST-UX-2026-11-21.md) ·
