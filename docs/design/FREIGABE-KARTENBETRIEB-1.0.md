@@ -5,7 +5,9 @@ unabhängigem Rücklesen. Das umfasst neue Karten, vorbereitete Karten
 und das Ergänzen neuer Anwendungen auf bereits genutzten Karten.
 Am 28.12.2026 ist die Weitergabe gesperrt. Die [Softwareprüfung](RFIDGEAR-KODIERLAEUFE-2026-12-28.md)
 lief mit einem simulierten Reader. Für keine der drei Ausgangslagen liegt
-auf diesem Stand eine Hardwarefreigabe vor.
+auf diesem Stand eine Hardwarefreigabe vor. Die [Readermatrix](RFIDGEAR-READER-1.0.md)
+führt ELATEC TWN4, FEIG ID CPR30pro und das zu bestätigende Vorgängermodell
+getrennt. Es wird jeweils ein Reader pro Arbeitsplatz geprüft.
 
 ## Was bis zum ersten echten Durchlauf fehlt
 
@@ -69,7 +71,8 @@ personenbezogenen Pfade oder ungefilterten Protokolle veröffentlichen.
 | Datum, verantwortliche Testrolle, lokale Belegnummer | offen |
 | Studio-Commit, MSI-Version und SHA-256 | offen |
 | RFiDGear-Version und geprüfter Dateisatz | offen |
-| Reader-Modell, Firmware und Testkartentyp | offen |
+| Reader-Modell, Anbieter, Anschluss, Treiber und Firmware | offen |
+| Testkartentyp, Standard- und Backup-Datei nach erneuter Vorlage | offen |
 | Synthetisches Testprofil, Version und unabhängige Referenz | offen |
 | A · Anlage, Kodierung und erneutes Lesen | offen |
 | B · Kodierung und erneutes Lesen | offen |

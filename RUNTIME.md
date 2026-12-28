@@ -55,6 +55,10 @@ bindet jede einzelne Aufgabe an eine neue Auftragskennung und ein
 und ein korreliertes Endergebnis. Für Leseaufträge müssen die neuen Dateien
 mit der vorbereiteten Erwartung übereinstimmen. Der Testclient steuert
 die Folge nur über die private Verbindung zum künstlichen Reader.
+Je Arbeitsplatz ist genau ein Reader vorgesehen. Für ELATEC und FEIG
+gelten die [getrennten Abnahmen](docs/design/RFIDGEAR-READER-1.0.md). Die Auswahl
+im Original und ein Anzeigename belegen weder die dauerhafte Speicherung
+einer Backup-Datei noch ihre Größe.
 
 ## Historische Referenz und weiterhin geprüfte Fachlogik
 

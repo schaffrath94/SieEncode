@@ -1,5 +1,18 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Mehrere Anwendungen und Reader
+
+[Geprüfter Stand 4d66bcb](https://github.com/schaffrath94/SieEncode/commit/4d66bcbdbfe6fc4f555bf0a259466958c892b656)
+mit [Testbericht und SHA-256](RFIDGEAR-KODIERLAEUFE-2026-12-28.md#gesamtprüfung-mit-einer-und-zwei-zielanwendungen).
+119 Studio-Tests, 110 Schnittstellentests mit den geprüften Bibliotheken
+aus 2.3.0, 45 Originaltests für Erweiterungen und Oberfläche sowie 199 für
+Reader und Dateivergleiche bestanden. Für drei Kartenstände sind je eine
+und zwei Zielanwendungen und insgesamt 18 erwartete Abbrüche geprüft.
+Eine Freigabe erfordert alle [neun Hardwarefälle](RFIDGEAR-READER-1.0.md)
+mit jeweils einem Reader pro Arbeitsplatz. Für FEIG über PC/SC vorab
+Dateigröße und dauerhafte Speicherung von Backup-Dateien klären.
+Echte Schlüsselübergabe und Schreibbetrieb bleiben gesperrt.
+
 ## 28.12.2026 · Drei Kodierwege mit der signierten Testbibliothek
 
 Ziel der ersten Freigabe ist der [volle Kartenbetrieb](FREIGABE-KARTENBETRIEB-1.0.md)
