@@ -193,7 +193,8 @@ internal static partial class OfficialBridgeLab
                     {
                         Require(step.Initial && scenario == "flow-occupied" ||
                             step.Initial && scenario == "flow-multi-occupied" && step.File?.Aid == SyntheticCodingFlow.Second ||
-                            step.Independent && scenario == "flow-multi-crossed" && step.File?.Aid == SyntheticCodingFlow.Second ||
+                            step.Independent && scenario is ("flow-multi-crossed" or "flow-multi-backup-lost") &&
+                                step.File is { Aid: SyntheticCodingFlow.Second, Id: 3, Backup: true } ||
                             step.Immediate && scenario == "flow-immediate" ||
                             step.Independent && scenario is ("flow-independent" or "flow-backup-lost") ||
                             step.Productive && !step.Independent && scenario == "flow-second");
@@ -236,6 +237,16 @@ internal static partial class OfficialBridgeLab
                 }
                 Require(report.Tasks.Count == flow.Metadata().Count() &&
                     report.Tasks.Count(t => t.Fields.Count == 7) == flow.Files.Length);
+                if (scenario == "flow-multi-type")
+                {
+                    Require(report.Verdict == BridgeCheckVerdict.Different);
+                    var mismatch = report.Tasks.Single(t => t.Verdict != BridgeCheckVerdict.Matched);
+                    Require(mismatch is { Verdict: BridgeCheckVerdict.Different, TaskType: "CheckFileSettings",
+                        ApplicationId: "040506", FileNumber: 3 } &&
+                        mismatch.Fields.Single(f => f.Expected != f.Actual) is
+                            { Field: "fileType", Expected: 1, Actual: 0 });
+                    return scenario;
+                }
                 if (scenario == "flow-metadata")
                 {
                     Require(report.Verdict == BridgeCheckVerdict.Different);

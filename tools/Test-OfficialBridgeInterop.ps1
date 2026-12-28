@@ -75,7 +75,7 @@ $flowNames = @(
     'flow-immediate', 'flow-revoked', 'flow-held', 'flow-other', 'flow-independent', 'flow-metadata',
     'flow-revision', 'flow-project-edit', 'flow-partial-key', 'flow-occupied', 'flow-second',
     'flow-multi-new', 'flow-multi-prepared', 'flow-multi-extend', 'flow-multi-occupied', 'flow-multi-crossed', 'flow-multi-revoked',
-    'flow-backup-lost', 'flow-backup-size')
+    'flow-backup-lost', 'flow-backup-size', 'flow-multi-backup-lost', 'flow-multi-type')
 $expectedTotal = if ($published) { 86 } else { 85 }
 if ($flows) { $expectedTotal += $flowNames.Count }
 

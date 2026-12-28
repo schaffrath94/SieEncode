@@ -66,6 +66,8 @@ internal sealed class OfficialProjectFixture : IDisposable
             var second = Profile("gamma", "customer", "040506").Applications.Single();
             var other = second.Files.Single();
             other.Coding!.Recipe.Single().Value = "89ABCDEF01234567";
+            // Same file number and size as the first application, different file type and permissions.
+            other.Type = extension ? "StdDataFile" : "BackupFile";
             other.Access = new() { Read = 1, Write = 2, ReadWrite = 0, Change = 0 };
             var additional = Profile("delta", "customer", second.Id).Applications.Single().Files.Single();
             additional.Id = 7;

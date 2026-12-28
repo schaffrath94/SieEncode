@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-internal sealed record SyntheticFile(int Aid, int Id, string Output, string Hex, int Read, int Write)
+internal sealed record SyntheticFile(int Aid, int Id, string Output, string Hex, int Read, int Write, bool Backup = false)
 {
     internal int Size => Hex.Length / 2;
 }
@@ -20,7 +20,7 @@ internal sealed class SyntheticCodingFlow(string scenario)
         "flow-revision", "flow-project-edit", "flow-partial-key", "flow-occupied", "flow-second",
         "flow-multi-new", "flow-multi-prepared", "flow-multi-extend",
         "flow-multi-occupied", "flow-multi-crossed", "flow-multi-revoked",
-        "flow-backup-lost", "flow-backup-size"
+        "flow-backup-lost", "flow-backup-size", "flow-multi-backup-lost", "flow-multi-type"
     ];
 
     internal bool Extension => scenario is "flow-extend" or "flow-collision" or "flow-multi-extend" or
@@ -35,9 +35,9 @@ internal sealed class SyntheticCodingFlow(string scenario)
     {
         get
         {
-            var first = new SyntheticFile(Aid, 3, Extension ? "bravo.hex" : "alpha.hex", "0123456789ABCDEF", 2, 1);
-            return Multiple ? [first, new(Second, 3, "gamma.hex", "89ABCDEF01234567", 1, 2),
-                new(Second, 7, "delta.hex", "0123ABCD", 2, 1)] : [first];
+            var first = new SyntheticFile(Aid, 3, Extension ? "bravo.hex" : "alpha.hex", "0123456789ABCDEF", 2, 1, Extension);
+            return Multiple ? [first, new(Second, 3, "gamma.hex", "89ABCDEF01234567", 1, 2, !Extension),
+                new(Second, 7, "delta.hex", "0123ABCD", 2, 1, Extension)] : [first];
         }
     }
     internal const string Master = "Synthetic_Mastering.rfPrj";
