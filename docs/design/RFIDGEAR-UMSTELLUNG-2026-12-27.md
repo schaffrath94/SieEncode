@@ -49,7 +49,10 @@ Readerbefund belegt keine leere oder beschreibbare Karte.
   Projektquelle und die SHA-256-Werte der temporären Vertragsdateien
   und Archive. Änderungen, fehlende oder zusätzliche Dateien sperren
   die alte Sitzung bis zum erneuten Laden. Der Abgleich unterstützt die
-  lokale Prüfung. Er ist keine Signatur oder Berechtigung.
+  lokale Prüfung. Er ist keine Signatur oder Berechtigung. Bei der Vorbereitung
+  darf nur die Sitzung mit der passenden Projektsperre den Stand von
+  `Letzte_Kodierung.json` fortschreiben. Der neue Vergleichswert stammt
+  aus den von Studio erzeugten Bytes.
 - Die Bereinigung erkennt eigene, verwaiste Sitzungen an Name,
   Markierungsdatei und freier Sperrdatei. Sie überspringt fremde,
   unvollständige und noch verwendete Ordner.
@@ -71,6 +74,7 @@ ausgelieferten Bibliotheken und den tatsächlichen Starttest.
 | Quelltests des Originals | Jeweils 85/85 mit [2.1.1](https://github.com/c3rebro/RFiDGear/tree/02ef5a22007a999e0512e774fa93c9def48bdc2c) und [2.3.0](https://github.com/c3rebro/RFiDGear/tree/eb690a475e074da03da4d668ac352ecebdac5749). Die frühere Ausgabe dient nur dem Vergleich. |
 | Oberfläche vor dem Paketwechsel | 132 Prüfungen mit fünf Szenarien bestanden. Der getrennte Dialogtest mit synthetischen Projekten bestand ebenfalls. |
 | [Umstellung auf das Paket 2.3.0](RFIDGEAR-230-2026-12-28.md) | 22/22 gezielte Studio-Prüfungen. Echter Dateivergleich und Leerlauftest nach dem Upgrade bestanden. Mit vier ausgelieferten Bibliotheken bestanden 86/86 Tests einschließlich des Identitätsnachweises sowie 45/45 weitere Tests des Originals zu Erweiterungen und Oberfläche. |
+| [Zusammenhängende Kodierläufe](RFIDGEAR-KODIERLAEUFE-2026-12-28.md) | Drei Ausgangslagen und 15 Abbruchfälle mit signierter Testbibliothek und simuliertem Reader. Die Station bleibt für den echten Betrieb gesperrt. |
 
 **Abgrenzung.** Die Befehlsprüfungen führen die Originalbefehle einzeln an
 `KeyRecordingReader` aus. Ein künstlicher Kanal liefert ausschließlich
@@ -108,6 +112,8 @@ wird die temporäre MSI-Datei entfernt. Es gibt kein freigegebenes
 Installationspaket. Die historische MSI-Version `1.3.0` ist belegt.
 
 ## Vor jeder Weitergabe
+
+Für die drei Kartenstände gilt die [Abnahmematrix für den vollen Betrieb](FREIGABE-KARTENBETRIEB-1.0.md).
 
 1. **Original prüfen.** Die [Vereinbarung mit dem Entwickler](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8119804824)
    trennt die Lizenzarbeiten von den [vollständigen Inventuren](https://github.com/c3rebro/RFiDGear/issues/232).

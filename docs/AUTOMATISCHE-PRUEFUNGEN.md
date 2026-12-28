@@ -98,6 +98,14 @@ Alle übrigen Abhängigkeiten kommen aus dem Testbuild. Die Option
 `-TaskCommandsOnly` ist für diesen Lauf gesperrt. Die [Ergebnisse und
 Grenzen](design/RFIDGEAR-230-2026-12-28.md) gelten für die geprüfte Ausgabe.
 
+Für eine gezielte Wiederholung der drei Kodierwege und der 15
+Fehlersituationen an den letzten Befehl `-CodingFlowOnly` anhängen.
+Der Lauf umfasst zusätzlich den Vergleich der vier geladenen Bibliotheken.
+Jeder Fall verwendet ein neues Testprojekt, eine kurzlebige signierte
+Schlüsselbibliothek und einen simulierten Reader. Die [Prüfmatrix](design/RFIDGEAR-KODIERLAEUFE-2026-12-28.md)
+nennt den erwarteten Stopp je Fehlerfall. Für einen neuen Gesamtstand den
+ungekürzten Lauf einmal ausführen. Er enthält bereits alle 18 Fälle.
+
 Die [Installerprobe](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md#installer)
 erzeugt nur ein gegen Installation gesperrtes Prüfmuster.
 

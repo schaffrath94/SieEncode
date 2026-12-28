@@ -1,5 +1,27 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Drei Kodierwege mit der signierten Testbibliothek
+
+Ziel der ersten Freigabe ist der [volle Kartenbetrieb](FREIGABE-KARTENBETRIEB-1.0.md)
+einschließlich unabhängigen Rücklesens. Die [Softwareprüfung](RFIDGEAR-KODIERLAEUFE-2026-12-28.md)
+auf [a684a4f](https://github.com/schaffrath94/SieEncode/commit/a684a4fb38f229c831d6773b69718859ad974972)
+ist bestanden. Sie umfasst 114 Studio-Tests, 104 Tests der Schnittstelle
+mit den vier geprüften Bibliotheken aus 2.3.0 und 45 ergänzende Tests
+des Originals. In den 104 sind drei Kodierwege und 15 Abbruchfälle mit
+einem zustandsbehafteten Testreader enthalten.
+
+Der Vergleich der Sitzung wies nach der Vorbereitung die eigene
+Datei `Letzte_Kodierung.json` zurück. Die [Korrektur](https://github.com/schaffrath94/SieEncode/commit/37d41ff8a7db8a3b6be58a146aabbd54c352d450)
+prüft die vom berechtigten Schreibvorgang erzeugten Bytes, die vorherige
+Revision und die Projektsperre. Externe Änderungen bleiben gesperrt.
+Die [Rückleseprüfung](https://github.com/schaffrath94/SieEncode/commit/595bbad993dd298cb2a3c89700b1969f79d3d4a6)
+meldet Abweichungen ohne Soll- oder Ist-Daten.
+
+Der echte Kartenbetrieb bleibt gesperrt. Offen sind die vollständigen
+Inventuren, der Vertrauensnachweis und die Integration am tatsächlichen
+Host, die Hardwarefälle, Windows- und Mehrbenutzerabnahme, SieTask
+sowie die Paketfreigabe. Keine Installation oder Weitergabe.
+
 ## 28.12.2026 · Dateiabgleich und Signatur getrennt prüfen
 
 Der [Windows-Lauf auf GitHub](https://github.com/schaffrath94/SieEncode/actions/runs/52197995060)

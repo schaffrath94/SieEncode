@@ -49,6 +49,13 @@ Windows-Sitzung und EXE-Pfad. Er verlangt `CheckUID` mit `$EXPECTEDUID`
 vor jeder Gruppe von Leseaufgaben. Eine zweite Prüfung setzt eine beobachtete
 Entfernung und eine eigene Freigabe voraus.
 
+Die [Kodierprüfung im Labor](docs/design/RFIDGEAR-KODIERLAEUFE-2026-12-28.md)
+bindet jede einzelne Aufgabe an eine neue Auftragskennung und ein
+`CheckUID`. Sie verlangt die korrekte Reihenfolge aller Schlüsselanfragen
+und ein korreliertes Endergebnis. Für Leseaufträge müssen die neuen Dateien
+mit der vorbereiteten Erwartung übereinstimmen. Der Testclient steuert
+die Folge nur über die private Verbindung zum künstlichen Reader.
+
 ## Historische Referenz und weiterhin geprüfte Fachlogik
 
 Die folgenden Abschnitte dokumentieren die frühere Kopplung und die

@@ -1,5 +1,9 @@
 # Hardware-Abnahmevertrag
 
+Für den aktuellen Stand mit dem separat installierten Original gilt
+zusätzlich die [Abnahmematrix für neue, vorbereitete und zu erweiternde Karten](design/FREIGABE-KARTENBETRIEB-1.0.md).
+Die nachfolgenden historischen Nachweise geben diesen Stand nicht frei.
+
 > Historischer Nachweis. Die beschriebenen Start- und Kartenabläufe sind für den aktuellen Entwicklungsstand gesperrt. Maßgeblich sind [Umstellung und Prüfstand](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md) und die [Stationsanleitung](KODIERSTATION-UND-ANALYSE.md).
 
 ## Nachgewiesener Keywechsel-Vertrag (2026-08-20)

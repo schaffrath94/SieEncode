@@ -39,7 +39,7 @@ für die dazu dokumentierte Konfiguration.
 | Separates RFiDGear | [Umstellung, Quelltests und Grenzen](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md), [Installationsabgleich und Start mit 2.3.0 x64](design/RFIDGEAR-230-2026-12-28.md) | [AID- und Dateilisten mit eigener Vollständigkeit](https://github.com/c3rebro/RFiDGear/issues/232), freien Speicher und Fehlerfälle auf dem Original prüfen. Vor einer echten Schlüsselauskunft die Herkunft geladener Module und die Bindung an Auftrag und Karte prüfen. |
 | Weitergabe | [Rechte- und Herkunftsprüfung](design/RFIDGEAR-RECHTE-2026-12-26.md), Prüfskript für Pakethinweise | Rechte an Eigen- und Fremdanteilen, Empfängerkreis und native Reader-Dateien am konkreten Paket klären. Der Entwickler hat [zur Herkunft der Erweiterungsbausteine geantwortet](https://github.com/c3rebro/RFiDGear/issues/480#issuecomment-8103055503). Diese und die weiteren offenen Komponenten vor Weitergabe klären. |
 | Installation | [MSI-Prüfung ohne Installation](design/RFIDGEAR-UMSTELLUNG-2026-12-27.md#installer), RC15-Baseline und frühere interne Testpakete | In lizenzierter Windows-Testumgebung Neuinstallation, Upgrade mit Entfernung der gebündelten Runtime, Datenerhalt, Start, Rücknahme und Deinstallation prüfen. Die separate RFiDGear-Installation muss unverändert bleiben. |
-| Kartenbetrieb | [Lokale Eingaben und einmalige Readerabfrage](KODIERSTATION-UND-ANALYSE.md), synthetische Tests mit dem Originalcode | Schlüsselanfragen, Berechtigungsentzug, Kartenwechsel, vollständige Inventur und unabhängiges Rücklesen vor einer technischen Freischaltung nachweisen. Hardware separat mit geeignetem Reader und freigegebenem Testtransponder abnehmen. |
+| Kartenbetrieb | [Lokale Eingaben und einmalige Readerabfrage](KODIERSTATION-UND-ANALYSE.md), [drei Kodierwege und 15 Fehlerfälle](design/RFIDGEAR-KODIERLAEUFE-2026-12-28.md) mit simuliertem Reader | Schlüsselanfragen, Berechtigungsentzug, Kartenwechsel, vollständige Inventur und unabhängiges Rücklesen vor einer technischen Freischaltung nachweisen. Hardware separat mit geeignetem Reader und freigegebenem Testtransponder abnehmen. |
 
 ## Vor einem Kollegentest
 
@@ -54,8 +54,11 @@ für die dazu dokumentierte Konfiguration.
    `1.3.0` ist belegt. `1.3.1` ist ein Laborwert. Die Produktbezeichnung
    bleibt offen. Erst nach Freigabe den Kandidaten mit Commit, Prüfsummen,
    Installationsprotokollen und den separat geprüften Hostdateien erfassen.
-4. **Gesamtablauf belegen.** Auf dem Testplatz ausschließlich freigegebene
-   Medien verwenden. Danach die Bedienanleitung am konkreten Stand abgleichen.
+4. **Gesamtablauf belegen.** Die [Abnahmematrix](design/FREIGABE-KARTENBETRIEB-1.0.md)
+   umfasst neue und vorbereitete Karten sowie die Ergänzung vorhandener
+   Karten. Jede Variante verlangt echte Kodierung und unabhängiges
+   Rücklesen auf freigegebenen Testmedien. Danach die Bedienanleitung
+   am konkreten Stand abgleichen.
    Erst nach Abschluss der offenen Abnahmen über eine Weitergabe entscheiden.
    Bis dahin gibt es kein Paket für Kollegen.
 
