@@ -38,6 +38,7 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("flow-metadata")]
     [InlineData("flow-revision")]
     [InlineData("flow-project-edit")]
+    [InlineData("flow-cancel")]
     [InlineData("flow-partial-key")]
     [InlineData("flow-occupied")]
     [InlineData("flow-second")]
@@ -80,7 +81,7 @@ public sealed partial class SieEncodeOriginalTests
             int expected = scenario switch
             {
                 "flow-collision" or "flow-occupied" => 1,
-                "flow-swapped" or "flow-denied" or "flow-uncertain" or "flow-project-edit" => 3,
+                "flow-swapped" or "flow-denied" or "flow-uncertain" or "flow-project-edit" or "flow-cancel" => 3,
                 "flow-multi-occupied" => 2,
                 "flow-multi-revoked" => 12,
                 "flow-multi-crossed" or "flow-multi-backup-lost" => flow.Steps().Count() - 4,

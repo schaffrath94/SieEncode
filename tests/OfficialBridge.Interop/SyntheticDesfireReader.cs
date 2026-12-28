@@ -416,7 +416,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         int count = targets.Length;
         bool occupied = scenario is "flow-occupied" or "flow-multi-occupied";
         bool mastered = flow.Mastering && scenario != "flow-collision";
-        bool written = !occupied && scenario is not ("flow-collision" or "flow-swapped" or "flow-denied" or "flow-project-edit");
+        bool written = !occupied && scenario is not ("flow-collision" or "flow-swapped" or "flow-denied" or "flow-project-edit" or "flow-cancel");
         bool partialApp = scenario == "flow-multi-revoked";
         bool keys = written && !partialApp && scenario is not ("flow-uncertain" or "flow-immediate" or
             "flow-revoked" or "flow-revision" or "flow-partial-key");

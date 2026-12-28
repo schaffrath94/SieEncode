@@ -230,7 +230,8 @@ internal static partial class OfficialBridgeRunTests
                 var session = vault.Coding?.Session ?? throw new InvalidDataException();
                 var service = new CodingSessionService();
                 using var prepared = service.PrepareInSession(session, new Dictionary<string, string>(), folder.FullName);
-                service.EnsurePreparedPayloads(prepared);
+                vault.BindPreparation(prepared);
+                Reject(() => vault.BindPreparation(prepared));
                 Require(vault.CanApprove() && session.CheckCurrent().Status == "OK");
                 var first = extension ? "F10203" : "010203";
                 var outputs = new[] { extension ? "bravo.hex" : "alpha.hex", "gamma.hex", "delta.hex" };
@@ -282,6 +283,7 @@ internal static partial class OfficialBridgeRunTests
                 payload.Bytes[0] ^= 1;
                 File.WriteAllText(path, PayloadEngine.ToHexFileText(payload.Bytes));
                 Reject(() => service.EnsurePreparedPayloads(prepared));
+                Require(!vault.CanApprove() && vault.RefusedAfterUpdate);
             }
             finally { if (folder.Exists && folder.LinkTarget is null) folder.Delete(recursive: true); }
         }

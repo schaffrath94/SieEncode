@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
+using RFiDGear.Builder.Runtime;
 
 /// <summary>One temporary, signed library for the fixed lab project. No host identities or user keystore.</summary>
 internal sealed class OfficialBridgeVaultLab : IDisposable
@@ -18,6 +19,8 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
     internal bool RefusedAfterUpdate { get; private set; }
     internal OfficialBridgeCheckPlan Plan { get; }
     internal OfficialProjectFixture? Coding { get; }
+    private readonly CodingSessionService validator = new();
+    private PreparedCodingSession? preparation;
 
     internal OfficialBridgeVaultLab(string directory, bool multiple = false, bool extension = false,
         bool different = false, bool transportCardOnly = false, TaskShellLibrary? codingShells = null)
@@ -169,10 +172,24 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
         updated = true;
     }
 
+    internal void BindPreparation(PreparedCodingSession value)
+    {
+        if (preparation is not null || Coding?.Session is null || !ReferenceEquals(value.Owner, Coding.Session))
+            throw new InvalidDataException("Mismatched lab preparation.");
+        validator.EnsurePreparedPayloads(value);
+        preparation = value;
+    }
+
     internal bool CanApprove()
     {
         if (RefusedAfterUpdate) return false;
-        if (Coding is not null && Coding.Session?.CheckCurrent().Status != "OK")
+        try
+        {
+            if (preparation is not null) validator.EnsurePreparedPayloads(preparation);
+            else if (Coding is not null && Coding.Session?.CheckCurrent().Status != "OK")
+                throw new InvalidDataException("Stale lab project.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException)
         {
             RefusedAfterUpdate = true;
             return false;

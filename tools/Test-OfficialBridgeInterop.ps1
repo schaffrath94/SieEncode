@@ -73,7 +73,7 @@ $flows = $commit -ceq $extensionRevision -and !$TaskCommandsOnly
 $flowNames = @(
     'flow-prepared', 'flow-new', 'flow-extend', 'flow-collision', 'flow-swapped', 'flow-denied', 'flow-uncertain',
     'flow-immediate', 'flow-revoked', 'flow-held', 'flow-other', 'flow-independent', 'flow-metadata',
-    'flow-revision', 'flow-project-edit', 'flow-partial-key', 'flow-occupied', 'flow-second',
+    'flow-revision', 'flow-project-edit', 'flow-cancel', 'flow-partial-key', 'flow-occupied', 'flow-second',
     'flow-multi-new', 'flow-multi-prepared', 'flow-multi-extend', 'flow-multi-occupied', 'flow-multi-crossed', 'flow-multi-revoked',
     'flow-backup-lost', 'flow-backup-size', 'flow-multi-backup-lost', 'flow-multi-type')
 $expectedTotal = if ($published) { 86 } else { 85 }

@@ -34,7 +34,7 @@ internal static partial class OfficialBridgeLab
             var coding = new CodingSessionService();
             using var prepared = coding.PrepareInSession(fixture.Session!, new Dictionary<string, string>(),
                 Directory.CreateDirectory(Path.Combine(project, "synthetic-logs")).FullName);
-            coding.EnsurePreparedPayloads(prepared);
+            vault.BindPreparation(prepared);
             var metadata = vault.Plan;
             using var inputs = new LockedInputs();
             Require(prepared.Payloads.Count == flow.Files.Length);
@@ -128,6 +128,16 @@ internal static partial class OfficialBridgeLab
                             allowed = job.TryConfirmRequest(session, Digest(archive), request, binding =>
                             {
                                 Require(inputs.Match());
+                                if (scenario == "flow-cancel" && step.IsPayloadWrite)
+                                {
+                                    // The input is still open for reading. Cancellation must
+                                    // deny this very request even before deletion can finish.
+                                    try { coding.InvalidatePreparedPayloads(prepared, "synthetic cancellation"); }
+                                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                                    var marker = Path.Combine(project, "payloads", PayloadPreparationStateService.StateFileName);
+                                    Require(inputs.Match() && JsonSerializer.Deserialize<PayloadPreparationState>(
+                                        File.ReadAllText(marker)) is { State: "NotPrepared", ContainsCardData: true });
+                                }
                                 if (scenario == "flow-project-edit" && step.IsPayloadWrite)
                                     File.AppendAllText(fixture.Source, " ");
                                 if (scenario == "flow-multi-revoked" && step.IsPayloadWrite &&
@@ -156,7 +166,7 @@ internal static partial class OfficialBridgeLab
                     var evidence = job.TakeResult(session, Digest(archive), lookup, previous);
                     if (evidence == BridgeTaskEvidence.Unconfirmed)
                     {
-                        if (refused && scenario is "flow-denied" or "flow-revoked" or "flow-project-edit" or
+                        if (refused && scenario is "flow-denied" or "flow-revoked" or "flow-cancel" or "flow-project-edit" or
                             "flow-revision" or "flow-partial-key" or "flow-multi-revoked") RequireKeyRefusal(lookup);
                         else if (scenario == "flow-swapped" && step.IsPayloadWrite)
                         {
@@ -256,7 +266,7 @@ internal static partial class OfficialBridgeLab
                 return "complete";
             }, timeout.Token);
             stage = "terminal";
-            Require(vault.RefusedAfterUpdate == (scenario is "flow-revoked" or "flow-project-edit" or "flow-revision" or "flow-partial-key" or "flow-multi-revoked"));
+            Require(vault.RefusedAfterUpdate == (scenario is "flow-revoked" or "flow-cancel" or "flow-project-edit" or "flow-revision" or "flow-partial-key" or "flow-multi-revoked"));
             Require(stopped == (flow.Complete ? "complete" : scenario));
             Console.WriteLine("PASS synthetic coding flow");
             return 0;
