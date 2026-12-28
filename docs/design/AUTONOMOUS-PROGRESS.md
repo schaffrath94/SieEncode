@@ -1,5 +1,16 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Vorbereitete Daten und Sitzungsabbruch
+
+Der [Testbericht](RFIDGEAR-SITZUNGSABBRUCH-2026-12-28.md) trennt den
+Gesamtlauf unter 5d09348 vom korrigierten Stand 7cc9d97. Eine blockierte
+Datei darf keine weitere Auskunft ermöglichen. Auch Kopien der laufenden
+Vorbereitung verlieren die Freigabe. Die Bereinigung verwendet nur die
+ursprünglich zugeordneten Dateien. Unter 7cc9d97 bestanden 126 Studio- und
+30 Labortests. Sechs simulierte Abläufe gelangen vollständig und 23 endeten
+am erwarteten Stopp. Reale Inventur, Kodierung und unabhängiges Rücklesen
+auf jedem [Reader](RFIDGEAR-READER-1.0.md) bleiben offen.
+
 ## 28.12.2026 · Eindeutige Einzelaufträge und gemischte Dateitypen
 
 [Gesamtlauf unter 2b59b13](RFIDGEAR-KODIERLAEUFE-2026-12-28.md#übergabe-der-einzelaufträge)

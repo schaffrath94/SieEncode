@@ -3,8 +3,9 @@
 Stand vom 28.12.2026 auf `codex/offline-vault-groups`.
 [Erster Prüflauf](https://github.com/schaffrath94/SieEncode/commit/a684a4fb38f229c831d6773b69718859ad974972).
 
+Der [Test zum Sitzungsabbruch](RFIDGEAR-SITZUNGSABBRUCH-2026-12-28.md) ergänzt die Prüfmatrix um `flow-cancel`.
 Der [gezielte Folgelauf](#gemischte-standard--und-backup-dateien) prüft beide Dateitypen auf derselben Karte.
-Den letzten Gesamtlauf beschreibt die [Prüfung der Auftragsübergabe](#übergabe-der-einzelaufträge).
+Einen früheren Gesamtlauf beschreibt die [Prüfung der Auftragsübergabe](#übergabe-der-einzelaufträge).
 Die [Zusatzprüfung von Projektarchiven und Backup-Dateien](#ergänzung-für-projektprüfung-und-backup-dateien)
 dokumentiert den vorangegangenen Stand.
 Die erweiterte Prüfung mit mehreren Anwendungen bezieht sich auf
@@ -75,7 +76,7 @@ Dateien** ausgeführt. Beide Anwendungen haben eine Datei mit der Nummer 3
 und derselben Größe. Inhalt, Typ und Rechte unterscheiden sich. Die zweite
 Anwendung enthält zusätzlich eine kürzere Datei mit der Nummer 7.
 Ein Vergleich nach Dateinummer oder Größe allein würde hier nicht
-ausreichen. Insgesamt gibt es sechs erfolgreiche Abläufe und 22 Fälle
+ausreichen. Insgesamt gibt es sechs erfolgreiche Abläufe und 23 Fälle
 mit erwartetem Stopp.
 
 ## Abbruchfälle
@@ -87,6 +88,7 @@ mit erwartetem Stopp.
 | `flow-swapped` | Karte nach dem Scan ausgetauscht. Keine Schlüsselanfrage für die Schreibaufgabe und kein Schreiben. |
 | `flow-denied` | Der Client verweigert den Schreibschlüssel. Keine Datenänderung. |
 | `flow-project-edit` | Die Projektquelle wurde geändert. Keine Auskunft für den Schreibauftrag. |
+| `flow-cancel` | Während der Schlüsselanfrage wird die Vorbereitung gesperrt. Die Datei ist noch lesbar. Keine Schlüsselauskunft und kein Schreiben. |
 | `flow-uncertain` | Daten übernommen, anschließend Transportfehler. Genau ein Schreibversuch, kein Schlüsselwechsel. |
 | `flow-immediate` | Das direkte Rücklesen weicht um ein Byte ab. Kein Schlüsselwechsel. |
 | `flow-revoked` | Signierter Mitgliedsentzug während der ersten Wechselaufgabe. Kein neuer Schlüssel ausgegeben. |
