@@ -95,6 +95,7 @@ public static partial class OfficialBridgeInspector
             return scan;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (OfficialBridgeInstallationException) { throw; }
         catch (Exception ex)
         {
             throw new InvalidOperationException(ex is TimeoutException or OperationCanceledException

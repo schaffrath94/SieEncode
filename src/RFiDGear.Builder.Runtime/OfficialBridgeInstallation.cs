@@ -12,6 +12,12 @@ public sealed record OfficialBridgeFiles(string Version, int ProgramFiles, int S
     public bool ProductiveWritingApproved => false;
 }
 
+/// <summary>Fixed, operator-safe guidance. Never include a path, OS error or extension name.</summary>
+public sealed class OfficialBridgeInstallationException : InvalidOperationException
+{
+    internal OfficialBridgeInstallationException(string message) : base(message) { }
+}
+
 [SupportedOSPlatform("windows")]
 public static partial class OfficialBridgeInspector
 {
@@ -96,9 +102,9 @@ internal sealed class OfficialBridgeInstallation : IDisposable
         try
         {
             CheckTree(program, programFiles, token);
-            reason = $"RFiDGear {Version} enthält keine gemeinsamen Erweiterungen. Bitte den gemeinsamen Erweiterungsordner auf Reste früherer Installationen oder fehlende Leserechte prüfen.";
+            reason = $"RFiDGear {Version} enthält keine gemeinsamen Erweiterungen. Bitte den gemeinsamen Erweiterungsordner auf ältere Dateien und Leserechte prüfen.";
             CheckTree(shared, extensionFiles, token, allowAbsent: extensionFiles == Extensions);
-            reason = "Benutzerspezifische RFiDGear-Erweiterungen sind vorhanden oder lassen sich nicht ausschließen. Der Start über Studio bleibt gesperrt.";
+            reason = "Bitte die RFiDGear-Erweiterungen für dieses Windows-Konto prüfen. Nur die Installation ohne zusätzliche Erweiterungen wird unterstützt.";
             // A user-installed version takes precedence over the machine-wide copy.
             // The upstream extension service can create a regular .lock file here.
             if (NoLinks(user, optional: true))
@@ -111,7 +117,7 @@ internal sealed class OfficialBridgeInstallation : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Do not export installation paths, personal extension names or OS errors.
-            throw new InvalidOperationException(reason);
+            throw new OfficialBridgeInstallationException(reason);
         }
     }
 

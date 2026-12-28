@@ -36,11 +36,12 @@ internal static partial class OfficialBridgeTests
                 Hash(Encoding.UTF8.GetBytes($"example.dll\t{Hash([3])}\n")));
             OfficialBridgeInstallation Open() => OfficialBridgeInstallation.Open(program, shared, user, app, ext, cancel.Token);
 
-            void Refuse(Action action)
+            void Refuse(Action action, string? hint = null)
             {
                 try { action(); }
-                catch (InvalidOperationException failure)
+                catch (OfficialBridgeInstallationException failure)
                 {
+                    Require(hint is null || failure.Message.Contains(hint, StringComparison.Ordinal));
                     Require(failure.InnerException is null && !failure.Message.Contains(lab.Name, StringComparison.OrdinalIgnoreCase)
                         && !failure.Message.Contains("private", StringComparison.OrdinalIgnoreCase));
                     return;
@@ -69,7 +70,7 @@ internal static partial class OfficialBridgeTests
             var empty = new OfficialBridgeInstallation.Reference(0, 0, Hash([]));
             var clean = Path.Combine(lab.FullName, "shared");
             OfficialBridgeInstallation OpenClean() => OfficialBridgeInstallation.Open(program, clean, user, app, empty, cancel.Token);
-            void RejectClean() => Refuse(() => { using var unexpected = OpenClean(); });
+            void RejectClean(string hint = "gemeinsamen Erweiterungsordner") => Refuse(() => { using var unexpected = OpenClean(); }, hint);
             using (var verified = OpenClean())
             {
                 Require(verified.Report.SharedExtensionFiles == 0 && verified.Report.SharedExtensionTreeSha256 == Hash([]));
@@ -94,7 +95,7 @@ internal static partial class OfficialBridgeTests
 
             // Same size and count, modified bytes, swapped subpaths and partial upgrades.
             File.WriteAllBytes(support, [9]);
-            RejectOpen();
+            Refuse(() => { using var unexpected = Open(); }, "Programmdateien");
             File.WriteAllBytes(support, [2]);
             File.Move(support, support + ".old");
             RejectOpen();
@@ -111,7 +112,7 @@ internal static partial class OfficialBridgeTests
             using (var valid = Open()) valid.Verify(cancel.Token);
             using (var cleanUser = OpenClean()) cleanUser.Verify(cancel.Token);
             Directory.CreateDirectory(Path.Combine(user, "private"));
-            RejectClean();
+            RejectClean("Windows-Konto");
             RejectOpen();
             cancel.Cancel();
             try { using var unused = Open(); throw new Exception("Cancelled installation check accepted."); }

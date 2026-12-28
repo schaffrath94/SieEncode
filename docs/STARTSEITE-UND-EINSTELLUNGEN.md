@@ -43,7 +43,7 @@ Dieser zusätzliche Statustest ist für das geprüfte Original RFiDGear 2.3.0 (x
 4. „RFiDGear zum Statustest starten“ anklicken. Das separat installierte Programm öffnet sich sichtbar. Warten Sie auf „Statustest bestanden“. Der Test überträgt weder Schlüssel noch ein Projekt.
 5. **RFiDGear selbst schließen.** Die externe Steuerung für diesen Start endet erst dann. Danach können Sie das Studio-Prüffenster schließen und den Reader wieder anschließen.
 
-Bei „Installation nicht bestätigt“ unterbleibt der Start. Lassen Sie vorhandene Dateien und Erweiterungen unverändert. Das Originalpaket 2.3.0 enthält keine Erweiterungen. Auch der separat angebotene „Card Check Assistant“ gehört derzeit nicht zum geprüften Umfang. Bei einer Abweichung die zuständige Betreuung um Prüfung bitten. Bei „Statustest nicht bestanden“ das geöffnete RFiDGear schließen. Weitere Hinweise enthält der [Prüfbericht](design/RFIDGEAR-230-2026-12-28.md).
+Bei „Installation nicht bestätigt“ unterbleibt der Start. Unter „Ordner und Leser“ steht der Grund direkt über den Schaltflächen für den Reader. Lassen Sie vorhandene Dateien und Erweiterungen unverändert. Das Originalpaket 2.3.0 enthält keine Erweiterungen. Auch der separat angebotene „Card Check Assistant“ gehört derzeit nicht zum geprüften Umfang. Bei einer Abweichung die zuständige Betreuung um Prüfung bitten. Nach der Korrektur unter „Ordner und Leser“ wieder „Installation prüfen“ wählen. Diese Prüfung startet weder RFiDGear noch den Reader. Bei „Statustest nicht bestanden“ das geöffnete RFiDGear schließen. Weitere Hinweise enthält der [Prüfbericht](design/RFIDGEAR-230-2026-12-28.md).
 
 ### Lokale Projektvorschau
 

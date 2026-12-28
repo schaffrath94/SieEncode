@@ -1,6 +1,6 @@
 # Kodierstation und Transponderanalyse
 
-Interne Entwicklungsprüfung · 27.12.2026 · Noch keine Weitergabe an Kollegen
+Interne Entwicklungsprüfung · 28.12.2026 · Noch keine Weitergabe an Kollegen
 
 | Ziel | Einstieg | Was das Ergebnis aussagt |
 | --- | --- | --- |
@@ -67,6 +67,11 @@ diesen Abschnitt auslassen. Weder Kundenkarten noch fremde Karten verwenden.
 | EINE KARTE ERKANNT | Den gemeldeten Typ prüfen. Ob die Karte leer, vollständig lesbar oder für das Projekt geeignet ist, bleibt offen. |
 | KEINE KARTE GEMELDET | Verbindung und Kartenlage kontrollieren. Auch ein Lesefehler kann diese Anzeige verursachen. |
 | MEHRERE KARTEN GEMELDET | Alle Karten entfernen und anschließend nur die freigegebene Testkarte auflegen. |
+| INSTALLATION NICHT BESTÄTIGT | RFiDGear gegebenenfalls schließen. Unter „Ordner und Leser“ den Hinweis über den Schaltflächen prüfen. Nach der Korrektur erneut „Installation prüfen“ wählen. |
+| KEIN READER | Verbindung prüfen und den Reader im Originalprogramm einrichten. |
+| READER BELEGT | Laufenden Vorgang abwarten. Bei Bedarf anschließend selbst erneut prüfen. |
+| KARTE NICHT BEURTEILBAR | Kartenlage und Reader überprüfen. Es liegt kein sicherer Befund vor. |
+| ABFRAGE NICHT BESTÄTIGT | RFiDGear schließen und vor der nächsten Abfrage sicherstellen, dass kein Projekt automatisch startet. |
 | READER NICHT VERFÜGBAR | Installation, laufende Instanzen und Reader-Einrichtung prüfen. Keinen Ersatzpfad wählen. |
 
 ## Fehler melden

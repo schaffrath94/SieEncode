@@ -283,6 +283,21 @@ public partial class MainWindow
             DisplaySavedWorkplace();
             UpdateRFiDGearVersion();
             RefreshOperationButtons();
+            RejectOfficialInstallation("Bitte den gemeinsamen Erweiterungsordner prüfen.");
+            WorkplaceRuntime.IsExpanded = false;
+            UpdateRFiDGearVersion(); // Rediscovery of a path is not a successful inspection.
+            RefreshOperationButtons();
+            Check(RFiDGearReaderText.Text.Contains("Erweiterungsordner") && RFiDGearReaderText.Text.Contains("Installation prüfen") &&
+                !OpenRFiDGearSettingsButton.IsEnabled && WorkplaceReaderCheckButton.IsEnabled &&
+                !StationRecognitionButton.IsEnabled && !TestAnalyzeCardButton.IsEnabled && requests == 0,
+                "Paketfehler nicht sichtbar oder Readerabfrage nach Ablehnung verfügbar.");
+            ShowOfficialInstallation(new OfficialBridgeFiles("2.3.0", 149, 0, "test", "empty"));
+            RefreshOperationButtons();
+            Check(RFiDGearReaderText.Text.Contains("2.3.0 geprüft") &&
+                StationRecognitionButton.IsEnabled && TestAnalyzeCardButton.IsEnabled && requests == 0 &&
+                !StationStartAutoModeButton.IsEnabled && field.Value == "000123",
+                "Erneute Paketprüfung hat Readerzugriff, Schreibsperre oder Eingaben falsch übernommen.");
+            checks.Add("Installation · Ablehnungsgrund, Sperre und erneute Dateiprüfung ohne Programmstart.");
             string[] Snapshot() => Directory.EnumerateFiles(sessionDefinition!.ProjectDirectory, "*", SearchOption.AllDirectories)
                 .Select(p => p + ":" + File.GetLastWriteTimeUtc(p).Ticks + ":" + new FileInfo(p).Length)
                 .Order(StringComparer.Ordinal).ToArray();
@@ -315,6 +330,7 @@ public partial class MainWindow
                 TestCloseRFiDGearButton.Visibility == Visibility.Collapsed, "Unverfügbare Kartenaktionen eingeblendet.");
             Click(TestAnalyzeCardButton);
             Check(TestInspectionState.Text == "KEINE KARTE GEMELDET" &&
+                TestInspectionNextAction.Text.Contains("RFiDGear nach der Abfrage schließen") &&
                 !TestInspectionSummary.Text.Contains("5000") && !TestOpenInventoryPdfButton.IsEnabled &&
                 StationState.Text == TestInspectionState.Text && !StationStateDetail.Text.Contains("5000"),
                 "Eine alte Karte oder ein alter Bericht blieb sichtbar.");
@@ -330,6 +346,7 @@ public partial class MainWindow
         }
         finally
         {
+            installationProblem = null;
             syntheticReaderImage = null;
             syntheticReaderScan = null;
             settings.RFiDGear.ExecutablePath = original.Runtime;

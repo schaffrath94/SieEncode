@@ -56,30 +56,49 @@ public partial class MainWindow
         return File.Exists(path) ? path : "";
     }
 
-    private bool OfficialHostAvailable => !RuntimeChanged && settings.RFiDGear.ExecutablePath.Length != 0 &&
+    private string? installationProblem;
+    private bool OfficialHostAvailable => installationProblem is null && !RuntimeChanged && settings.RFiDGear.ExecutablePath.Length != 0 &&
         string.Equals(settings.RFiDGear.ExecutablePath, DiscoverInstalledHost(), StringComparison.OrdinalIgnoreCase);
-    private string OfficialReaderHint => OfficialHostAvailable
-        ? "Separates RFiDGear · Transpondererkennung ohne Schlüssel. Inventur und Schreiben noch gesperrt."
+    private string OfficialReaderHint => installationProblem is not null
+        ? "RFiDGear gesperrt. Unter „Ordner und Leser“ den Hinweis beachten und „Installation prüfen“ wählen."
+        : OfficialHostAvailable ? "Separates RFiDGear · Transpondererkennung ohne Schlüssel. Inventur und Schreiben noch gesperrt."
         : "Separates RFiDGear erforderlich. Unter „Ordner und Leser“ die Installation prüfen.";
 
     private void ShowOfficialInstallation(OfficialBridgeFiles? verified = null)
     {
+        if (verified is not null) installationProblem = null;
         var present = OfficialHostAvailable;
         if (!present) WorkplaceRuntime.IsExpanded = true;
-        RFiDGearVersionText.Text = verified is not null
+        RFiDGearVersionText.Text = installationProblem is not null
+            ? $"RFiDGear {OfficialBridgeInspector.ReviewedVersion} (x64) · Installation nicht bestätigt"
+            : verified is not null
             ? $"Paketdateien geprüft · RFiDGear {verified.Version} · {verified.ProgramFiles + verified.SharedExtensionFiles} Dateien"
             : present ? "Separates RFiDGear gefunden. Paketdateien vor jeder Abfrage prüfen."
             : $"RFiDGear {OfficialBridgeInspector.ReviewedVersion} (x64) im Standardordner erforderlich.";
         RFiDGearEvidenceText.Text = "Nur die separat geprüfte Installation wird verwendet. Frühere Programmpfade bleiben unberücksichtigt.";
-        RFiDGearReaderText.Text = present ? "Reader und Karte ungeprüft. Zur Erkennung eine freigegebene Testkarte verwenden." : OfficialReaderHint;
-        HomeRFiDGearState.Text = present ? "RFiDGear gefunden · Reader und Karte ungeprüft." : "Projektarbeit auch ohne RFiDGear möglich.";
+        RFiDGearReaderText.Foreground = installationProblem is not null ? Brushes.Firebrick : (Brush)FindResource("TextBrush");
+        RFiDGearReaderText.Text = installationProblem is not null
+            ? installationProblem + " Danach „Installation prüfen“ wählen."
+            : verified is not null ? $"RFiDGear {verified.Version} geprüft. Reader und Karte wurden nicht abgefragt."
+            : present ? "Reader und Karte ungeprüft. Zur Erkennung eine freigegebene Testkarte verwenden." : OfficialReaderHint;
+        HomeRFiDGearState.Text = installationProblem is not null ? OfficialReaderHint
+            : present ? "RFiDGear gefunden · Reader und Karte ungeprüft." : "Projektarbeit auch ohne RFiDGear möglich.";
         RFiDGearCapabilitiesGrid.ItemsSource = new[]
         {
             new CapabilityRow("Projektvorschau", "Lokal", "Aus der gespeicherten Projekt- und Profilversion, ohne Schlüssel."),
-            new CapabilityRow("Readerabfrage", verified is not null ? "Paket geprüft" : "Ungeprüft", "Einmaliger Scan nach Bestätigung und Prozessprüfung."),
+            new CapabilityRow("Readerabfrage", installationProblem is not null ? "Gesperrt" : verified is not null ? "Paket geprüft" : "Ungeprüft", "Einmaliger Scan nach Bestätigung und Prozessprüfung."),
             new CapabilityRow("Inventur", "Ausstehend", "Vollständige Anwendungs- und Dateilisten fehlen."),
             new CapabilityRow("Kartenaufträge", "Gesperrt", BridgeWriteBlocked)
         };
+    }
+
+    // A failed package check must remain visible outside the technical expander.
+    // Finding the same EXE again cannot clear a previously rejected installation.
+    private void RejectOfficialInstallation(string reason)
+    {
+        installationProblem = reason;
+        ShowOfficialInstallation();
+        SetStatus(reason, true);
     }
 
     private async void RefreshReaderSetup_Click(object sender, RoutedEventArgs e)
@@ -94,16 +113,17 @@ public partial class MainWindow
             if (savedWorkplace is { } saved) savedWorkplace = saved with { Runtime = image };
             RFiDGearExecutableText.Text = image;
             ShowOfficialInstallation();
-            if (image.Length == 0) { SetStatus("RFiDGear im Standardordner nicht gefunden.", true); return; }
+            if (image.Length == 0)
+            {
+                RejectOfficialInstallation($"Bitte RFiDGear {OfficialBridgeInspector.ReviewedVersion} (x64) im Standardordner installieren.");
+                return;
+            }
             var files = await OfficialBridgeInspector.InspectInstallationAsync();
             ShowOfficialInstallation(files);
             SetStatus("Originalinstallation geprüft. Kein Programm gestartet und keine Karte abgefragt.");
         }
-        catch
-        {
-            RFiDGearVersionText.Text = "Installation stimmt nicht mit dem geprüften Paket überein oder ist nicht lesbar.";
-            SetStatus("Installation nicht bestätigt. Bitte die unterstützte Originalfassung prüfen.", true);
-        }
+        catch (OfficialBridgeInstallationException ex) { RejectOfficialInstallation(ex.Message); }
+        catch { RejectOfficialInstallation("Installationsdateien nicht lesbar. Bitte die Installation und die Leserechte prüfen."); }
         finally { EndOperationStart(); }
     }
 
@@ -124,6 +144,7 @@ public partial class MainWindow
             await OfficialBridgeInspector.OpenReaderSettingsAsync(true);
             SetStatus("Reader in RFiDGear auswählen, speichern und RFiDGear danach schließen.");
         }
+        catch (OfficialBridgeInstallationException ex) { RejectOfficialInstallation(ex.Message); }
         catch { SetStatus("RFiDGear konnte nicht sicher geöffnet werden. Installation prüfen und andere Instanzen schließen.", true); }
         finally { EndOperationStart(); }
     }
@@ -174,7 +195,15 @@ public partial class MainWindow
                 OfficialReaderState.Busy => ("READER BELEGT", "Eine andere Abfrage läuft.", "Vorgang beenden und erneut prüfen."),
                 _ => ("KARTE NICHT BEURTEILBAR", "Keine verlässliche Rückmeldung vom Reader.", "Kartenlage und Reader prüfen.")
             };
+            if (scan.State != OfficialReaderState.OneCard)
+                next = "RFiDGear nach der Abfrage schließen. " + next;
             ShowReaderObservation(title, detail, next, fromStation, scan.State == OfficialReaderState.OneCard);
+        }
+        catch (OfficialBridgeInstallationException ex)
+        {
+            RejectOfficialInstallation(ex.Message);
+            ShowReaderObservation("INSTALLATION NICHT BESTÄTIGT", ex.Message,
+                "RFiDGear gegebenenfalls schließen. Unter „Ordner und Leser“ erneut „Installation prüfen“ wählen.", fromStation, false);
         }
         catch
         {
