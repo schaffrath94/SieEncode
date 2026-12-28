@@ -243,23 +243,37 @@ try {
     if ($LASTEXITCODE -or $changed -or (git -C $original rev-parse HEAD) -ne $commit) {
         throw 'Unexpected changes in upstream checkout.'
     }
-    foreach ($assembly in 'RFiDGear.Builder.Core.dll', 'RFiDGear.Builder.RfPrj.dll', 'RFiDGear.Builder.Runtime.dll') {
-        if ((Get-FileHash -LiteralPath (Join-Path $clientBin $assembly)).Hash -ne
-            (Get-FileHash -LiteralPath (Join-Path $hostBin $assembly)).Hash) {
+    # Retain exact identities in the summary even for focused runs. The
+    # temporary test assemblies are removed in finally, only the TRX remains.
+    $digests = [ordered]@{
+        StudioClientSHA256 = (Get-FileHash -LiteralPath $testDll -Algorithm SHA256).Hash
+        RFiDGearAssemblySHA256 = (Get-FileHash -LiteralPath (Join-Path $hostBin 'RFiDGear.dll') -Algorithm SHA256).Hash
+    }
+    foreach ($component in 'Runtime', 'Core', 'RfPrj') {
+        $assembly = "RFiDGear.Builder.$component.dll"
+        $digest = (Get-FileHash -LiteralPath (Join-Path $clientBin $assembly) -Algorithm SHA256).Hash
+        if ($digest -cne (Get-FileHash -LiteralPath (Join-Path $hostBin $assembly) -Algorithm SHA256).Hash) {
             throw 'The test host and Studio client used different Studio assemblies.'
         }
+        $digests["Studio${component}SHA256"] = $digest
     }
-    $loaded = Join-Path $hostBin 'RFiDGear.dll'
-    $runtime = Join-Path $clientBin 'RFiDGear.Builder.Runtime.dll'
+    $reports = @('interop')
+    if (!$TaskCommandsOnly -and !$CodingFlowOnly -and $commit -ceq $extensionRevision) {
+        $reports += 'extensions', 'readers'
+    }
+    foreach ($report in $reports) {
+        $digests["${report}TrxSHA256"] = (Get-FileHash -LiteralPath (Join-Path $lab "$report.trx") -Algorithm SHA256).Hash
+    }
+    $identity = ($digests.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '
     if ($TaskCommandsOnly) {
-        "PASS 6/6 synthetic reader command cases, upstream=$commit, hardware=false"
+        "PASS 6/6 synthetic reader command cases, upstream=$commit, $identity, hardware=false"
         return
     }
     if ($CodingFlowOnly) {
-        "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), upstream=$commit, hardware=false"
+        "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), upstream=$commit, $identity, hardware=false"
         return
     }
-    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, StudioClientSHA256=$((Get-FileHash -LiteralPath $testDll).Hash), RFiDGearAssemblySHA256=$((Get-FileHash -LiteralPath $loaded).Hash), StudioRuntimeSHA256=$((Get-FileHash -LiteralPath $runtime).Hash), hardware=false"
+    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, $identity, hardware=false"
 }
 finally {
     Pop-Location
