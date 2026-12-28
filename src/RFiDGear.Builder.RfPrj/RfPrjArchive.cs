@@ -18,6 +18,29 @@ public static class RfPrjArchive
         return RfPrjDocument.Parse(stream);
     }
 
+    // The original host also accepts an older project entry named after the
+    // archive itself. Studio-generated jobs must have a single interpretation.
+    // Keep Load above compatible with accompanying files in historical imports.
+    internal static RfPrjDocument LoadPrepared(string path)
+    {
+        const int maxBytes = 64 * 1024 * 1024; // RFiDGear 2.3.0 ProjectManager
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("Das vorbereitete RFiDGear-Projekt ist umgeleitet.");
+        using var archive = ZipFile.OpenRead(path);
+        if (archive.Entries.Count != 1 || archive.Entries[0].FullName != DatabaseEntry ||
+            archive.Entries[0].Length is <= 0 or > maxBytes)
+            throw new InvalidDataException("Vorbereitetes rfPrj muss ausschließlich eine gültige taskdatabase.xml enthalten. Projekt neu bauen.");
+
+        var entry = archive.Entries[0];
+        using var stream = entry.Open();
+        var xml = new byte[(int)entry.Length];
+        stream.ReadExactly(xml);
+        if (stream.ReadByte() != -1)
+            throw new InvalidDataException("Die Länge der vorbereiteten Aufgabendatei stimmt nicht.");
+        using var input = new MemoryStream(xml, writable: false);
+        return RfPrjDocument.Parse(input);
+    }
+
     public static void Save(string path, RfPrjDocument project)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

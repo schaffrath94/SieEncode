@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Xml.Linq;
 using RFiDGear.Builder.Core;
 using RFiDGear.Builder.RfPrj;
@@ -55,7 +56,25 @@ internal static class OfficialProjectRoleTests
                 finally { File.WriteAllBytes(path, previous); }
             }
 
+            void ExtraEntry(string label, Func<string, string> entryName)
+            {
+                var path = FileFor("Kodierung");
+                var original = File.ReadAllBytes(path);
+                try
+                {
+                    using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+                        zip.CreateEntry(entryName(Path.GetFileName(path)));
+                    // Older standalone imports can have accompanying files.
+                    if (RfPrjArchive.Load(path).Tasks.Count == 0)
+                        throw new Exception("Legacy inspection lost its project database.");
+                    Inspect(label);
+                }
+                finally { File.WriteAllBytes(path, original); }
+            }
+
             Inspect("baseline", valid: true);
+            ExtraEntry("second project entry", fileName => fileName.ToUpperInvariant());
+            ExtraEntry("unexpected attachment", _ => "info.txt");
             Swap("CardPreflight_Transport", extension ? "Erweiterung_Rueckbau" : "Recovery_Format_TransportPICC");
             Swap("CardPreflight_Transport", "CardPreflight_Productive");
             Swap("Acceptance_Application_Productive", "Kodierung");

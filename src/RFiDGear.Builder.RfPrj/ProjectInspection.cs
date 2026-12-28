@@ -238,7 +238,7 @@ public static class ProjectPreflight
         if (!exists) { report.Issues.Add(new InspectionIssue("FILE_MISSING", "Erwartetes RFiDGear-Projekt fehlt.", name)); return; }
         try
         {
-            var project = RfPrjArchive.Load(path);
+            var project = bindings is null ? RfPrjArchive.Load(path) : RfPrjArchive.LoadPrepared(path);
             if (bindings is not null) bindings.Validate(root, name, project);
             else if (project.Tasks.Any(t => t.Element("KeyBindings") is not null))
                 throw new InvalidDataException("Schlüsselbindungen ohne passenden Vertrag für das Original.");
