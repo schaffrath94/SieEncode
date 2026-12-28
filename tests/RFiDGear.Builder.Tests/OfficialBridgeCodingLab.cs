@@ -121,7 +121,14 @@ internal static partial class OfficialBridgeLab
                             allowed = job.TryConfirmRequest(session, Digest(archive), request, binding =>
                             {
                                 Require(MatchesInput(payload, expected));
-                                if (scenario == "flow-revoked" && binding.Slot == "desfire.app.new") vault.Revoke();
+                                if (scenario == "flow-project-edit" && step.IsPayloadWrite)
+                                    File.AppendAllText(fixture.Source, " ");
+                                if (binding.Slot == "desfire.app.new")
+                                {
+                                    if (scenario == "flow-revision") vault.AdvanceLibrary();
+                                    if (scenario == "flow-revoked" || scenario == "flow-partial-key" && binding.KeyNumber == 2)
+                                        vault.Revoke();
+                                }
                                 if (!vault.CanApprove() || scenario == "flow-denied" && step.IsPayloadWrite)
                                 {
                                     refused = true;
@@ -140,7 +147,8 @@ internal static partial class OfficialBridgeLab
                     var evidence = job.TakeResult(session, Digest(archive), lookup, previous);
                     if (evidence == BridgeTaskEvidence.Unconfirmed)
                     {
-                        if (refused && scenario is "flow-denied" or "flow-revoked") RequireKeyRefusal(lookup);
+                        if (refused && scenario is "flow-denied" or "flow-revoked" or "flow-project-edit" or
+                            "flow-revision" or "flow-partial-key") RequireKeyRefusal(lookup);
                         else if (scenario == "flow-swapped" && step.IsPayloadWrite)
                         {
                             Require(job.ConfirmedRequests == 0);
@@ -174,8 +182,10 @@ internal static partial class OfficialBridgeLab
                     }
                     else if (evidence == BridgeTaskEvidence.ReadbackDifferent)
                     {
-                        Require(step.Immediate && scenario == "flow-immediate" ||
-                            step.Independent && scenario == "flow-independent");
+                        Require(step.Initial && scenario == "flow-occupied" ||
+                            step.Immediate && scenario == "flow-immediate" ||
+                            step.Independent && scenario == "flow-independent" ||
+                            step.Productive && !step.Independent && scenario == "flow-second");
                         return scenario;
                     }
                     else Require(evidence == BridgeTaskEvidence.Completed);
@@ -214,7 +224,7 @@ internal static partial class OfficialBridgeLab
                 return "complete";
             }, timeout.Token);
             stage = "terminal";
-            Require(vault.RefusedAfterUpdate == (scenario == "flow-revoked"));
+            Require(vault.RefusedAfterUpdate == (scenario is "flow-revoked" or "flow-project-edit" or "flow-revision" or "flow-partial-key"));
             Require(stopped == (scenario is "flow-new" or "flow-prepared" or "flow-extend" ? "complete" : scenario));
             Console.WriteLine("PASS synthetic coding flow");
             return 0;

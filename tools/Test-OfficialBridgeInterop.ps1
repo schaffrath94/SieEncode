@@ -70,7 +70,8 @@ if ($published) {
 $flows = $commit -ceq $extensionRevision -and !$TaskCommandsOnly
 $flowNames = @(
     'flow-prepared', 'flow-new', 'flow-extend', 'flow-collision', 'flow-swapped', 'flow-denied', 'flow-uncertain',
-    'flow-immediate', 'flow-revoked', 'flow-held', 'flow-other', 'flow-independent', 'flow-metadata')
+    'flow-immediate', 'flow-revoked', 'flow-held', 'flow-other', 'flow-independent', 'flow-metadata',
+    'flow-revision', 'flow-project-edit', 'flow-partial-key', 'flow-occupied', 'flow-second')
 $expectedTotal = if ($published) { 86 } else { 85 }
 if ($flows) { $expectedTotal += $flowNames.Count }
 

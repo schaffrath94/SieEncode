@@ -56,6 +56,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         if (flow.Extension) files.Add(0x010203, original.ToArray());
         target = hardened = !flow.Mastering || scenario == "flow-collision";
         if (target) files.Add(flow.Aid, new byte[8]);
+        if (scenario == "flow-occupied") files[flow.Aid][0] = 1;
         KeySettings = (byte)(flow.Extension ? 0xEF : 0x0F);
         MaxNumberOfKeys = 3;
     }
@@ -225,7 +226,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         {
             Check(observations == 2 && appChanges == 3 && settingsChanges == (flow.Extension ? 1 : 2));
             finalReads++;
-            if (scenario == "flow-independent") read[^1] ^= 1;
+            if (scenario == "flow-independent" || scenario == "flow-second" && finalReads == 2) read[^1] ^= 1;
         }
         MifareDESFireData = read;
         return Task.FromResult(ERROR.NoError);
@@ -329,17 +330,19 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     internal void CheckFinalState()
     {
         int mastering = flow.Mastering && scenario != "flow-collision" ? 1 : 0;
-        bool written = scenario is not ("flow-collision" or "flow-swapped" or "flow-denied");
-        bool keys = written && scenario is not ("flow-uncertain" or "flow-immediate" or "flow-revoked");
-        bool metadata = keys && scenario is not ("flow-held" or "flow-other" or "flow-independent");
+        bool written = scenario is not ("flow-collision" or "flow-swapped" or "flow-denied" or "flow-occupied" or "flow-project-edit");
+        bool keys = written && scenario is not ("flow-uncertain" or "flow-immediate" or "flow-revoked" or
+            "flow-revision" or "flow-partial-key");
+        var partial = scenario == "flow-partial-key" ? 1 : 0;
+        bool metadata = keys && scenario is not ("flow-held" or "flow-other" or "flow-independent" or "flow-second");
         Check(unexpected == 0 && !implicitProbe);
         Check(created == mastering && fileCreated == mastering && initialWrites == mastering && fileChanged == mastering);
-        Check(directoryChecks == (scenario == "flow-collision" ? 1 : 1 + 2 * mastering));
+        Check(directoryChecks == (scenario == "flow-occupied" ? 0 : 1 + 2 * mastering));
         Check(payloadWrites == (written ? 1 : 0) && directReads == (written && scenario != "flow-uncertain" ? 1 : 0));
-        Check(appChanges == (keys ? 3 : 0) && settingsChanges == (keys ? flow.Extension ? 1 : 2 : 0));
-        Check(verified == (keys ? flow.Extension ? 3 : 4 : 0) && changed == (keys && !flow.Extension));
+        Check(appChanges == (keys ? 3 : partial) && settingsChanges == (keys ? flow.Extension ? 1 : 2 : 0));
+        Check(verified == (keys ? flow.Extension ? 3 : 4 : partial) && changed == (keys && !flow.Extension));
         Check(observations == (!keys ? 0 : scenario == "flow-held" ? 1 : 2));
-        Check(finalReads == (metadata ? 2 : scenario == "flow-independent" ? 1 : 0));
+        Check(finalReads == (metadata || scenario == "flow-second" ? 2 : scenario == "flow-independent" ? 1 : 0));
         Check(settingsReads == (metadata ? 1 : 0));
         if (flow.Extension) Check(files[0x010203].SequenceEqual(original) && firstPicc is not null && picc == firstPicc);
         if (written) Check(Convert.ToHexString(files[flow.Aid]) == "0123456789ABCDEF");

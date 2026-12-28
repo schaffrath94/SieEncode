@@ -36,6 +36,11 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("flow-other")]
     [InlineData("flow-independent")]
     [InlineData("flow-metadata")]
+    [InlineData("flow-revision")]
+    [InlineData("flow-project-edit")]
+    [InlineData("flow-partial-key")]
+    [InlineData("flow-occupied")]
+    [InlineData("flow-second")]
     public Task SyntheticCodingFlow(string scenario) => StaTestRunner.RunOnStaThreadAsync(async () =>
     {
         Assert.Contains(scenario, global::SyntheticCodingFlow.Cases);
@@ -64,10 +69,12 @@ public sealed partial class SieEncodeOriginalTests
             reader.CheckFinalState();
             int expected = scenario switch
             {
-                "flow-collision" => 1,
-                "flow-swapped" or "flow-denied" or "flow-uncertain" => 3,
+                "flow-collision" or "flow-occupied" => 1,
+                "flow-swapped" or "flow-denied" or "flow-uncertain" or "flow-project-edit" => 3,
                 "flow-immediate" => 4,
-                "flow-revoked" => 5,
+                "flow-revoked" or "flow-revision" => 5,
+                "flow-partial-key" => 6,
+                "flow-second" => flow.Steps().Count(),
                 "flow-held" or "flow-other" => flow.Steps().Count() - 2,
                 "flow-independent" => flow.Steps().Count() - 1,
                 _ => flow.Steps().Count() + 1

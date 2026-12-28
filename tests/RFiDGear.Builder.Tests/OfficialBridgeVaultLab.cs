@@ -145,6 +145,23 @@ internal sealed class OfficialBridgeVaultLab : IDisposable
 
     private bool updated;
 
+    // A legitimate, newly signed library revision also ends a pinned operation,
+    // even if the selected key values did not change.
+    internal void AdvanceLibrary()
+    {
+        if (Coding is null || updated) throw new InvalidOperationException();
+        var current = KeyLibraryVaultStore.OpenEncrypted(File.ReadAllBytes(path), trust, Group, [device]);
+        var next = current with { Catalog = current.Catalog with { Revision = checked(current.Catalog.Revision + 1) } };
+        var authorization = KeyLibraryMutationAuthorization.Sign(KeyLibraryMutationAuthorization.Prepare(
+            "update", basis.LibraryId, Group, basis.Policy, basis.VaultFile, next), administrator);
+        var revision = KeyLibraryVaultStore.Update(path, next, trust, Group, [device], basis.VaultFile,
+            DateTimeOffset.UtcNow, authorization);
+        if (!revision.Exists || revision == basis.VaultFile ||
+            KeyLibraryVaultStore.OpenEncrypted(File.ReadAllBytes(path), trust, Group, [device]).Catalog.Revision != next.Catalog.Revision)
+            throw new InvalidOperationException("Synthetic library update was not committed.");
+        updated = true;
+    }
+
     internal void Revoke()
     {
         var update = policy with { Revision = 2, Groups = [policy.Groups.Single() with { Members = [] }] };

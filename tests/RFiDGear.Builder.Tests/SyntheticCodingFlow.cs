@@ -9,7 +9,8 @@ internal sealed class SyntheticCodingFlow(string scenario)
     internal static readonly string[] Cases =
     [
         "flow-prepared", "flow-new", "flow-extend", "flow-collision", "flow-swapped", "flow-denied",
-        "flow-uncertain", "flow-immediate", "flow-revoked", "flow-held", "flow-other", "flow-independent", "flow-metadata"
+        "flow-uncertain", "flow-immediate", "flow-revoked", "flow-held", "flow-other", "flow-independent", "flow-metadata",
+        "flow-revision", "flow-project-edit", "flow-partial-key", "flow-occupied", "flow-second"
     ];
 
     internal bool Extension => scenario is "flow-extend" or "flow-collision";
