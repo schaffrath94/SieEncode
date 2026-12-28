@@ -123,6 +123,31 @@ internal static class OfficialTaskBindingTests
         Changed(first);
     }
 
+    internal static void InitializationScope()
+    {
+        var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));
+        using var sample = new OfficialProjectFixture(shells, "DF_KEY_AES", extension: true);
+        var directory = sample.Build.ProjectDirectory;
+        var initialization = Path.Combine(directory, "initialization");
+        var target = Path.Combine(initialization, "F10203_File03_8x00.hex");
+        var existing = Path.Combine(initialization, "010203_File03_8x00.hex");
+        Check(File.Exists(target) && !File.Exists(existing));
+
+        // Simulate older project artifacts left in the same workspace. Only the
+        // selected mastering input may be refreshed, never inherited inputs.
+        File.WriteAllText(existing, "base");
+        var service = new ProjectBuildService();
+        ProjectBuildResult Rebuild() => service.Build(sample.Definition, sample.Profiles, shells, sample.Source,
+            Path.GetDirectoryName(sample.Source)!, "synthetic");
+        Check(Rebuild().ProjectDirectory == directory && File.ReadAllText(existing) == "base");
+        File.WriteAllText(target, "previous");
+        sample.Definition.Project.Build = ["Coding"];
+        var coding = Rebuild();
+        Check(coding.ProjectDirectory == directory && coding.Preflight.Status == "OK" &&
+            !File.Exists(Path.Combine(directory, "Synthetic_Mastering.rfPrj")) &&
+            File.ReadAllText(target) == "previous" && File.ReadAllText(existing) == "base");
+    }
+
     internal static void Verify()
     {
         var shells = TaskShellLibrary.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "task-shells")));

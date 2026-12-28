@@ -7,11 +7,25 @@ public static class MasteringInitializationService
     public static void Prepare(ComposedProfiles profiles, string outputDirectory)
     {
         ArgumentNullException.ThrowIfNull(profiles);
+        Prepare(profiles.Applications, outputDirectory);
+    }
+
+    public static void Prepare(ComposedProfiles profiles, ProjectDefinition project, string outputDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        if (!project.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase)) return;
+        Prepare(CardOperationMode.SelectApplications(profiles, project), outputDirectory);
+    }
+
+    private static void Prepare(IReadOnlyList<ApplicationDefinition> applications, string outputDirectory)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
 
         var directory = Path.Combine(Path.GetFullPath(outputDirectory), "initialization");
         Directory.CreateDirectory(directory);
-        foreach (var application in profiles.Applications)
+        foreach (var application in applications)
         {
             var aid = ProfileValidator.NormalizeAid(application.Id);
             foreach (var file in application.Files.Where(RequiresZeroFill))
@@ -29,7 +43,7 @@ public static class MasteringInitializationService
         }
     }
 
-    private static bool RequiresZeroFill(FileDefinition file)
+    internal static bool RequiresZeroFill(FileDefinition file)
         => file.MasteringInitialization?.Type switch
         {
             "none" => false,

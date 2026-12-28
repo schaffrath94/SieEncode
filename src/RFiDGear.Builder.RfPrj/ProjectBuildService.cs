@@ -43,7 +43,7 @@ public sealed class ProjectBuildService
         Directory.CreateDirectory(Path.Combine(outputDirectory, "verification"));
         Directory.CreateDirectory(Path.Combine(outputDirectory, "readback"));
         Directory.CreateDirectory(Path.Combine(outputDirectory, "readback_mastering"));
-        MasteringInitializationService.Prepare(composition, outputDirectory);
+        MasteringInitializationService.Prepare(composition, runtimeProject, outputDirectory);
 
         var name = runtimeProject.Project.Name;
         var extension = CardOperationMode.IsExtension(runtimeProject);

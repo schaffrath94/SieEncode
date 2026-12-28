@@ -50,7 +50,7 @@ public sealed class MainProjectFactory(TaskShellLibrary shells)
                 next += 10;
             }
 
-            foreach (var file in application.Files.Where(RequiresZeroFill))
+            foreach (var file in application.Files.Where(MasteringInitializationService.RequiresZeroFill))
             {
                 var zero = new byte[file.Size];
                 var initializationName = $"{aid}_File{file.Id:D2}_{file.Size}x00.hex";
@@ -272,9 +272,6 @@ public sealed class MainProjectFactory(TaskShellLibrary shells)
         TaskXml.Set(task, "AppNumberNew", "0");
         TaskXml.Set(task, "AppNumberTarget", "0");
     }
-
-    private static bool RequiresZeroFill(FileDefinition file)
-        => file.MasteringInitialization?.Type switch { "none" => false, "zeroFill" or null => file.Type is "StdDataFile" or "BackupFile", var value => throw new InvalidDataException($"Unbekannte Mastering-Initialisierung: {value}") };
 
     private static string GetTransportKey(ProjectDefinition project, ApplicationDefinition application)
         => project.Transport.ApplicationKeys.TryGetValue(application.KeyType, out var key) ? key : throw new InvalidDataException($"Transport Application Key für {application.KeyType} fehlt.");

@@ -86,7 +86,7 @@ static async Task<int> RunAsync(string[] args)
                 Directory.CreateDirectory(Path.Combine(outputDirectory, "verification"));
                 Directory.CreateDirectory(Path.Combine(outputDirectory, "readback"));
                 Directory.CreateDirectory(Path.Combine(outputDirectory, "readback_mastering"));
-                MasteringInitializationService.Prepare(composed, outputDirectory);
+                MasteringInitializationService.Prepare(composed, project, outputDirectory);
                 var factory = new MainProjectFactory(shells);
                 if (project.Project.Build.Contains("Mastering", StringComparer.OrdinalIgnoreCase))
                     SaveGenerated(Path.Combine(outputDirectory, project.Project.Name + "_Mastering.rfPrj"), factory.BuildMastering(composed, project, outputDirectory));

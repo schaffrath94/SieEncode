@@ -75,6 +75,14 @@ internal static class OfficialCliBuildTests
         await Invoke(false, "build-main-projects", profiles.FullName, shells, sample.Source, temp);
         await Invoke(false, "build-support-projects", profiles.FullName, shells, sample.Source, temp);
         if (Directory.Exists(temp)) throw new InvalidDataException("Unresolved keys produced a partial build.");
-        Console.WriteLine("PASS original CLI: 7 archives, 3 successful builds, 3 refusals and no synthetic key in files or messages");
+        var previous = Path.Combine(output, "initialization", "010203_File03_8x00.hex");
+        if (!File.Exists(previous)) throw new InvalidDataException("Missing mastering input.");
+        File.WriteAllText(previous, "previous");
+        generated.Project.Build = ["Coding"];
+        File.WriteAllText(input, JsonSerializer.Serialize(generated, ProjectJson.Options));
+        await Invoke(true, "build-main-projects", profiles.FullName, shells, input, output);
+        if (File.ReadAllText(previous) != "previous")
+            throw new InvalidDataException("Coding-only CLI build changed a mastering input.");
+        Console.WriteLine("PASS original CLI: 7 archives, 4 successful builds, 3 refusals, preserved mastering input and no synthetic key in files or messages");
     }
 }
