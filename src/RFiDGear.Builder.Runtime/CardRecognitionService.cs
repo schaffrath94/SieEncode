@@ -48,8 +48,19 @@ public sealed class CardRecognitionService
         var settings = inventoryValid ? inventory!.PiccKeySettings : null;
         var createDeleteWithoutMasterKey = inventoryValid ? inventory!.PiccCreateDeleteWithoutMasterKey : null;
         var targetAlreadyPresent = observed.Intersect(extensionTargets, StringComparer.Ordinal).Order().ToArray();
-        var extensionEligible = cardMode == CardOperationMode.ExtendExisting && probesValid &&
-            createDeleteWithoutMasterKey == true && extensionTargets.Count > 0 && targetAlreadyPresent.Length == 0;
+        // A size lower bound can rule a card out. It cannot prove the space
+        // required by the chip for application metadata or backup transactions.
+        string? blocked = cardMode != CardOperationMode.ExtendExisting ? null :
+            !inventoryValid ? "Die vollständige Liste der Anwendungen fehlt." :
+            !probesValid ? "Die Rückmeldungen der PICC-Prüfungen sind unvollständig oder widersprüchlich." :
+            observed.Count == 0 ? "Es wurde keine bestehende Anwendung erkannt. Bitte den Kartenmodus prüfen." :
+            extensionTargets.Count == 0 || !extensionTargets.All(expected.Contains) || plan.MinimumFileBytes is null
+                ? "Zielanwendungen und Prüfplan passen nicht zusammen. Bitte das Projekt erneut erstellen." :
+            targetAlreadyPresent.Length > 0 ? $"Die Zielanwendung ist bereits vorhanden ({string.Join(", ", targetAlreadyPresent)}). Nicht überschreiben." :
+            createDeleteWithoutMasterKey != true ? "Die erforderliche PICC-Berechtigung zum Anlegen neuer Anwendungen fehlt oder ist ungeklärt." :
+            inventory!.PiccFreeMemoryBytes is not int free ? "Der freie Kartenspeicher ist unbekannt." :
+            free <= plan.MinimumFileBytes.Value ? "Für die geplanten Dateien und deren Verwaltung ist zu wenig Speicher frei." : null;
+        var extensionEligible = cardMode == CardOperationMode.ExtendExisting && blocked is null;
 
         var matches = new List<string>();
         foreach (var task in operation.Tasks.Where(task => task.Type == "PICCAuthCheck"))
@@ -68,17 +79,8 @@ public sealed class CardRecognitionService
                 ? $"Die vollständige AID-Inventur war erfolgreich und enthält 0 Applications. PICC-Schlüsselstatus: {picc}."
                 : $"Die vollständige AID-Inventur enthält {observed.Count} Application(s): {string.Join(", ", observed)}. PICC-Schlüsselstatus: {picc}.";
         var recommendation = cardMode == CardOperationMode.ExtendExisting
-            ? !inventoryValid
-                ? "Erweiterung gesperrt: Die vollständige AID-Inventur ist nicht autoritativ gelungen."
-                : !probesValid
-                    ? "Erweiterung gesperrt: Die Rückmeldungen der PICC-Prüfungen sind unvollständig oder widersprüchlich."
-                    : extensionTargets.Count == 0
-                        ? "Erweiterung gesperrt: Die Liste der neuen Ziel-AIDs fehlt, ist leer oder ungültig."
-                        : targetAlreadyPresent.Length > 0
-                            ? $"Erweiterung gesperrt: Ziel-AID(s) bereits vorhanden: {string.Join(", ", targetAlreadyPresent)}. Bestehende Applications werden nicht überschrieben."
-                            : createDeleteWithoutMasterKey != true
-                                ? "Erweiterung gesperrt: Die PICC-Einstellung erlaubt das Anlegen neuer Applications ohne bekannten PICC-Masterkey nicht oder konnte nicht sicher gelesen werden."
-                                : "Die Ziel-AIDs sind frei. Bei einer Erweiterung müssen alle bestehenden Anwendungen erhalten bleiben."
+            ? blocked is not null ? "Erweiterung gesperrt. " + blocked :
+                "Die Zielanwendungen sind frei. Den tatsächlichen Speicherbedarf und den Erhalt aller bestehenden Anwendungen separat prüfen. Keine Schreibfreigabe."
             : structure switch
         {
             "LEER" when picc is "STANDARD_AES" or "STANDARD_DES" => "Leerer Transponder mit passendem Standardzugang erkannt; Mastering kann bewusst gestartet werden.",
@@ -109,7 +111,7 @@ public sealed class CardRecognitionService
         return new(report, textPath, jsonPath);
     }
 
-    private sealed record RecognitionPlan(string CardMode, IReadOnlyList<string> ExtensionTargetAids);
+    private sealed record RecognitionPlan(string CardMode, IReadOnlyList<string> ExtensionTargetAids, long? MinimumFileBytes = null);
 
     private static RecognitionPlan ReadPlan(string root)
     {
@@ -121,7 +123,42 @@ public sealed class CardRecognitionService
             return new(mode, []);
         if (!document.RootElement.TryGetProperty("extensionTargetAids", out var aids) ||
             !InventoryListEvidence.TryAidList(aids, out var targets)) return new(mode, []);
-        return new(mode, targets);
+        return new(mode, targets, mode == CardOperationMode.ExtendExisting
+            ? MinimumTargetBytes(root, document.RootElement, targets) : null);
+    }
+
+    private static long? MinimumTargetBytes(string root, JsonElement reader, IReadOnlyList<string> targets)
+    {
+        static string? Text(JsonElement item, string field) =>
+            item.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        var path = Path.Combine(root, "acceptance.plan.json");
+        if (!File.Exists(path) || targets.Count == 0 || !reader.TryGetProperty("readOnly", out var readOnly) ||
+            readOnly.ValueKind != JsonValueKind.True) return null;
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var plan = document.RootElement;
+        if (plan.ValueKind != JsonValueKind.Object || InventoryListEvidence.HasDuplicateFields(plan) ||
+            Text(plan, "schemaVersion") != "1.0" || string.IsNullOrWhiteSpace(Text(plan, "projectName")) ||
+            Text(reader, "projectName") != Text(plan, "projectName") || string.IsNullOrWhiteSpace(Text(plan, "generatedAt")) ||
+            Text(reader, "generatedAt") != Text(plan, "generatedAt") ||
+            !plan.TryGetProperty("applications", out var apps) || apps.ValueKind != JsonValueKind.Array) return null;
+        var remaining = targets.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        long total = 0;
+        foreach (var app in apps.EnumerateArray())
+        {
+            if (app.ValueKind != JsonValueKind.Object || Text(app, "aid") is not string aid || !remaining.Remove(aid) ||
+                !app.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) return null;
+            var numbers = new HashSet<int>();
+            foreach (var file in files.EnumerateArray())
+            {
+                if (file.ValueKind != JsonValueKind.Object || !file.TryGetProperty("id", out var number) ||
+                    number.ValueKind != JsonValueKind.Number || !number.TryGetInt32(out var id) ||
+                    id is < 0 or > 31 || !numbers.Add(id) || !file.TryGetProperty("size", out var size) ||
+                    size.ValueKind != JsonValueKind.Number || !size.TryGetInt32(out var bytes) || bytes is < 1 or > 65535)
+                    return null;
+                total += bytes;
+            }
+        }
+        return remaining.Count == 0 ? total : null;
     }
 
     private static string[] ReadExpectedApplicationIds(string root)
@@ -129,7 +166,8 @@ public sealed class CardRecognitionService
         var path = Path.Combine(root, "project.definition.json");
         if (!File.Exists(path)) return [];
         using var document = JsonDocument.Parse(File.ReadAllText(path));
-        if (!document.RootElement.TryGetProperty("applications", out var applications) || applications.ValueKind != JsonValueKind.Array) return [];
+        if (InventoryListEvidence.HasDuplicateFields(document.RootElement) ||
+            !document.RootElement.TryGetProperty("applications", out var applications) || applications.ValueKind != JsonValueKind.Array) return [];
         return applications.EnumerateArray()
             .Select(item => item.TryGetProperty("id", out var id) ? NormalizeAid(id.ToString()) : "")
             .Where(item => item.Length > 0).Distinct(StringComparer.Ordinal).Order().ToArray();
@@ -182,7 +220,7 @@ public sealed class CardRecognitionService
             : "") +
         $"Create/Delete ohne PICC-Masterkey: {(report.CreateDeleteWithoutMasterKey is bool allowed ? allowed ? "ja" : "nein" : "unbekannt")}\r\n" +
         (report.CardMode == CardOperationMode.ExtendExisting
-            ? $"Erweiterungsziel: {(report.ExtensionTargetAids.Count == 0 ? "keine" : string.Join(", ", report.ExtensionTargetAids))}\r\nFreigabe: {(report.ExtensionEligible ? "JA" : "NEIN")}\r\n"
+            ? $"Erweiterungsziel: {(report.ExtensionTargetAids.Count == 0 ? "keine" : string.Join(", ", report.ExtensionTargetAids))}\r\nVorprüfung der Erweiterung: {(report.ExtensionEligible ? "bestanden" : "gesperrt")} · keine Schreibfreigabe\r\n"
             : "") + "\r\n" +
         report.Summary + "\r\nEmpfehlung: " + report.Recommendation + "\r\n\r\n" +
         "Sicherheitsregel: Nur eine erfolgreiche vollständige Inventur mit 0 Applications gilt als leer. Lesefehler oder fehlgeschlagene Schlüsselproben reichen dafür nicht aus.\r\n";

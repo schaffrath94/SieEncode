@@ -2672,6 +2672,23 @@ static void TestExistingCardExtension()
         var allowedLog = "[INF] {\"Stage\":\"Task.Outcome\",\"Details\":{\"RunId\":\"extension\",\"TaskPosition\":0,\"TaskId\":\"10\",\"TaskType\":\"PICCApplicationInventory\",\"Decision\":\"Executed\",\"Outcome\":\"Successful\",\"ErrorCode\":\"NoError\",\"IO\":{\"PICCApplicationCount\":3,\"PICCApplicationIds\":[\"F482D0\",\"F51773\",\"F52348\"],\"PICCKeySettings\":4,\"PICCCreateDeleteWithoutMasterKey\":true}}}\n" +
             "[INF] {\"Stage\":\"TaskLoop.Summary\",\"Details\":{\"RunId\":\"extension\",\"TotalTasks\":1,\"Executed\":1}}\n" +
             "[INF] {\"Stage\":\"TaskLoop.Success\",\"Details\":{\"RunId\":\"extension\"}}";
+        CardRecognitionReport Inspect(string log) => new CardRecognitionService().Create(root, operation,
+            RFiDGearOperationService.EvaluateText(session, log, started.AddSeconds(1))).Report;
+        Assert(!Inspect(allowedLog).ExtensionEligible, "Ohne Speicherbefund darf keine Erweiterung vorgeprüft werden.");
+        allowedLog = allowedLog.Replace("\"PICCKeySettings\":4", "\"PICCFreeMemoryBytes\":4096,\"PICCKeySettings\":4", StringComparison.Ordinal);
+        foreach (var bytes in new[] { -1, 0, 5, 6 })
+            Assert(!Inspect(allowedLog.Replace("4096", bytes.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)).ExtensionEligible,
+                "Unbekannter oder zu knapper Speicher wurde bei der Erweiterung nicht gesperrt.");
+        var emptyLog = allowedLog.Replace("\"F482D0\",\"F51773\",\"F52348\"", "", StringComparison.Ordinal)
+            .Replace("\"PICCApplicationCount\":3", "\"PICCApplicationCount\":0", StringComparison.Ordinal);
+        Assert(!Inspect(emptyLog).ExtensionEligible, "Leere Karte wurde als bestehende Karte für eine Erweiterung gewertet.");
+        var planPath = Path.Combine(root, "acceptance.plan.json");
+        var planText = File.ReadAllText(planPath);
+        var wrongPlan = System.Text.Json.Nodes.JsonNode.Parse(planText)!;
+        wrongPlan["applications"]![0]!["aid"] = "D0D0D0";
+        File.WriteAllText(planPath, wrongPlan.ToJsonString());
+        Assert(!Inspect(allowedLog).ExtensionEligible, "Abweichende Zielanwendung im Abnahmeplan wurde akzeptiert.");
+        File.WriteAllText(planPath, planText);
         var allowed = new CardRecognitionService().Create(root, operation,
             RFiDGearOperationService.EvaluateText(session, allowedLog, started.AddSeconds(1))).Report;
         Assert(allowed.ExtensionEligible && allowed.CreateDeleteWithoutMasterKey == true && allowed.ExtensionTargetAids.SequenceEqual([targetAid]),
