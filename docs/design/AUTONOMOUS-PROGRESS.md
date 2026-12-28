@@ -1,5 +1,20 @@
 # SieEncode · Entwicklungsstand
 
+## 28.12.2026 · Archivzuordnung, Backup-Dateien und Windows-Dateisperren
+
+Die [Ergebnisse mit Prüfsummen](RFIDGEAR-KODIERLAEUFE-2026-12-28.md#ergänzung-für-projektprüfung-und-backup-dateien)
+trennen zwei Stände. Unter `69b6c18` bestanden mit den Bibliotheken von
+RFiDGear 2.3.0 die 112 Schnittstellen-, 45 Erweiterungs- und Oberflächen-
+sowie 199 Reader- und Dateitests. Der Studio-Lauf stoppte nach 121 von
+122 Tests beim Umbenennen einer Sicherung. Unter `6bb3321` bestanden dann
+122/122 Studio-Tests einschließlich der Dateisperren unter Windows sowie
+CLI, Bibliothekstests und lokales HTTPS. Alle Daten waren synthetisch.
+
+Die [Anleitung zur Readerauswahl](../STARTSEITE-UND-EINSTELLUNGEN.md#elatec-oder-feig-in-rfidgear-einrichten)
+beschreibt ELATEC und FEIG jeweils einzeln. Für die Weitergabe fehlen
+weiterhin alle [neun Hardwarefälle](RFIDGEAR-READER-1.0.md). Die Auswahl
+des Geräts im Original und korrektes sofortiges Lesen allein genügen nicht.
+
 ## 28.12.2026 · Mehrere Anwendungen und Reader
 
 [Geprüfter Stand 4d66bcb](https://github.com/schaffrath94/SieEncode/commit/4d66bcbdbfe6fc4f555bf0a259466958c892b656)

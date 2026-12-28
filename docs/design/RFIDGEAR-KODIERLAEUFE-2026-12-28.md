@@ -3,6 +3,7 @@
 Stand vom 28.12.2026 auf `codex/offline-vault-groups`.
 [Erster Prüflauf](https://github.com/schaffrath94/SieEncode/commit/a684a4fb38f229c831d6773b69718859ad974972).
 
+Die [Zusatzprüfung von Projektarchiven und Backup-Dateien](#ergänzung-für-projektprüfung-und-backup-dateien) dokumentiert die nachfolgenden Änderungen.
 Die erweiterte Prüfung mit mehreren Anwendungen bezieht sich auf
 [4d66bcb](https://github.com/schaffrath94/SieEncode/commit/4d66bcbdbfe6fc4f555bf0a259466958c892b656).
 
@@ -69,7 +70,7 @@ Dateien** ausgeführt. Beide Anwendungen haben eine Datei mit der Nummer 3
 und derselben Größe. Inhalt und Rechte unterscheiden sich. Die zweite
 Anwendung enthält zusätzlich eine kürzere Datei mit der Nummer 7.
 Ein Vergleich nach Dateinummer oder Größe allein würde hier nicht
-ausreichen. Insgesamt gibt es sechs erfolgreiche Abläufe und 18 Fälle
+ausreichen. Insgesamt gibt es sechs erfolgreiche Abläufe und 20 Fälle
 mit erwartetem Stopp.
 
 ## Abbruchfälle
@@ -94,6 +95,8 @@ mit erwartetem Stopp.
 | `flow-multi-occupied` | Die zweite Anwendung enthält bereits Daten. Vor dem ersten Nutzdatenschreiben stoppen. |
 | `flow-multi-crossed` | Beim Rücklesen liefert Datei 3 der zweiten Anwendung die Daten der ersten. Kein Erfolg. |
 | `flow-multi-revoked` | Entzug nach der Bearbeitung der ersten Anwendung. Die zweite wird nicht beschrieben. Der erste Teil bleibt geändert. |
+| `flow-backup-lost` | Schreiben und unmittelbares Lesen passen. Nach der Entnahme liefert der simulierte Reader den alten Stand. Die unabhängige Prüfung meldet die Abweichung. |
+| `flow-backup-size` | Beide Leseaufträge liefern die erwarteten Daten. Bei der Dateiprüfung fehlt eine gültige Größe. Der Auftrag endet mit `TransportError`. |
 
 ## Im Studio korrigiert
 
@@ -202,6 +205,71 @@ Paketquellen. Keine Verbindung zu SieTask, keine Installation.
 | `interop.trx` | `35FE20109A678875186640C90C28ADF3F82A99257462EA0BD95287569D55484F` |
 | `extensions.trx` | `53B4A4E7E078716E0BE348FDFF7B26533DC609D8C5E5D551EFFE55524CBF9424` |
 | `readers.trx` | `3C534DD50B56940C3B197CB92B04B98B106663A2E56BAEA15C43C496E972B8FD` |
+
+## Ergänzung für Projektprüfung und Backup-Dateien
+
+[Stand 69b6c18](https://github.com/schaffrath94/SieEncode/commit/69b6c1869170ff8f8568c0b27f412a581e937858).
+Die Schnittstellentests mit den vier Originalbibliotheken bestanden mit
+112/112. Darin enthalten sind die sechs vollständigen Kodierabläufe, die
+20 erwarteten Stopps und der Abgleich der geladenen Bibliotheken.
+Hinzu kommen 45/45 Tests zu Erweiterungen und Oberfläche und 199/199 zur
+Readerauswahl, Kartenart und Dateiprüfung. Die drei Protokolle enthalten
+jeweils eindeutige Testnamen und keine übersprungenen Tests.
+Der Build der Originaltests meldete 134 Warnungen.
+
+- Bei der Readerabfrage muss die Antwort zum aktuellen `scanReader`
+  gehören. Ein alter Status, ein mehrdeutiger Befund oder eine ungeeignete
+  Kartenart kann die Prüfung im Kodierlabor nicht freigeben.
+- 32 gezielt veränderte Dateisätze prüften wir jeweils als Ordner und mit
+  zugehörigem Quellprojekt. Alle 64 Prüfungen wiesen die Änderungen ab.
+  Darunter waren vertauschte Prüf- und Recovery-Aufgaben, geänderte
+  Ausführungsbedingungen, andere Ziele und abgeschaltete Vergleiche.
+  Ein Ordner allein belegt weiterhin nicht die Herkunft der Profile.
+- Die Initialisierungsdateien müssen genau die geplante Länge und durchweg
+  Nullbytes enthalten. Die laufende Sitzung bindet die Dateien zusätzlich
+  an die erwartete Prüfsumme. Austausch und Löschen sperren die Sitzung.
+- Die beiden neuen Abbruchfälle zu Backup-Dateien bilden beobachtbare
+  Folgen nach. Sie belegen keinen Fehler eines bestimmten Geräts.
+  Für die Untersuchung von PC/SC gelten die [Prüfpunkte je Reader](RFIDGEAR-READER-1.0.md).
+
+| Objekt unter `69b6c18` | SHA-256 |
+| --- | --- |
+| Testclient | `6A47001DAB66B29C3F43B6CB5DBE12CE1CCED5BFD46C985E0ACC7336EDE68794` |
+| Studio-Laufzeitbibliothek | `0BFBE25C435BD6A20A5B8B3D095754E7F244D2685CF44F0CAEB3F55E4FD5B79E` |
+| Geladene `RFiDGear.dll` | `384ADEB666395A0F61897E67BE4D43064B79ACC1E7A328CADD3CA78B32F774DE` |
+| `interop.trx` | `FDA7F4DEBA670B219701961E8E9567B7397825EE7B6B65B6CABFAACDE847D92E` |
+| `extensions.trx` | `64696599D9B88C8780C456959ABE5743192CCB05519B290543C06F30044C4E0D` |
+| `readers.trx` | `E90CC01DF0B01AA033F42A968021E47928ED6C28F9ACD0798BDC429CDAE9C9C4` |
+
+### Windows-Sicherung im Studio-Lauf
+
+Unter `69b6c18` endete der erste Studio-Lauf mit 121/122 Tests.
+Windows verweigerte das Umbenennen einer gerade erstellten synthetischen
+Sicherung. Dieselbe Prüfung bestand einzeln am bisherigen und am lokalen
+Temporärpfad. Ein offenes Handle auf eine enthaltene Datei löste den
+gleichen Fehler aus. Was den ursprünglichen Zugriff störte, bleibt offen.
+
+[Stand 6bb3321](https://github.com/schaffrath94/SieEncode/commit/6bb3321199225fcdad7a47db45a07d4cf97032e3).
+Nur beim Umbenennen der vorbereiteten Sicherung oder isolierten
+Wiederherstellung wartet der Dienst bei bestimmten Windows-Fehlern
+höchstens zweimal (50 und 150 ms). Er prüft Bestand und gegebenenfalls
+die Sperrkennzeichnung vor dem nächsten Versuch erneut. Ein vorhandenes
+Ziel bleibt unverändert. Die Aktivierung, die Aufnahme des Bestands und
+Kartenaktionen werden nicht wiederholt. Ein Regressionstest hält die Datei
+unter Windows geöffnet und prüft das Verhalten bei dauerhafter und
+kurzfristiger Sperre, geänderter Sicherung, fehlender Kennzeichnung und
+belegtem Ziel.
+
+Der vollständige Studio-Lauf mit lokalem Windows-Temporärpfad bestand mit
+122/122 Tests, davon 30 zur Originalschnittstelle. Die Builds meldeten
+keine Warnungen. Zusätzlich bestanden die CLI-Prüfung mit sieben Archiven
+und drei Ablehnungen, die 13 Phasen des Bibliothekstests mit einem
+Windows-Profil und der lokale HTTPS-Test mit Wiederanlauf. SieTask und
+physische Geräte waren nicht beteiligt. Der geänderte Sicherungsdienst
+war nicht Teil des zuvor genannten Schnittstellenlaufs unter `69b6c18`.
+
+SHA-256 des lokalen Protokolls von `Test-CI.ps1` unter `6bb3321`
+ist `FC08C49C3FDE219A94EA2CD4671B30660DC952EBE4CE4CD9C8E1346D1F7C2F45`.
 
 ## Grenzen
 

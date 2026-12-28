@@ -30,8 +30,39 @@ Zum Üben führt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) von
 2. Falls ein Sicherungsordner vorgesehen ist, einen unabhängigen Ort außerhalb der Projektbibliothek vorsehen. Der Speicherort ersetzt keine getrennte Recovery-Sicherung. Mastering ist in diesem Stand gesperrt.
 3. „Einstellungen speichern“ übernimmt die Eingaben. Der Zusatz „ungespeichert“ am Reiter bleibt auch beim Wechsel der Seite erhalten. „Eingaben zurücksetzen“ verwirft nur die noch ungespeicherten Pfade. Bei einem unerreichbaren Projektordner die Verbindung wiederherstellen und „Projektbibliothek neu laden“ wählen. Unbekannte oder nicht erreichbare Bestände zuerst mit der zuständigen Person klären.
 4. Im Abschnitt „RFiDGear-Integration“ auf „Installation prüfen“ klicken. Studio prüft die unterstützte separate x64-Installation im Standardordner. Es startet dabei kein Programm. Der Pfad ist schreibgeschützt. Frühere Einstellungen zur gebündelten Runtime werden ignoriert. Für Projektarbeit und lokale Vorschauen können Sie ohne RFiDGear weiterarbeiten.
-5. Nur am freigegebenen Testplatz ohne Karte und ohne automatischen Projektstart „Reader-Einstellungen in RFiDGear öffnen“ wählen. Die Rückfrage bestätigen, in RFiDGear Anbieter und gegebenenfalls Port auswählen und dort speichern. Schließen Sie anschließend RFiDGear.
+5. RFiDGear schließen. Am freigegebenen Testplatz ohne Karte und ohne automatischen Projektstart „Reader-Einstellungen in RFiDGear öffnen“ wählen. „Ja“ startet RFiDGear. Folgen Sie dort der [Einrichtung für Ihren Reader](#elatec-oder-feig-in-rfidgear-einrichten).
 6. Der Dateiabgleich bestätigt weder eine Verbindung zum Reader noch eine Karte. Für den getrennten Versuch gilt die [Anleitung zur einmaligen Readerabfrage](KODIERSTATION-UND-ANALYSE.md#einzelne-readerabfrage-am-freigegebenen-testplatz).
+
+### ELATEC oder FEIG in RFiDGear einrichten
+
+Diese Schritte beziehen sich auf die deutsche Oberfläche von RFiDGear 2.3.0.
+Verwenden Sie **einen Reader pro Arbeitsplatz**. Lassen Sie das Lesefeld leer.
+
+1. Im RFiDGear-Hauptfenster **„Extras“ → „Einstellungen...“** wählen.
+   Im Reiter **„Kartenleser Einstellungen“** das Feld
+   **„Verfügbare Kartenleseranbieter“** öffnen.
+2. Wählen Sie die passende Zeile der Tabelle. Der Eintrag „SAM-Leser“
+   ist für ein separates Sicherheitsmodul bestimmt. Lassen Sie ihn und
+   die Schlüsselvorgaben unverändert.
+3. **„Verbinden“** wählen und „Kartenleser Status“ prüfen. Ist die
+   Verbindung nicht eindeutig, **„Abbrechen“** wählen und die Zuordnung
+   klären. Bei der Einrichtung keine Karte auflegen.
+4. Bei korrekter Zuordnung **„Speichern + Schließen“** wählen. Dann das
+   RFiDGear-Hauptfenster schließen. Die [einzelne Readerabfrage](KODIERSTATION-UND-ANALYSE.md#einzelne-readerabfrage-am-freigegebenen-testplatz)
+   ist ein eigener Test. Die Einrichtung erlaubt noch keine Kodierung.
+
+| Gerät | Anbieter | Worauf Sie achten sollten |
+| --- | --- | --- |
+| ELATEC TWN4 | „Elatec TWN4“ | Nur bei Bedarf die für dieses Gerät hinterlegten Werte für „Com Port“ und „Baudrate“ verwenden. |
+| FEIG ID CPR30pro oder unterstützter Vorgänger | „PCSC“ | Unter „Gefundene PC/SC-Lesegeräte“ genau den Eintrag des Kartenlesers wählen. Windows muss das Gerät über den zugehörigen PC/SC-Treiber anbieten. |
+
+**FEIG fehlt oder der falsche Reader ist ausgewählt.** Prüfen Sie die Auswahl
+auch nach einem Gerätewechsel. RFiDGear kann den ersten Listeneintrag
+vorauswählen. Fehlt der FEIG, die Einrichtung abbrechen und Treiber und
+Betriebsart prüfen lassen. Bei einer PC/SC-Warnung im Remotedesktop die
+Einrichtung direkt am Testrechner vornehmen.
+
+Die Hardwareabnahme für SieEncode 1.0 steht für alle drei Reader aus.
 
 ## Separates RFiDGear prüfen
 
@@ -55,12 +86,12 @@ Für diese Vorschau brauchen Sie weder ein installiertes RFiDGear noch einen Rea
 4. Die Anzahl der Anwendungen, Dateien und Prüfaufgaben prüfen. Bei einer Erweiterung zählt Studio nur neu hinzukommende Anwendungen. Eine Anwendung mit zwei Dateien ergibt fünf Aufgaben. Dazu gehören die UID-Prüfung, zwei Prüfungen der Anwendung und je eine Prüfung pro Datei.
 5. Den Dialog schließen. Weder der Inhalt der Karte noch eine Zugriffsberechtigung wurde geprüft.
 
-Bei einer veralteten Auswahl die Projektliste aktualisieren, das Projekt neu wählen und den Dialog erneut öffnen. Stimmen die Profilstände nicht überein, zuerst im Projekteditor die gebundenen Versionen prüfen. [Technische Grenzen und Prüfergebnisse](design/RFIDGEAR-PRUEFUMFANG-2026-12-27.md)
+Bei einer veralteten Auswahl die Projektliste aktualisieren, das Projekt neu wählen und den Dialog erneut öffnen. Stimmen die Profilstände nicht überein, zuerst im Projekteditor die gebundenen Versionen prüfen.
 
 ## Zugang und Zuständigkeit
 
 - **Teammitglied** – Unter „Mein Zugang“ den persönlichen Zugang einrichten oder den vorhandenen verwenden. Die [Anleitung für Offline-Gruppen](OFFLINE-GRUPPEN-SCHNELLSTART.md) beschreibt den sicheren Abgleich von Einladung und signiertem Gruppenstand.
-- **Hauptverwaltung** – Unter „Verwaltung und Recovery“ mit „Schlüssel, Kunden und Gruppen verwalten“ die [Teamverwaltung](design/TEAMVERWALTUNG-ABNAHME-1.0.md) öffnen.
+- **Hauptverwaltung** – Unter „Verwaltung und Recovery“ mit „Schlüssel, Kunden und Gruppen verwalten“ die [Teamverwaltung](SCHLUESSELBIBLIOTHEK-1.0.md#ich-ordne-personen-und-gruppen-zu) öffnen.
 - **Bevollmächtigte Person** – Unter „Verwaltung und Recovery“ mit „Meinen Gruppenverwaltungsplatz öffnen“ die Vollmacht anfordern oder im freigegebenen Umfang arbeiten. Eine sichtbare Schaltfläche erteilt keine Rechte.
 
 ## Kurze Bedienprobe ohne Karte

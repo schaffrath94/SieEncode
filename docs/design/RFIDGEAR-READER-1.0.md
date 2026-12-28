@@ -39,6 +39,23 @@ Eine abweichende Geräteausführung braucht einen eigenen Nachweis.
    Treiber die zutreffenden Nachweise erneut bewerten. Ergebnisse nicht
    auf andere Modelle übertragen.
 
+## Grundlage der Bedienanleitung
+
+Die [Einrichtung in der deutschen Oberfläche](../STARTSEITE-UND-EINSTELLUNGEN.md#elatec-oder-feig-in-rfidgear-einrichten)
+ist aus der geprüften Version abgeleitet. Die Sichtprüfung mit den konkreten
+Geräten steht aus. Der Studio-Befehl startet das Original ohne externe
+Steuerung. Die folgenden Schritte finden im Original statt.
+
+- [Menü](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Views/MainWindow.xaml#L570-L576), [Einstellungsdialog](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Views/SettingsView/SetupView.xaml#L25-L87),
+  [Geräteauswahl](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Views/SettingsView/SettingsTabPages/TabPageReaderSettingsView.xaml#L19-L109) und
+  [deutsche Texte](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Resources/Manifest.de.resx).
+- [Vorauswahl des ersten PC/SC-Geräts](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/ViewModels/SetupViewModel.cs#L554-L578),
+  [Remotedesktopprüfung](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/ViewModels/SetupViewModel.cs#L78-L95) und
+  [Verbindungsversuch einschließlich Kartenabfrage](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/ViewModels/SetupViewModel.cs#L157-L233).
+  Deshalb das Feld bei der Einrichtung frei halten.
+- [Übernahme der Auswahl](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/ViewModels/MainWindowViewModel.cs#L2285-L2339)
+  für den späteren Readeraufruf.
+
 ## Zwei offene Prüfungen für Backup-Dateien
 
 **Quellprüfung von RFiDGear 2.3.0, kein reproduzierter Hardwarefehler.**
@@ -71,8 +88,11 @@ Kein automatisches Wiederholen und kein Ausweichen auf eine Standarddatei.
 ## Was die automatischen Tests belegen
 
 Die [Laborprüfung](RFIDGEAR-KODIERLAEUFE-2026-12-28.md) nutzt einen
-synthetischen Reader. Er speichert die Testbytes direkt. Er bildet weder
-die physische Transaktion noch einen FEIG-Treiber nach.
+synthetischen Reader. In einem Fehlerfall sind die geänderten Daten zuerst
+lesbar und nach erneuter Vorlage verschwunden. Im zweiten Fall meldet der
+Reader trotz korrekter Daten keine gültige Dateigröße. Beides stoppt den
+Ablauf. Der Test bildet weder einen physischen Transaktionsabschluss noch
+einen FEIG-Treiber nach.
 Der ergänzende Originaltestlauf prüft ELATEC mit Testdoppel, die Auswahl
 des PC/SC-Readers, die Einordnung von Karten und die Dateivergleiche.
 Auch bei erfolgreichem Lauf bleiben alle neun Felder oben offen.

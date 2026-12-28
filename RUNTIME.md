@@ -20,6 +20,10 @@ mitgelieferte EXE qualifizieren sich nicht. Die Klassenbibliothek
 - Generierte Aufgaben verwenden native `KeyBindings` mit `bridge-client`
   und pro Build neu vergebenen Verweisen. Es gibt keine Schlüsselübergabe
   an den installierten Host. `executionApproved` bleibt falsch.
+- Vor der Übergabe im Labor muss jede der acht Auftragsarten zur
+  gebundenen Projektplanung passen. Die Prüfung umfasst Aufgabe,
+  Zielanwendung, Reihenfolge, Datenpfade und Bedingungen. Änderungen an
+  den vorbereiteten Initialisierungsdateien machen die Sitzung ungültig.
 - Ein Readerbefund erlaubt keine Aussage über den Inhalt oder die
   Beschreibbarkeit einer Karte. Ein unterbrochener Auftrag darf nicht
   automatisch wiederholt werden.

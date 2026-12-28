@@ -65,7 +65,7 @@ die Pflichtfelder prüfen. „Zu den Schlüsseln“ führt zur Auswahl.
    Zugang ist die Recovery-Passphrase im Alltag nicht erforderlich.
 
 Für ein Projekt mit eigenen Schlüsseln und Gruppen-Vault wählt ein
-berechtigtes Teammitglied „Gruppen-Vault für dieses Projekt einrichten“. Dafür gilt die [gesonderte Teamprobe](VAULT-TEST-EINFACH-2026-11-21.md#c--neues-gruppenprojekt-und-zugang-prüfen).
+berechtigtes Teammitglied „Gruppen-Vault für dieses Projekt einrichten“. Die [Anleitung für Gruppenprojekte](OFFLINE-GRUPPEN-SCHNELLSTART.md#wie-bekommt-das-projekt-seine-schlüssel) beschreibt die Einrichtung.
 
 ## 4 · Vom Projekt zur Station
 

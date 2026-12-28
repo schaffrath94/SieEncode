@@ -52,7 +52,8 @@ diesen Abschnitt auslassen. Weder Kundenkarten noch fremde Karten verwenden.
 1. Unter [„Ordner und Leser“](STARTSEITE-UND-EINSTELLUNGEN.md#ordner-und-leser-einrichten)
    „Installation prüfen“ wählen. Eine unerwartete Version oder geänderte Datei
    zuerst klären. RFiDGear muss ohne automatischen Projektstart eingerichtet sein.
-2. Nach dem Einrichten RFiDGear schließen. Genau eine freigegebene Testkarte
+2. Nach der [Auswahl von ELATEC oder FEIG](STARTSEITE-UND-EINSTELLUNGEN.md#elatec-oder-feig-in-rfidgear-einrichten)
+   RFiDGear schließen. Genau eine freigegebene Testkarte
    auflegen. Unter „Karten untersuchen“ → „Transponderanalyse“ auf
    „Transponder erkennen“ klicken. Derselbe Befehl in der Kodierstation
    nutzt dieselbe Abfrage.
