@@ -40,6 +40,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
     private string? firstPicc;
     private bool implicitProbe;
     private bool remove;
+    private byte[]? beforeWrite;
     private bool reapply;
     private bool swapped;
     private int appChanges;
@@ -134,6 +135,16 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
             observations++;
             if (scenario != "flow-held")
             {
+                if (scenario == "flow-backup-lost")
+                {
+                    // Simulate an acknowledged backup write visible in the first
+                    // session only. Do not model a specific reader or driver.
+                    var target = files[(flow.Aid, 3)];
+                    Check(beforeWrite is not null && target.DirectReads == 1 && target.Writes == 1 &&
+                        Convert.ToHexString(target.Data) == target.Target.Hex);
+                    target.Data = beforeWrite!;
+                    beforeWrite = null;
+                }
                 GenericChip = null;
                 DesfireChip = null;
                 MifareDESFireData = null;
@@ -223,6 +234,11 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         {
             Check(initialReads == flow.Files.Length * (flow.Mastering ? 2 : 1) && state.Writes == 0 &&
                 state.InitialReads == (flow.Mastering ? 2 : 1) && Convert.ToHexString(data) == state.Target.Hex);
+            if (scenario == "flow-backup-lost")
+            {
+                Check(flow.Extension && beforeWrite is null && state.Data.All(b => b == 0));
+                beforeWrite = state.Data.ToArray();
+            }
             state.Writes++;
             payloadWrites++;
         }
@@ -354,7 +370,15 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         {
             FileType = (byte)(flow.Extension ? 1 : 0), comSett = 3,
             accessRights = [(byte)((state.Target.Write << 4) | state.Target.Read), 0x00],
-            dataFile = new DataFileSetting { fileSize = scenario == "flow-metadata" ? 9u : (uint)state.Target.Size }
+            dataFile = new DataFileSetting
+            {
+                fileSize = scenario switch
+                {
+                    "flow-metadata" => 9u,
+                    "flow-backup-size" => 0u,
+                    _ => (uint)state.Target.Size
+                }
+            }
         };
         return Task.FromResult(ERROR.NoError);
     }
@@ -385,7 +409,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         bool keys = written && !partialApp && scenario is not ("flow-uncertain" or "flow-immediate" or
             "flow-revoked" or "flow-revision" or "flow-partial-key");
         var partial = scenario == "flow-partial-key" ? 1 : partialApp ? 3 : 0;
-        bool metadata = flow.Complete || scenario == "flow-metadata";
+        bool metadata = flow.Complete || scenario is "flow-metadata" or "flow-backup-size";
         Check(unexpected == 0 && !implicitProbe);
         Check(created == (mastered ? apps : 0) && fileCreated == (mastered ? count : 0) &&
             initialWrites == fileCreated && fileChanged == fileCreated);
@@ -398,7 +422,7 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
         Check(verified == appChanges + (changed ? 1 : 0) && settingsChanges == activated.Count + (changed ? 1 : 0));
         Check(observations == (!keys ? 0 : scenario == "flow-held" ? 1 : 2));
         Check(finalReads == (metadata ? 2 * count : scenario is "flow-second" or "flow-multi-crossed" ? 2 :
-            scenario == "flow-independent" ? 1 : 0));
+            scenario is "flow-independent" or "flow-backup-lost" ? 1 : 0));
         Check(settingsReads == (metadata ? count : 0));
         if (flow.Extension)
             Check(files[(0x010203, 3)].Data.SequenceEqual(original) && firstPicc is not null && picc == firstPicc);
@@ -406,7 +430,9 @@ internal sealed class SyntheticDesfireReader : FakeFileSettingsProvider
             foreach (var target in targets)
             {
                 var state = files[(target.Aid, target.Id)];
-                if (partialApp && target.Aid == SyntheticCodingFlow.Second)
+                if (scenario == "flow-backup-lost")
+                    Check(beforeWrite is null && state.Writes == 1 && state.Data.All(b => b == 0));
+                else if (partialApp && target.Aid == SyntheticCodingFlow.Second)
                     Check(state.Writes == 0 && state.Data.All(b => b == 0));
                 else
                     Check(state.Writes == 1 && Convert.ToHexString(state.Data) == target.Hex);

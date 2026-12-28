@@ -197,7 +197,7 @@ internal static partial class OfficialBridgeLab
                             step.Initial && scenario == "flow-multi-occupied" && step.File?.Aid == SyntheticCodingFlow.Second ||
                             step.Independent && scenario == "flow-multi-crossed" && step.File?.Aid == SyntheticCodingFlow.Second ||
                             step.Immediate && scenario == "flow-immediate" ||
-                            step.Independent && scenario == "flow-independent" ||
+                            step.Independent && scenario is ("flow-independent" or "flow-backup-lost") ||
                             step.Productive && !step.Independent && scenario == "flow-second");
                         return scenario;
                     }
@@ -227,6 +227,16 @@ internal static partial class OfficialBridgeLab
                 var report = OfficialBridgeReadback.Assess(check, session.Instance, Digest(metaLock), metaResult);
                 if (report.Verdict != BridgeCheckVerdict.Matched)
                     stage += "-" + report.Verdict + "-" + check.ConfirmedRequests + OutcomeShape(metaResult);
+                if (scenario == "flow-backup-size")
+                {
+                    Require(report.Verdict == BridgeCheckVerdict.TransportError &&
+                        report.Tasks.Count == flow.Metadata().Count() &&
+                        report.Tasks.Count(t => t.Verdict == BridgeCheckVerdict.TransportError &&
+                            t.TaskType == "CheckFileSettings" && t.FileNumber == 3 && t.Fields.Count == 0) == 1 &&
+                        report.Tasks.Where(t => t.TaskType != "CheckFileSettings")
+                            .All(t => t.Verdict == BridgeCheckVerdict.Matched));
+                    return scenario;
+                }
                 Require(report.Tasks.Count == flow.Metadata().Count() &&
                     report.Tasks.Count(t => t.Fields.Count == 7) == flow.Files.Length);
                 if (scenario == "flow-metadata")

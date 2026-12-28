@@ -19,10 +19,12 @@ internal sealed class SyntheticCodingFlow(string scenario)
         "flow-uncertain", "flow-immediate", "flow-revoked", "flow-held", "flow-other", "flow-independent", "flow-metadata",
         "flow-revision", "flow-project-edit", "flow-partial-key", "flow-occupied", "flow-second",
         "flow-multi-new", "flow-multi-prepared", "flow-multi-extend",
-        "flow-multi-occupied", "flow-multi-crossed", "flow-multi-revoked"
+        "flow-multi-occupied", "flow-multi-crossed", "flow-multi-revoked",
+        "flow-backup-lost", "flow-backup-size"
     ];
 
-    internal bool Extension => scenario is "flow-extend" or "flow-collision" or "flow-multi-extend";
+    internal bool Extension => scenario is "flow-extend" or "flow-collision" or "flow-multi-extend" or
+        "flow-backup-lost" or "flow-backup-size";
     internal bool Multiple => scenario.StartsWith("flow-multi-", StringComparison.Ordinal);
     internal bool Complete => scenario is "flow-new" or "flow-prepared" or "flow-extend" or
         "flow-multi-new" or "flow-multi-prepared" or "flow-multi-extend";

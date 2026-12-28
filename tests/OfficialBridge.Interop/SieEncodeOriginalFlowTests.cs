@@ -47,6 +47,8 @@ public sealed partial class SieEncodeOriginalTests
     [InlineData("flow-multi-occupied")]
     [InlineData("flow-multi-crossed")]
     [InlineData("flow-multi-revoked")]
+    [InlineData("flow-backup-lost")]
+    [InlineData("flow-backup-size")]
     public Task SyntheticCodingFlow(string scenario) => StaTestRunner.RunOnStaThreadAsync(async () =>
     {
         Assert.Contains(scenario, global::SyntheticCodingFlow.Cases);
@@ -85,7 +87,7 @@ public sealed partial class SieEncodeOriginalTests
                 "flow-partial-key" => 6,
                 "flow-second" => flow.Steps().Count(),
                 "flow-held" or "flow-other" => flow.Steps().Count() - 2,
-                "flow-independent" => flow.Steps().Count() - 1,
+                "flow-independent" or "flow-backup-lost" => flow.Steps().Count() - 1,
                 _ => flow.Steps().Count() + 1
             };
             Assert.Equal(expected, execution.Starts);
@@ -177,6 +179,7 @@ public sealed partial class SieEncodeOriginalTests
                 }
                 if (expected[i].Type == "WriteData")
                 {
+                    Assert.Equal(flow.Extension ? 1 : 0, (int)task.SelectedDesfireFileType);
                     Assert.True(task.RefreshDesfireDataFromFileBeforeWrite);
                     Assert.True(IsFixturePath(task.DesfireDataFilePath, false));
                 }
