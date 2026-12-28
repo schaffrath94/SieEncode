@@ -134,8 +134,9 @@ internal static class InventoryEvidenceTests
                 RFiDGearOperationService.EvaluateText(session, log, start.AddSeconds(1)));
 
             var realEmpty = Read(successful).Report;
-            if (realEmpty.Structure != "LEER" || !realEmpty.ExtensionEligible || realEmpty.PiccFreeMemoryBytes.HasValue)
-                throw new InvalidOperationException("Vollständig gelesene leere Liste wurde nicht erkannt.");
+            if (realEmpty.Structure != "LEER" || realEmpty.State != "RECOGNIZED" ||
+                realEmpty.ExtensionEligible || realEmpty.PiccFreeMemoryBytes.HasValue)
+                throw new InvalidOperationException("Eine vollständig leere Liste muss erkennbar bleiben, ohne eine Erweiterung freizugeben.");
 
             const string list = "\"PICCApplicationCount\":0,\"PICCApplicationIds\":[]";
             var missing = Read(successful.Replace(list, "\"PICCApplicationCount\":1", StringComparison.Ordinal)).Report;
@@ -213,11 +214,23 @@ internal static class InventoryEvidenceTests
             var zero = Read(successful.Replace(rights, rights + ",\"PICCFreeMemoryBytes\":0", StringComparison.Ordinal)).Report;
             if (zero.PiccFreeMemoryBytes != 0) throw new InvalidOperationException("Gemessene 0 Byte wurden als unbekannt behandelt.");
 
+            // Exercise every invalid target against an otherwise eligible card and
+            // matching project. Missing space or an empty card cannot mask a bad list.
+            var existing = WithIds(1, "\"AB0011\"").Replace(rights,
+                rights + ",\"PICCFreeMemoryBytes\":4096", StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(root, "project.definition.json"),
+                """{"applications":[{"id":"000003"}]}""");
+            File.WriteAllText(Path.Combine(root, "acceptance.plan.json"),
+                """{"schemaVersion":"1.0","projectName":"Lab","generatedAt":"2026-12-01T10:00:00","applications":[{"aid":"000003","files":[{"id":3,"size":8}]}]}""");
+            void TargetPlan(string values) => File.WriteAllText(Path.Combine(root, "card-recognition.plan.json"),
+                $$"""{"projectName":"Lab","generatedAt":"2026-12-01T10:00:00","readOnly":true,"cardMode":"ExtendExisting","extensionTargetAids":[{{values}}]}""");
+            TargetPlan("\"000003\"");
+            if (!Read(existing).Report.ExtensionEligible)
+                throw new InvalidOperationException("Der vollständige Vergleichsfall für die Erweiterung wird blockiert.");
             foreach (var targets in new[] { "\"000003\",null", "\"000003\",\"000003\"", "\"000000\"", "\"1000000\"", "3" })
             {
-                File.WriteAllText(Path.Combine(root, "card-recognition.plan.json"),
-                    "{\"cardMode\":\"ExtendExisting\",\"extensionTargetAids\":[" + targets + "]}");
-                if (Read(successful).Report.ExtensionEligible)
+                TargetPlan(targets);
+                if (Read(existing).Report.ExtensionEligible)
                     throw new InvalidOperationException("Ungültiges Erweiterungsziel wurde stillschweigend entfernt.");
             }
         }
