@@ -652,7 +652,7 @@ public partial class MainWindow : Window
         if (entry.HasLibraryBinding)
         {
             ProjectSelectionInfo.Text = entry.CanOpenStation
-                ? $"{entry.Name} · Schlüssel aus der Bibliothek. „Zur Kodierstation“ prüft den Zugang und die Versionen. Dort „Projekt prüfen“ wählen."
+                ? $"{entry.Name} · Schlüssel aus der Bibliothek. „Zur Kodierstation“ prüft den Zugang und die Versionen."
                 : $"{entry.Name} · Schlüssel aus der Bibliothek. Über „Projekt bearbeiten“ die Zuordnung und den Projektstand prüfen.";
             return;
         }
@@ -665,6 +665,12 @@ public partial class MainWindow : Window
 
         if (entry.CanOpenStation)
         {
+            if (SeparateStation)
+            {
+                ProjectSelectionInfo.Text = $"{entry.Name} · „Zur Kodierstation“ öffnet die lokale Prüfung ohne Karte." +
+                    (entry.HasVault ? "" : " Für einen Neubau ist der ursprüngliche Vault erforderlich.");
+                return;
+            }
             ProjectSelectionInfo.Text = $"{entry.Name} · für die Kodierstation verfügbar. Nächster Schritt: „Zur Kodierstation“. " +
                 (entry.HasVault
                     ? "SieEncode prüft den Karten- und Schlüsselzustand vor einem Kodierlauf erneut."
@@ -757,6 +763,7 @@ public partial class MainWindow : Window
             }
             replacingStation = true;
             if (entry == stationProject && stationSource is not null) entry = stationSource;
+            hasLocalDataResult = false;
             stationSource = stationProject = null;
             SelectProject(entry);
             sessionDefinition = null;
@@ -828,9 +835,10 @@ public partial class MainWindow : Window
                 (libraryStationBasis is { } basis ? $" · Bibliotheksrevision {basis.Library.CatalogRevision} · Gruppenstand {basis.Library.Policy.Revision} · {basis.SyncStatus}" : "");
             StationRecognitionButton.Visibility = ShowWhen(SeparateStation || stationEntry.HasRecognition);
             StationLegacyTransportButton.Visibility = ShowWhen(!SeparateStation && !stationEntry.HasRecognition);
-            StationCardStepExplanation.Text = SeparateStation ? InventoryPending : stationEntry.HasRecognition
-                ? "Eine Karte auflegen. Die Erkennung liest die Anwendungen und prüft bekannte Kartenzugänge."
-                : "Dieses Projekt kann nur die erwarteten Dateien lesen. Es kann keine leere Karte bestätigen.";
+            if (!SeparateStation)
+                StationCardStepExplanation.Text = stationEntry.HasRecognition
+                    ? "Eine Karte auflegen. Die Erkennung liest die Anwendungen und prüft bekannte Kartenzugänge."
+                    : "Dieses Projekt kann nur die erwarteten Dateien lesen. Es kann keine leere Karte bestätigen.";
             StationCompletionStep.Visibility = Visibility.Visible;
             StationCompletionStep.IsExpanded = false;
             StationFailureOptions.IsExpanded = false;
@@ -850,15 +858,7 @@ public partial class MainWindow : Window
                 "Die Projektprüfung benötigt keine Karte.",
                 "„Projekt prüfen“ wählen. Danach die Karte nur lesend prüfen.",
                 $"{profilesCount} Profil(e) · {payloadCount} erwartete Payload(s)", System.Windows.Media.Brushes.AliceBlue, StationPreflightButton);
-            if (SeparateStation)
-            {
-                StationProjectInfo.Text = $"{profilesCount} Profil(e) · {payloadCount} Nutzdatenblöcke · lokale Prüfung";
-                StationOperationInfo.Text = BridgeWriteBlocked;
-                StationStateDetail.Text = "Projekt und Eingaben lassen sich ohne Reader prüfen.";
-                SetStationGuidance("PROJEKT GELADEN", "„Projekt prüfen“ kontrolliert die Dateien und Zuordnungen.",
-                    "Danach die Eingaben mit „Daten lokal prüfen“ testen. Dabei wird keine Karte beschrieben.",
-                    BridgeWriteBlocked, System.Windows.Media.Brushes.AliceBlue, StationPreflightButton);
-            }
+            if (SeparateStation) LoadOriginalStation(profilesCount, payloadCount);
             if (forComparison) RefreshOperationButtons();
             else Navigate("Station");
             SetStatus("Kodierstation geladen: " + entry.Name);
@@ -1687,7 +1687,11 @@ public partial class MainWindow : Window
     private void StationMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateSeriesUi();
-        if (IsLoaded && StationIsCurrent) RefreshOperationButtons();
+        if (IsLoaded && StationIsCurrent)
+        {
+            if (SeparateStation) RefreshSeriesPreview();
+            RefreshOperationButtons();
+        }
     }
 
     private void UpdateSeriesUi()
@@ -1696,6 +1700,8 @@ public partial class MainWindow : Window
         var mode = CurrentSeriesMode();
         StationSequencePanel.Visibility = mode == CodingSeriesMode.Sequential ? Visibility.Visible : Visibility.Collapsed;
         StationListPanel.Visibility = mode == CodingSeriesMode.List ? Visibility.Visible : Visibility.Collapsed;
+        if (SeparateStation)
+            StationSeriesField.Visibility = StationSeriesFieldLabel.Visibility = ShowWhen(mode != CodingSeriesMode.Single);
     }
 
     private void LoadStationList_Click(object sender, RoutedEventArgs e)
@@ -1707,14 +1713,33 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(seriesId)) throw new InvalidOperationException("Nummernfeld auswählen.");
             var dialog = new OpenFileDialog { Title = "Kodierliste laden", Filter = "Text / CSV (*.txt;*.csv)|*.txt;*.csv|Alle Dateien (*.*)|*.*" };
             if (dialog.ShowDialog(this) != true) return;
-            stationQueue = CodingSeriesService.LoadList(dialog.FileName, stationFields.Select(field => field.Id).ToArray(), seriesId);
-            stationQueueIndex = 0;
-            ApplyQueueItem();
-            StationQueueInfo.Text = $"{stationQueue.Count} Datensätze geladen · aktuell 1/{stationQueue.Count}";
-            RefreshOperationButtons();
-            SetStatus("Kodierliste geladen: " + dialog.FileName);
+            LoadStationList(dialog.FileName, seriesId);
         }
         catch (Exception exception) { ShowError(exception); }
+    }
+
+    private void LoadStationList(string path, string seriesId)
+    {
+        if (SeparateStation) ResetPreviewList("Keine Liste geladen.");
+        try
+        {
+            var rows = CodingSeriesService.LoadList(path, stationFields.Select(field => field.Id).ToArray(), seriesId);
+            if (SeparateStation && !rows[0].ContainsKey(seriesId))
+                throw new InvalidDataException("Die Spalte für das ausgewählte Nummernfeld fehlt.");
+            stationQueue = rows;
+            stationQueueIndex = 0;
+            if (SeparateStation) RefreshSeriesPreview();
+            else ApplyQueueItem();
+            StationQueueInfo.Text = $"{stationQueue.Count} Datensätze geladen · aktuell 1/{stationQueue.Count}";
+            SetStatus(SeparateStation ? "Liste geladen. Den ersten Datensatz lokal prüfen." : "Kodierliste geladen: " + path);
+        }
+        catch (Exception ex) when (SeparateStation && ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            var reason = ex is InvalidDataException ? ex.Message : "Datei oder Leseberechtigung prüfen.";
+            ShowLocalProblem("LISTE NICHT GELADEN", reason,
+                "Über „TXT / CSV laden“ eine gültige Liste wählen.", true);
+        }
+        finally { RefreshOperationButtons(); }
     }
 
     private void ApplyQueueItem()
@@ -1735,13 +1760,15 @@ public partial class MainWindow : Window
         {
             if (string.IsNullOrWhiteSpace(seriesId)) throw new InvalidOperationException("Nummernfeld auswählen.");
             _ = CodingSeriesService.NextSequential(StationSequenceValue.Text, StationSequenceStep.Text);
-            stationFields.First(field => string.Equals(field.Id, seriesId, StringComparison.OrdinalIgnoreCase)).Value = StationSequenceValue.Text;
+            if (!SeparateStation)
+                stationFields.First(field => string.Equals(field.Id, seriesId, StringComparison.OrdinalIgnoreCase)).Value = StationSequenceValue.Text;
         }
         if (mode == CodingSeriesMode.List)
         {
             if (stationQueueIndex < 0 || stationQueueIndex >= stationQueue.Count) throw new InvalidOperationException("Zuerst eine TXT-/CSV-Liste laden.");
-            ApplyQueueItem();
+            if (!SeparateStation) ApplyQueueItem();
         }
+        if (SeparateStation) RefreshSeriesPreview();
     }
 
     private CodingSeriesService EnsureSeriesService()
@@ -1768,16 +1795,15 @@ public partial class MainWindow : Window
                 codingLaunch is not null || hostRun is not null || sender != StationRetryButton && !StationPrepareButton.IsEnabled)
                 throw new InvalidOperationException("Der aktuelle Vorgang muss zuerst abgeschlossen werden.");
             RequireNoRunningRFiDGear("Neue Kartendaten dürfen nicht vorbereitet werden, solange ein von SieEncode gestarteter Kartenprozess läuft.");
-            if (SeparateStation) ClearLocalDataPreview();
+            if (SeparateStation)
+            {
+                CheckLocalStationData(sessionDefinition);
+                return;
+            }
             if (sender != StationRetryButton) ApplySeriesInput();
             var preflight = RunSelectedPreflight();
             if (preflight.Status != "OK") throw new InvalidOperationException("Sitzung wird nicht vorbereitet.\n\n" + DescribePreflightFailure(preflight));
             var values = stationFields.ToDictionary(field => field.Id, field => field.Value ?? "", StringComparer.OrdinalIgnoreCase);
-            if (SeparateStation)
-            {
-                ShowLocalDataPreview(CodingSessionService.Preview(sessionDefinition, values));
-                return;
-            }
             var number = string.IsNullOrWhiteSpace(SeriesFieldId()) ? "" : values.GetValueOrDefault(SeriesFieldId(), "");
             var series = EnsureSeriesService();
             if (series.IsKnownSuccessful(number) && MessageBox.Show(this, $"Die Nummer '{number}' wurde bereits erfolgreich protokolliert. Trotzdem bewusst erneut bereitstellen?", "Doppelte Nummer", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -1828,6 +1854,7 @@ public partial class MainWindow : Window
         try
         {
             if (sender == StationPreflightButton) RequireStationContext();
+            if (SeparateStation && StationIsCurrent) hasLocalDataResult = false;
             var report = RunSelectedPreflight();
             DisplayProjectPreflight(report);
             var legacyLimited = IsLegacyCompatibilityReport(report);
@@ -1846,9 +1873,8 @@ public partial class MainWindow : Window
                     "Zur Projektverwaltung wechseln, den angezeigten Reparaturschritt ausführen und danach erneut prüfen.",
                     $"{report.Issues.Count} Befund(e) · kein Reader- oder Kartenzugriff erfolgt", System.Windows.Media.Brushes.MistyRose);
             else if (SeparateStation)
-                SetStationGuidance("PROJEKT LOKAL GEPRÜFT", "Die Projektdateien sind lesbar. Ein Kartenbefund steht aus.",
-                    "Eingaben mit „Daten lokal prüfen“ kontrollieren. Für die Erkennung ist eine freigegebene Testkarte erforderlich.",
-                    BridgeWriteBlocked, System.Windows.Media.Brushes.AliceBlue, StationPrepareButton);
+                SetStationGuidance("PROJEKT LOKAL GEPRÜFT", "Projektprüfung bestanden. Eingaben noch separat prüfen.",
+                    LocalInputNext(), details, System.Windows.Media.Brushes.AliceBlue, StationPrepareButton);
             else if (legacyLimited)
                 SetStationGuidance("ALTPROJEKT VERWENDBAR",
                     "Die vorhandenen Betriebsartefakte sind strukturell gültig. Das Projekt kann mit seinem bisherigen Schlüsselstand weiter genutzt werden.",
@@ -1859,6 +1885,10 @@ public partial class MainWindow : Window
                     StationRecognitionButton.IsEnabled ? "Karte auflegen und „Transponder erkennen“ wählen."
                         : "Unter „Einstellungen“ → „Ordner und Leser“ RFiDGear und Leser prüfen. Danach den Projektstand kontrollieren.",
                     $"{report.Projects.Count} RFiDGear-Projekt(e) · keine Befunde", System.Windows.Media.Brushes.Honeydew, StationRecognitionButton);
+        }
+        catch (Exception) when (SeparateStation && StationIsCurrent)
+        {
+            ShowLocalProjectFailure();
         }
         catch (Exception exception) { ShowError(exception); }
     }
@@ -2115,7 +2145,7 @@ public partial class MainWindow : Window
         {
             StationChooseProjectButton, StationPreflightButton, StationRecognitionButton, StationLegacyTransportButton,
             StationMasteringAutoButton, StationPrepareButton, StationStartAutoModeButton,
-            StationCheckReadbacksButton, StationExportButton
+            StationCheckReadbacksButton, StationExportButton, StationLoadListButton
         };
         foreach (var action in actions) action.Style = normalStyle;
 
@@ -2123,6 +2153,9 @@ public partial class MainWindow : Window
             ? StationChooseProjectButton : StationIsCurrent ? suggestedStationAction : null;
         if (operationStartInProgress || waitingForExit is not null || operationSession is { Operation.Autorun: true } && !operationFinalized ||
             CurrentTrackedLaunch() is not null || codingLaunch is not null || hostRun is not null) return;
+        if (SeparateStation && next == StationPrepareButton && CurrentSeriesMode() == CodingSeriesMode.List &&
+            stationQueue.Count == 0 && StationSeriesStep.IsExpanded)
+            next = StationLoadListButton;
         if (next is { IsEnabled: true, Visibility: Visibility.Visible })
             next.Style = primaryStyle;
     }
@@ -2360,7 +2393,10 @@ public partial class MainWindow : Window
         else if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && StationDiagnosticButton.IsEnabled) { e.Handled = true; ExportDiagnostic_Click(sender, e); }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None &&
             StationPrepareButton.IsEnabled && preparedSession is null &&
-            Keyboard.FocusedElement is TextBox focusedField && StationFieldsControl.IsAncestorOf(focusedField))
+            Keyboard.FocusedElement is TextBox focusedField &&
+            (StationFieldsControl.IsAncestorOf(focusedField) ||
+                SeparateStation && CurrentSeriesMode() == CodingSeriesMode.Sequential &&
+                (focusedField == StationSequenceValue || focusedField == StationSequenceStep)))
         {
             // Enter is a convenience shortcut only while editing an actual card-data field.
             // It must not hijack Enter on reader checks, project selection or other buttons.
@@ -2483,6 +2519,7 @@ public partial class MainWindow : Window
         HomeStationButton.Visibility = ShowWhen(!canLoad);
         HomePilotStationState.Text = preparedSession is not null ? "Offener Datensatz · Zum Abschluss in die Kodierstation zurückkehren." :
             stationProject is not null && !StationIsCurrent ? "Die Auswahl weicht vom geladenen Projekt ab. Bitte in der Station prüfen." :
+            stationProject is not null && SeparateStation ? $"Geladen · {stationProject.Name}. Eingaben in der Station prüfen. Schreiben ist gesperrt." :
             stationProject is not null ? $"Geladen · {stationProject.Name}. Vor dem Start den nächsten Schritt in der Station prüfen." :
             canLoad && SeparateStation ? "Das ausgewählte Projekt laden und die Kartendaten lokal prüfen. Schreiben ist gesperrt." :
             canLoad ? "Das ausgewählte Projekt laden. Die Kartenprüfung starten Sie anschließend in der Station." :
@@ -2535,8 +2572,39 @@ public sealed class CodingFieldInput(CodingSessionField definition) : INotifyPro
     public string Label { get; } = MainWindow.NormalizeVisibleFieldLabel(definition.Id, definition.Label) + (definition.Required ? " *" : "");
     public string Hint { get; } = definition.Hint;
     public int MaxLength { get; } = definition.MaxLength;
-    public string LengthFeedback => MaxLength > 0 ? $"{value.Length} / {MaxLength} Zeichen" : $"{value.Length} Zeichen";
-    public string Value { get => value; set { if (this.value == value) return; this.value = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value))); PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LengthFeedback))); } }
+    private string? seriesValue;
+    public string SourceHint { get; private set; } = "";
+    public bool FromSeries => seriesValue is not null;
+    public Visibility SourceVisibility => FromSeries ? Visibility.Visible : Visibility.Collapsed;
+    public string LengthFeedback => MaxLength > 0 ? $"{Value.Length} / {MaxLength} Zeichen" : $"{Value.Length} Zeichen";
+    public string Value
+    {
+        get => seriesValue ?? value;
+        set
+        {
+            if (FromSeries || this.value == value) return;
+            this.value = value;
+            NotifyValueChanged();
+        }
+    }
+
+    // Display the effective input without replacing a manually entered single-card value.
+    internal void ShowSeriesValue(string? next, string source)
+    {
+        if (seriesValue == next && SourceHint == source) return;
+        seriesValue = next;
+        SourceHint = source;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FromSeries)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SourceHint)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SourceVisibility)));
+        NotifyValueChanged();
+    }
+
+    private void NotifyValueChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LengthFeedback)));
+    }
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 

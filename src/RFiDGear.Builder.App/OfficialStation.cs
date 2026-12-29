@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using RFiDGear.Builder.Runtime;
 
@@ -27,23 +28,184 @@ public partial class MainWindow
         TestReaderDiagnostics.Header = SeparateStation ? "Reader einrichten" : "Reader-Einstellungen und Laufdiagnose";
     }
 
+    // A local result describes only the current inputs. Reader observations have
+    // their own lifetime and can never serve as a project or write decision.
+    private bool hasLocalDataResult;
+    private string? stationReaderNext;
+    private bool stationReaderNeedsSetup;
+
+    private void LoadOriginalStation(int profiles, int payloads)
+    {
+        if (StationSteps.Children.IndexOf(StationCodingStep) > StationSteps.Children.IndexOf(StationCardStep))
+        {
+            // Keep tab order and visual order identical, including the optional reader.
+            StationSteps.Children.Remove(StationCodingStep);
+            StationSteps.Children.Insert(StationSteps.Children.IndexOf(StationCardStep), StationCodingStep);
+        }
+        var library = libraryStationBasis is { } basis
+            ? $" · Bibliotheksrevision {basis.Library.CatalogRevision} · Gruppenstand {basis.Library.Policy.Revision} · {basis.SyncStatus}" : "";
+        StationProjectInfo.Text = $"{profiles} Profil(e) · {payloads} Nutzdatenblöcke" + library;
+        StationCardStep.Header = "Readerabfrage · optional";
+        StationOperationInfo.Text = "Anwendungen, Dateien und freier Speicher unbekannt. Kein Abgleich mit dem Projekt.";
+        StationSeriesHint.Text = "Nur der angezeigte Datensatz wird geprüft. Nummer und Listenposition bleiben unverändert.";
+        StationStateDetail.Text = "Die lokale Prüfung umfasst Projekt und Eingaben. Keine Karte nötig.";
+        SetStationGuidance("PROJEKT GELADEN", StationStateDetail.Text, LocalInputNext(),
+            StationProjectInfo.Text, Brushes.AliceBlue, StationPrepareButton);
+    }
+
+    private string LocalInputNext() => CurrentSeriesMode() switch
+    {
+        CodingSeriesMode.List when stationQueue.Count == 0 => "Unter „Serienmodus · Liste“ eine TXT- oder CSV-Datei laden.",
+        CodingSeriesMode.Sequential => "Nummer und Schrittweite prüfen, dann „Daten lokal prüfen“ wählen.",
+        _ => stationFields.Count == 0 ? "„Daten lokal prüfen“ wählen." : "Felder ausfüllen und „Daten lokal prüfen“ wählen."
+    };
+
+    private void StationSeriesField_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || !SeparateStation || !StationIsCurrent) return;
+        // A one-column list belongs to the field chosen at import time.
+        ResetPreviewList("Nummernfeld geändert. Liste erneut laden.");
+        StationSequenceValue.Clear();
+        RefreshOperationButtons();
+    }
+
+    private void StationSequence_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (IsLoaded && SeparateStation && StationIsCurrent && CurrentSeriesMode() == CodingSeriesMode.Sequential)
+            RefreshSeriesPreview();
+    }
+
+    private void ResetPreviewList(string message)
+    {
+        stationQueue = [];
+        stationQueueIndex = -1;
+        StationQueueInfo.Text = message;
+        RefreshSeriesPreview();
+    }
+
+    private void RefreshSeriesPreview()
+    {
+        ClearLocalDataPreview();
+        var mode = CurrentSeriesMode();
+        var row = mode == CodingSeriesMode.List && stationQueueIndex >= 0 && stationQueueIndex < stationQueue.Count
+            ? stationQueue[stationQueueIndex] : null;
+        var seriesId = SeriesFieldId();
+        foreach (var field in stationFields)
+        {
+            if (mode == CodingSeriesMode.Sequential && field.Id == seriesId)
+                field.ShowSeriesValue(StationSequenceValue.Text, "Aus „Aktuelle Nummer“");
+            else if (row is not null && row.TryGetValue(field.Id, out var item))
+                field.ShowSeriesValue(item, "Aus der Liste");
+            else
+                field.ShowSeriesValue(null, "");
+        }
+        if (suggestedStationAction == StationPrepareButton)
+            StationGuidanceNextAction.Text = LocalInputNext();
+    }
+
     private void ClearLocalDataPreview()
     {
-        if (StationState.Text != LocalPreviewTitle) return;
+        if (!hasLocalDataResult) return;
+        hasLocalDataResult = false;
         StationState.Text = "EINGABEN PRÜFEN";
-        StationStateDetail.Text = "Die bisherige Prüfung gilt nicht mehr.";
-        SetStationGuidance(StationState.Text, StationStateDetail.Text, "„Daten lokal prüfen“ wählen.",
-            BridgeWriteBlocked, Brushes.AliceBlue, StationPrepareButton);
+        StationStateDetail.Text = "Die Eingaben haben sich geändert. Bitte erneut prüfen.";
+        StationStateBorder.Background = Brushes.AliceBlue;
+        SetStationGuidance(StationState.Text, StationStateDetail.Text, LocalInputNext(),
+            StationProjectInfo.Text, Brushes.AliceBlue, StationPrepareButton);
+        SetStatus("Lokale Prüfung ausstehend.");
+    }
+
+    private void ShowLocalProjectFailure()
+    {
+        ProjectPreflightPanel.Visibility = Visibility.Collapsed;
+        ProjectPreflightIssuesGrid.ItemsSource = null;
+        AcceptanceResult.Text = "Projektprüfung ausstehend.";
+        ShowLocalProblem("PROJEKT NICHT GEPRÜFT", "Projektstand, Dateien oder Zugriff konnten nicht bestätigt werden.",
+            "Unter „Projekte“ die Liste aktualisieren, Zugang prüfen und das Projekt erneut laden.", false);
+    }
+
+    private void CheckLocalStationData(CodingSessionDefinition definition)
+    {
+        ClearLocalDataPreview();
+        try { ApplySeriesInput(); }
+        catch (InvalidDataException ex)
+        {
+            StationSeriesStep.IsExpanded = true;
+            ShowLocalProblem("SERIE PRÜFEN", ex.Message, "Nummer und Schrittweite korrigieren und erneut prüfen.", true);
+            return;
+        }
+
+        // Every attempt must recheck the project, including the current library
+        // access. Never reuse a previous manual preflight or a reader observation.
+        try
+        {
+            var report = RunSelectedPreflight();
+            DisplayProjectPreflight(report);
+            AcceptanceResult.Text = ProjectPreflightSummary.Text;
+            if (report.Status != "OK")
+            {
+                ShowLocalProblem("PROJEKT MUSS KORRIGIERT WERDEN", DescribePreflightFailure(report),
+                    "Unter „Projekte“ die Befunde prüfen und das Projekt korrigieren.", false);
+                return;
+            }
+        }
+        catch
+        {
+            ShowLocalProjectFailure();
+            return;
+        }
+
+        var values = stationFields.ToDictionary(f => f.Id, f => f.Value, StringComparer.OrdinalIgnoreCase);
+        try { ShowLocalDataPreview(CodingSessionService.Preview(definition, values)); }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
+        {
+            if (CodingSessionService.FindCardInputError(definition, values) is not { } issue)
+            {
+                ShowLocalProblem("DATEN NICHT GEPRÜFT", "Die Daten konnten nicht nach Projektvorgabe aufbereitet werden.",
+                    "Eingaben, Profil und Kodierrezept prüfen.", true);
+                return;
+            }
+            var field = stationFields.FirstOrDefault(f => f.Id == issue.Id);
+            var next = "Eingabe korrigieren und erneut prüfen.";
+            if (field is { FromSeries: true })
+            {
+                StationSeriesStep.IsExpanded = true;
+                next = CurrentSeriesMode() == CodingSeriesMode.List
+                    ? "Ersten Datensatz korrigieren und Liste neu laden." : "„Aktuelle Nummer“ korrigieren und erneut prüfen.";
+            }
+            ShowLocalProblem("EINGABE UNGÜLTIG", issue.Message, next, true);
+            if (field is { FromSeries: false } && StationFieldsControl.ItemContainerGenerator.ContainerFromItem(field) is { } item)
+                FindVisualChild<TextBox>(item)?.Focus();
+        }
     }
 
     private void ShowLocalDataPreview((int Payloads, int Bytes) result)
     {
+        hasLocalDataResult = true;
         StationState.Text = LocalPreviewTitle;
         StationStateDetail.Text = $"{result.Payloads} Nutzdatenblöcke · {result.Bytes} Byte. Keine Datei bereitgestellt, keine Nummer verbraucht.";
         StationStateBorder.Background = Brushes.AliceBlue;
-        SetStationGuidance(LocalPreviewTitle, StationStateDetail.Text, "Die Werte lassen sich weiter bearbeiten.",
-            BridgeWriteBlocked, Brushes.AliceBlue, StationPrepareButton);
-        SetStatus("Lokale Prüfung abgeschlossen. Es wurde keine Karte gelesen oder beschrieben.");
+        SetStationGuidance(LocalPreviewTitle, StationStateDetail.Text, "Prüfung abgeschlossen. Bei Änderungen erneut prüfen.",
+            StationProjectInfo.Text, Brushes.AliceBlue);
+        SetStatus("Projekt und Eingaben lokal geprüft. Keine Kartenaktion.");
+    }
+
+    private void ShowLocalProblem(string title, string reason, string next, bool input)
+    {
+        hasLocalDataResult = input;
+        StationState.Text = title;
+        StationStateDetail.Text = reason;
+        StationStateBorder.Background = Brushes.MistyRose;
+        SetStationGuidance(title, reason, next, StationProjectInfo.Text, Brushes.MistyRose,
+            input ? StationPrepareButton : StationPreflightButton);
+        SetStatus(title + " · " + next, true);
+    }
+
+    private void ResetStationReader()
+    {
+        stationReaderNext = null;
+        stationReaderNeedsSetup = false;
+        StationCardStepExplanation.Text = "Noch keine Abfrage. Nur eine freigegebene Testkarte verwenden.";
     }
 
     private string? syntheticReaderImage;
@@ -66,7 +228,11 @@ public partial class MainWindow
 
     private void ShowOfficialInstallation(OfficialBridgeFiles? verified = null)
     {
-        if (verified is not null) installationProblem = null;
+        if (verified is not null && installationProblem is not null)
+        {
+            installationProblem = null;
+            if (SeparateStation) ResetStationReader();
+        }
         var present = OfficialHostAvailable;
         if (!present) WorkplaceRuntime.IsExpanded = true;
         RFiDGearVersionText.Text = installationProblem is not null
@@ -97,6 +263,7 @@ public partial class MainWindow
     private void RejectOfficialInstallation(string reason)
     {
         installationProblem = reason;
+        if (SeparateStation) ResetStationReader();
         ShowOfficialInstallation();
         SetStatus(reason, true);
     }
@@ -151,6 +318,7 @@ public partial class MainWindow
 
     private void PreviewStationPlan_Click(object sender, RoutedEventArgs e)
     {
+        if (sender == StationPreviewPlanButton && (!StationIsCurrent || !StationPreviewPlanButton.IsEnabled)) return;
         var saved = selectedProject is not null && selectedProject == stationProject ? stationSource : selectedProject;
         try
         {
@@ -183,7 +351,12 @@ public partial class MainWindow
             }
             else if (syntheticReaderScan is null) return;
 
-            ResetInspection("READER WIRD ABGEFRAGT", "Originalinstallation und Programmverbindung werden geprüft.");
+            const string waiting = "Originalinstallation und Programmverbindung werden geprüft.";
+            ResetInspection("READER WIRD ABGEFRAGT", waiting);
+            StationCardStepExplanation.Text = "READER WIRD ABGEFRAGT";
+            StationReaderHint.Text = stationReaderNext = "Bitte die Rückmeldung abwarten.";
+            SetTestInspectionPresentation(StationCardStepExplanation.Text, waiting, stationReaderNext, Brushes.AliceBlue);
+            SetStatus("Reader wird einmal abgefragt.");
             var scan = detectInstalledHost ? await OfficialBridgeInspector.ScanReaderAsync(true) : await syntheticReaderScan!();
             var (title, detail, next) = scan.State switch
             {
@@ -197,7 +370,8 @@ public partial class MainWindow
             };
             if (scan.State != OfficialReaderState.OneCard)
                 next = "RFiDGear nach der Abfrage schließen. " + next;
-            ShowReaderObservation(title, detail, next, fromStation, scan.State == OfficialReaderState.OneCard);
+            ShowReaderObservation(title, detail, next, fromStation, scan.State == OfficialReaderState.OneCard,
+                needsSetup: scan.State == OfficialReaderState.NoReader);
         }
         catch (OfficialBridgeInstallationException ex)
         {
@@ -208,12 +382,13 @@ public partial class MainWindow
         catch
         {
             ShowReaderObservation("ABFRAGE NICHT BESTÄTIGT", "Kein auswertbarer Kartenbefund.",
-                "RFiDGear schließen. Unter „Ordner und Leser“ die Installation prüfen und ohne Projekt erneut versuchen.", fromStation, false);
+                "RFiDGear schließen. Unter „Ordner und Leser“ die Installation prüfen und ohne Projekt erneut versuchen.", fromStation, false, needsSetup: true);
         }
         finally { EndOperationStart(); }
     }
 
-    private void ShowReaderObservation(string title, string detail, string next, bool fromStation, bool detected)
+    private void ShowReaderObservation(string title, string detail, string next, bool fromStation, bool detected,
+        bool needsSetup = false)
     {
         ResetInspection(title, detail);
         ShowInspectionContext();
@@ -221,11 +396,13 @@ public partial class MainWindow
         SetTestInspectionPresentation(title, detail, next, background);
         if (StationIsCurrent)
         {
-            StationState.Text = title;
-            StationStateDetail.Text = detail;
-            SetStationGuidance(title, detail, next, fromStation ? "Readerabfrage ohne Projektvergleich" :
-                "Letzte Abfrage unter „Karten untersuchen“ · ohne Projektvergleich", background);
+            var source = fromStation ? "Letzte Abfrage" : "Letzte Abfrage in „Karten untersuchen“";
+            stationReaderNeedsSetup = needsSetup;
+            StationCardStepExplanation.Text = $"{source} · {DateTime.Now:dd.MM. HH:mm:ss} · {title}" +
+                (detected ? "\n" + detail : "");
+            StationReaderHint.Text = stationReaderNext = next;
+            if (fromStation && currentPage == "Station") StationCardStep.BringIntoView();
         }
-        SetStatus(title + " · " + detail, !detected);
+        SetStatus(title + " · " + next, !detected);
     }
 }
