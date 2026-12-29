@@ -1,5 +1,15 @@
 # SieEncode · Entwicklungsstand
 
+## 29.12.2026 · Abbruch vor und nach einem Rechtewechsel
+
+[Lokale Prüfung unter b1ce868](ABNAHME-LOKAL-2026-12-26.md#abbruch-beim-entzug-eines-zugangs)
+mit zwölf bestandenen Windows-Prüfblöcken. Vor dem Dateiaustausch bleiben
+beide Mitglieder zugelassen. Nach dem Austausch gilt der Entzug auch bei
+fehlender Rückmeldung. In beiden Fällen wurden der neue Dienststart,
+parallele Abfragen, Audit, Sicherung und isolierte Wiederherstellung geprüft.
+Nur der Testschreiber wurde hart beendet. Der Abbruch des Webdienstes unter
+Netzlast und die SieTask-Abnahme stehen noch aus. Keine Hardwareprüfung.
+
 ## 28.12.2026 · Widersprüchliche Dateien bei der Kartenerweiterung
 
 [Speicher und Dateizuordnung](FREIGABE-KARTENBETRIEB-1.0.md#speicherprüfung-bei-einer-erweiterung)

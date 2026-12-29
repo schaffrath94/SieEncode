@@ -1,6 +1,8 @@
 # SieEncode lokal ohne SieTask testen
 
-Stand 26.12.2026 · [geprüfter Programmstand 9051fbf](https://github.com/schaffrath94/SieEncode/commit/9051fbfff82ab4f0b6a366619cd53850f452bf10) · Entwicklungsbranch `codex/offline-vault-groups`
+Erster Lauf vom 26.12.2026 · [geprüfter Programmstand 9051fbf](https://github.com/schaffrath94/SieEncode/commit/9051fbfff82ab4f0b6a366619cd53850f452bf10) · Entwicklungsbranch `codex/offline-vault-groups`
+
+Der [Abbruchtest vom 29.12.2026](#abbruch-beim-entzug-eines-zugangs) gehört unter Windows zum selben Aufruf.
 
 ## Kurztest auf einem Windows-Rechner
 
@@ -21,7 +23,7 @@ Die Clients haben getrennte Testordner. Alle Schritte laufen automatisch,
 der Dienst wird wieder beendet. In Studio muss keine Zentralverbindung
 eingetragen werden.
 
-Bei Erfolg enden die zehn Prüfblöcke mit
+Bei Erfolg enden die zwölf Windows-Prüfblöcke mit
 `PASS local HTTPS lab, loopback only, SieTask=false, hardware=false` und der
 SHA-256-Prüfsumme der Server-DLL. Bei einem Fehler den ersten fehlgeschlagenen
 Schritt und die Quellversion festhalten. Keine Testordner, Zugangsdaten,
@@ -44,10 +46,51 @@ privaten Schlüssel oder unbearbeiteten Protokolle an ein Issue anhängen.
 in einem Windows-Profil. Der [separate Profiltest](SCHLUESSELBIBLIOTHEK-PROFILTEST.md)
 verwendet den Windows-Benutzerschutz. Auch sein lokaler Modus nutzt nur
 ein Konto. Offen bleiben getrennte echte Windows-Profile, ein erzwungener
-Prozessabbruch unter Last, die Bedienung durch Kollegen und die
+Abbruch des HTTPS-Dienstes unter Netzlast, die Bedienung durch Kollegen und die
 [SieTask-Anbindung](SIETASK-SCHNITTSTELLE-1.0.md) einschließlich
 Entra, Netzwerkpfad, Fargate und EFS. Der lokale Test stellt keinen
 dauerhaft laufenden Server für die Oberfläche bereit.
+
+## Abbruch beim Entzug eines Zugangs
+
+Ergänzung vom 29.12.2026 für [b1ce868](https://github.com/schaffrath94/SieEncode/commit/b1ce868ca1cec8f33d8ce464348b20911d567ef3).
+Der [Test](../../tests/RFiDGear.Builder.Tests/KeyLibraryInterruptedCommitTests.cs)
+verwendet ein eigenes Verzeichnis und einen eigenen Schreibprozess. Er
+übergibt ihm nur das öffentliche Testzertifikat und den signierten Wechsel
+mit verschlüsselter Bibliothek. Der Prozess verwendet die reguläre
+Dienstsperre und den regulären Speicherpfad für den Richtlinienwechsel.
+Der Test startet nach jedem erzwungenen Prozessende den unveränderten
+HTTPS-Dienst auf dem aktiven Stand.
+
+| Zeitpunkt | Beobachtung |
+| --- | --- |
+| Vor dem Austausch | Windows blockiert das Ersetzen der aktiven Datei. Der Prozess wird vor dem Aufräumen beendet. Die neue, gültige Arbeitsdatei liegt neben der unveränderten aktiven Datei. Beide bisherigen Mitglieder bleiben zugelassen. Ein schon verwendeter Abruf bleibt gesperrt. |
+| Nach dem Austausch, vor der Rückmeldung | Die aktive Datei entspricht bytegenau dem zuvor geprüften neuen Stand. Der entfernte Zugang wird abgelehnt. Das verbleibende Mitglied lädt die Bibliothek, öffnet beide autorisierten Testeinträge offline und bestätigt die erwartete Revision. Es entsteht keine weitere Zentralrevision. |
+
+In beiden Fällen kann nur ein Prozess die Dienstsperre halten. Nach dem
+Abbruch übernehmen die Sicherung im Stillstand und die isolierte
+Wiederherstellung genau die aktive Datei mit einem Audit-Eintrag. Die
+Arbeitsdatei wird nicht mitgesichert. Die Wiederherstellung mit der jeweils anderen
+Bestätigungsrevision scheitert. Nach dem Dienststart liefern vier parallele
+Abfragen dieselbe erwartete Revision. Der Audit-Beleg bleibt erhalten.
+
+**Grenzen.** Der Test beendet den Schreibprozess an zwei festgelegten
+Punkten. Die parallelen HTTPS-Anfragen folgen nach dem Neustart. Ein
+Abbruch des laufenden Webdienstes unter Netzlast, ein Stromausfall und
+die Sperrwirkung auf EFS sind weiterhin offen. Es wurde kein Testschalter
+in den produktiven Dienst eingebaut. Ein Entzug betrifft künftige
+Zugriffe. Eine früher übernommene Offline-Kopie bleibt davon unberührt.
+
+Der lokale Aufruf oben bestand mit zwölf Prüfblöcken unter Windows und
+.NET SDK 8.0.428, ohne Buildwarnungen oder Fehler. Die folgenden
+SHA-256-Werte gehören zu diesem lokalen Lauf.
+
+| Datei | SHA-256 |
+| --- | --- |
+| `RFiDGear.Builder.Tests.dll` | `29A5D73733C044A25C3D1C3832C5396F572FD159FE6A44C5754602EB6B4C402F` |
+| `RFiDGear.Builder.SyncServer.dll` | `E405EC306419092DA5A33B7B5C74258F8AFAFB305563FEA7B173BC6BE813A550` |
+| `RFiDGear.Builder.Core.dll` | `2183484153F45F54464BD63AAAAB85080B1FD47874A217937FE94AAA90BA7673` |
+| Lokales Prüfprotokoll | `C731B44B9A6FF277551653A52E974EBFD3BB83CA48AF31C5C27B64CD0D837D1B` |
 
 ## Behobene Fehler
 
@@ -137,6 +180,8 @@ diesem Stand.
    Reader und Testtransponder durchführen. Keine unbekannte Karte verwenden.
 
 ## Lokale Ergebnisse
+
+Die folgende Tabelle dokumentiert den ersten Lauf vom 26.12.2026.
 
 | Softwareprüfung | Ergebnis |
 | --- | --- |
