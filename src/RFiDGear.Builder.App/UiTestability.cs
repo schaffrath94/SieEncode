@@ -116,6 +116,9 @@ public partial class MainWindow
         TestInspectionDetails.IsExpanded = false;
         TestAdditionalAnalysis.IsExpanded = false;
         Console.WriteLine("PASS: Standard, Experte, zurueck zu Standard, Ergebnisübersicht, Kartendetails und Berichte aufklappen.");
+        var checks = new List<string>();
+        VerifyWorkspaceEntry(Path.Combine(Path.GetDirectoryName(settingsStore.SettingsPath)!, "workspace-entry"), checks);
+        foreach (var check in checks) Console.WriteLine("PASS: " + check);
     }
 #endif
     public string RunUiSmokeTest()

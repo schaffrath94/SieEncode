@@ -44,15 +44,7 @@ public partial class MainWindow
                         Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                         UpdateLayout();
                     }
-                    var surface = (FrameworkElement)Content;
-                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                        (int)Math.Ceiling(surface.ActualWidth), (int)Math.Ceiling(surface.ActualHeight),
-                        96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-                    bitmap.Render(surface);
-                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                    using var stream = System.IO.File.Create(System.IO.Path.Combine(directory, $"{page}-{(expert ? "expert" : "normal")}.png"));
-                    encoder.Save(stream);
+                    SaveWorkspaceReview(directory, $"{page}-{(expert ? "expert" : "normal")}.png");
                 }
             }
         }
@@ -64,6 +56,19 @@ public partial class MainWindow
             ApplyOperatingMode();
             Navigate(originalPage, false);
         }
+    }
+
+    private void SaveWorkspaceReview(string directory, string fileName)
+    {
+        var surface = (FrameworkElement)Content;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(surface.ActualWidth), (int)Math.Ceiling(surface.ActualHeight),
+            96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(surface);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var stream = System.IO.File.Create(System.IO.Path.Combine(directory, fileName));
+        encoder.Save(stream);
     }
 
     private static string WorkspaceTitle(string workspace) => workspace switch

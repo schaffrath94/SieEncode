@@ -103,6 +103,15 @@ public partial class MainWindow
             UpdateLayout();
         }
 
+        void ReviewStation(string state)
+        {
+            var directory = Environment.GetEnvironmentVariable("SIEENCODE_UI_REVIEW_DIRECTORY");
+            if (string.IsNullOrWhiteSpace(directory)) return;
+            Directory.CreateDirectory(directory);
+            UpdateLayout();
+            SaveWorkspaceReview(directory, $"Station-Original-{state}.png");
+        }
+
         void CheckHome(Button action)
         {
             var primary = DescendantsAndSelf(PageHome).OfType<Button>()
@@ -117,6 +126,38 @@ public partial class MainWindow
         Check(AppBrandIcon.Source is not null && AppBrandIcon.IsVisible, "Kennzeichen der Anwendung fehlt.");
         Check(!BackButton.IsEnabled && PageHome.ScrollableHeight < 1 && !HomeDraftPanel.IsVisible &&
             !HomeRFiDGearState.Text.Contains("Bereit"), "Erster Start bei Mindestgröße nicht eindeutig.");
+        var tour = new TutorialWindow(OpenTutorialArea, "Station")
+        {
+            Owner = this, ShowActivated = false, ShowInTaskbar = false, Opacity = 0
+        };
+        try
+        {
+            tour.Width = tour.MinWidth;
+            tour.Height = tour.MinHeight;
+            tour.Show();
+            tour.UpdateLayout();
+            Check(tour.StepBody.Text.Contains("Daten lokal prüfen (Enter)") &&
+                tour.StepSafety.Text.Contains(LocalPreviewTitle), "Tour nennt eine nicht verfügbare Stationsaktion.");
+            for (var index = 0; index < tour.StepsList.Items.Count; index++)
+            {
+                tour.StepsList.SelectedIndex = index;
+                tour.UpdateLayout();
+                Check(tour.OpenAreaButton.IsVisible && tour.OpenAreaButton.TranslatePoint(
+                          new Point(0, tour.OpenAreaButton.ActualHeight), tour).Y < tour.ActualHeight &&
+                    tour.StepTitle.ActualHeight > 0 && tour.StepSafety.ActualHeight > 0 && tour.StepScroll.ViewportHeight > 100 &&
+                    !tour.StepBody.Text.Contains("Kodierung ausdrücklich starten"), "Tour verdeckt Hinweise oder Aktionen.");
+            }
+            tour.StepsList.SelectedIndex = 1;
+            TeamUi.Click(tour.OpenAreaButton);
+            UpdateLayout();
+            Check(currentPage == "Settings" && PageSettings.SelectedItem == WorkplaceTab, "Tour öffnet falschen Reiter.");
+        }
+        finally { if (tour.IsVisible) tour.Close(); }
+        Click(BackButton);
+        OpenTutorialArea(nameof(PersonalAccessTab));
+        Check(currentPage == "Settings" && PageSettings.SelectedItem == PersonalAccessTab, "Tour öffnet nicht den persönlichen Zugang.");
+        Click(BackButton);
+        checks.Add("Hilfe und Tour · Zwölf Schritte bei Mindestgröße, lokale Stationsprüfung und direkte Einstiege in beide Einstellungen.");
         Click(HomeAnalyzeCardButton);
         Check(currentPage == "TestStation" && !TestProjectComparisonActions.IsExpanded && operationSession is null,
             "Analyse-Einstieg führt nicht zur unabhängigen Untersuchung.");
@@ -260,9 +301,9 @@ public partial class MainWindow
 
         Check(!detectInstalledHost && !StationRecognitionButton.IsEnabled && !TestAnalyzeCardButton.IsEnabled,
             "Ein isoliertes Fenster darf keinen echten Reader verwenden.");
-        var stored = ConcurrentFileWriter.Capture(settingsStore.SettingsPath);
         syntheticReaderImage = active;
         var requests = 0;
+        var pending = new TaskCompletionSource<OfficialReaderScan>();
         syntheticReaderScan = () =>
         {
             Check(!TestAnalyzeCardButton.IsEnabled && !StationRecognitionButton.IsEnabled && !QuickStartCodingButton.IsEnabled &&
@@ -274,6 +315,10 @@ public partial class MainWindow
                 1 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.OneCard, 0x5000)),
                 2 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.NoCard)),
                 3 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.MultipleCards)),
+                5 => pending.Task,
+                6 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.NoReader)),
+                7 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.ReadFailed)),
+                8 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.OneCard, 0x5000)),
                 _ => Task.FromException<OfficialReaderScan>(new IOException("private-fixture"))
             };
         };
@@ -283,6 +328,17 @@ public partial class MainWindow
             DisplaySavedWorkplace();
             UpdateRFiDGearVersion();
             RefreshOperationButtons();
+            Check(LoadStation(stationSource!), "Projekt für die separate Station nicht geladen.");
+            field = stationFields.Single();
+            field.Value = "000123";
+            UpdateLayout();
+            var input = FindVisualChild<TextBox>(StationFieldsControl)!;
+            var bottom = StationPrepareButton.TranslatePoint(new Point(0, StationPrepareButton.ActualHeight), StationScroll).Y;
+            Check(input is { IsVisible: true, IsEnabled: true, IsReadOnly: false } && input.Text == field.Value &&
+                StationPrepareButton.Style == FindResource("PrimaryButton") && bottom <= StationScroll.ViewportHeight &&
+                StationCardStep.TranslatePoint(new Point(), StationScroll).Y > bottom && StationWriteNotice.IsVisible &&
+                !StationReaderSetupButton.IsVisible && !StationOptions.IsVisible, "Lokaler erster Schritt bei Mindestgröße fehlt.");
+            ReviewStation("normal");
             RejectOfficialInstallation("Bitte den gemeinsamen Erweiterungsordner prüfen.");
             WorkplaceRuntime.IsExpanded = false;
             UpdateRFiDGearVersion(); // Rediscovery of a path is not a successful inspection.
@@ -291,6 +347,15 @@ public partial class MainWindow
                 !OpenRFiDGearSettingsButton.IsEnabled && WorkplaceReaderCheckButton.IsEnabled &&
                 !StationRecognitionButton.IsEnabled && !TestAnalyzeCardButton.IsEnabled && requests == 0,
                 "Paketfehler nicht sichtbar oder Readerabfrage nach Ablehnung verfügbar.");
+            Check(StationReaderSetupButton.IsVisible && StationPrepareButton.IsEnabled &&
+                !StationRecognitionButton.IsVisible, "Fehlende Installation blockiert die lokale Prüfung oder zeigt keinen Ausweg.");
+            Click(StationReaderSetupButton);
+            Check(PageSettings.SelectedItem == WorkplaceTab, "Defekte Installation führt nicht zur Einrichtung.");
+            Click(BackButton);
+            Click(StationPrepareButton);
+            Check(StationState.Text == LocalPreviewTitle && field.Value == "000123" && requests == 0,
+                "Rückkehr zur lokalen Prüfung hat die Eingaben verloren oder eine Readeranfrage ausgelöst.");
+            ReviewStation("ohne-reader");
             ShowOfficialInstallation(new OfficialBridgeFiles("2.3.0", 149, 0, "test", "empty"));
             RefreshOperationButtons();
             Check(RFiDGearReaderText.Text.Contains("2.3.0 geprüft") &&
@@ -298,6 +363,21 @@ public partial class MainWindow
                 !StationStartAutoModeButton.IsEnabled && field.Value == "000123",
                 "Erneute Paketprüfung hat Readerzugriff, Schreibsperre oder Eingaben falsch übernommen.");
             checks.Add("Installation · Ablehnungsgrund, Sperre und erneute Dateiprüfung ohne Programmstart.");
+            ExpertModeToggle.IsChecked = true;
+            StationProjectMoreActions.IsExpanded = true;
+            UpdateLayout();
+            Check(StationPreviewPlanButton.IsVisible && StationPreviewPlanButton.IsEnabled &&
+                StationOperationInfo.IsVisible && StationOperationInfo.Text.Contains("freier Speicher unbekannt") &&
+                !StationDetailedPreflight.IsVisible && !StationAdvancedCardActions.IsVisible && !StationOpenRFiDGearButton.IsVisible,
+                "Expertenansicht vermischt den Prüfumfang mit nicht belegten Kartenfunktionen.");
+            ReviewStation("experte");
+            StationProjectMoreActions.IsExpanded = false;
+            ExpertModeToggle.IsChecked = false;
+            var stored = ConcurrentFileWriter.Capture(settingsStore.SettingsPath);
+            Click(StationPreflightButton);
+            Check(StationGuidanceTitle.Text == "PROJEKT LOKAL GEPRÜFT" && StationWriteNotice.IsVisible &&
+                StationPrepareButton.Style == FindResource("PrimaryButton"), "Projektprüfung bietet keine lokale Fortsetzung.");
+            checks.Add("Kodierstation · Eingabe vor Reader, lokaler Weg ohne Installation, Rückkehr mit Eingaben und Expertenumfang.");
             string[] Snapshot() => Directory.EnumerateFiles(sessionDefinition!.ProjectDirectory, "*", SearchOption.AllDirectories)
                 .Select(p => p + ":" + File.GetLastWriteTimeUtc(p).Ticks + ":" + new FileInfo(p).Length)
                 .Order(StringComparer.Ordinal).ToArray();
@@ -309,16 +389,35 @@ public partial class MainWindow
                 beforePreview.SequenceEqual(Snapshot()) && !StationStartAutoModeButton.IsEnabled && requests == 0,
                 "Lokale Vorschau hat den Ordner geändert, eine Nummer belegt oder den Reader abgefragt.");
             field.Value = "000124";
-            Check(StationState.Text != LocalPreviewTitle, "Die Eingabeänderung lässt ein altes Prüfergebnis stehen.");
+            Check(StationState.Text != LocalPreviewTitle && !StatusText.Text.Contains("lokal geprüft"),
+                "Die Eingabeänderung lässt ein altes Prüfergebnis stehen.");
+            field.Value = "AB12";
+            Click(StationPrepareButton);
+            Check(StationGuidanceTitle.Text == "EINGABE UNGÜLTIG" && StationGuidanceExplanation.Text.Contains("Ziffern") &&
+                !StationGuidanceExplanation.Text.Contains("AB12") && !StationStartAutoModeButton.IsEnabled,
+                "Eingabefehler ohne Korrekturhinweis oder mit echtem Feldwert.");
+            ReviewStation("eingabefehler");
             field.Value = "000123";
+            Click(StationPrepareButton);
+            Check(StationState.Text == LocalPreviewTitle, "Nach Eingabefehler keine lokale Wiederholung.");
+            CheckStationSeriesPreview(root, field, input!, Click, ReviewStation, checks);
+            Check(StationState.Text == LocalPreviewTitle && beforePreview.SequenceEqual(Snapshot()) && requests == 0 &&
+                preparedSession is null && seriesService is null, "Serie hat Dateien, Reader oder Nummern verändert.");
             checks.Add("Datensatz lokal geprüft · keine Bereitstellung, keine Nummer, kein Reader, keine alten Ergebnisse.");
             Click(StationRecognitionButton);
-            Check(requests == 1 && StationState.Text == "EINE KARTE ERKANNT" &&
+            Check(requests == 1 && StationState.Text == LocalPreviewTitle &&
+                StationCardStepExplanation.Text.Contains("EINE KARTE ERKANNT") &&
+                StationCardStepExplanation.Text.Contains("5000") && StationWriteNotice.IsVisible &&
                 TestInspectionSummary.Text.Contains("unbekannt") && !StationMasteringAutoButton.IsEnabled &&
                 !StationApplicationAcceptanceButton.IsEnabled && !StationRecoveryTransportButton.IsEnabled &&
                 !StationStartAutoModeButton.IsEnabled && !StationOpenRFiDGearButton.IsEnabled &&
                 operationSession is null && lastCardRecognitionReport is null && field.Value == "000123",
                 "Readerabfrage hat eine Inventur oder Schreibfreigabe ersetzt.");
+            ReviewStation("erkannt");
+            field.Value = "000124";
+            Check(StationState.Text != LocalPreviewTitle && StationCardStepExplanation.Text.Contains("5000"),
+                "Feldänderung löscht auch den getrennten Readerbefund.");
+            Click(StationPrepareButton);
             Click(NavTestStationButton);
             Check(TestPreviewPlanButton.IsEnabled && !TestProjectRecognitionButton.IsEnabled && !TestFormatCardButton.IsEnabled &&
                 !TestProjectProductiveButton.IsEnabled && !TestDeepAnalyzeButton.IsEnabled,
@@ -332,7 +431,8 @@ public partial class MainWindow
             Check(TestInspectionState.Text == "KEINE KARTE GEMELDET" &&
                 TestInspectionNextAction.Text.Contains("RFiDGear nach der Abfrage schließen") &&
                 !TestInspectionSummary.Text.Contains("5000") && !TestOpenInventoryPdfButton.IsEnabled &&
-                StationState.Text == TestInspectionState.Text && !StationStateDetail.Text.Contains("5000"),
+                StationState.Text == LocalPreviewTitle && StationCardStepExplanation.Text.Contains("KEINE KARTE GEMELDET") &&
+                !StationCardStepExplanation.Text.Contains("5000"),
                 "Eine alte Karte oder ein alter Bericht blieb sichtbar.");
             Click(TestAnalyzeCardButton);
             Check(TestInspectionState.Text == "MEHRERE KARTEN GEMELDET", "Mehrere Karten als Einzelkarte eingeordnet.");
@@ -342,7 +442,30 @@ public partial class MainWindow
                 !operationStartInProgress && !TestOpenRecognitionResultButton.IsEnabled && operationSession is null &&
                 ConcurrentFileWriter.Capture(settingsStore.SettingsPath) == stored,
                 "Readerfehler wurde wiederholt, zeichnete Daten auf oder blockiert eine spätere ausdrückliche Anfrage.");
-            checks.Add("Originalstation · Zwei Einstiege, Einzelkarte, keine Karte, mehrere Karten und Abbruch ohne alten Befund oder Kartenfreigabe.");
+            Click(NavStationButton);
+            Click(StationRecognitionButton);
+            Check(requests == 5 && operationStartInProgress && !StationRecognitionButton.IsEnabled &&
+                !StationPrepareButton.IsEnabled && !TestAnalyzeCardButton.IsEnabled &&
+                StationCardStepExplanation.Text == "READER WIRD ABGEFRAGT" && StationState.Text == LocalPreviewTitle,
+                "Wiederanlauf hat alten Befund oder parallele Eingaben zugelassen.");
+            var duplicate = ScanOfficialReaderAsync(fromStation: true);
+            Check(duplicate.IsCompletedSuccessfully && requests == 5, "Laufende Abfrage doppelt angenommen.");
+            pending.SetResult(new OfficialReaderScan(OfficialReaderState.Busy));
+            Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Check(requests == 5 && StationCardStepExplanation.Text.Contains("READER BELEGT") &&
+                StationRecognitionButton.IsEnabled && !operationStartInProgress, "Gleichzeitige Abfrage oder automatischer Neustart.");
+            Click(StationRecognitionButton);
+            Check(StationCardStepExplanation.Text.Contains("KEIN READER") && StationReaderSetupButton.IsVisible &&
+                StationRecognitionButton.IsEnabled, "Fehlender Reader ohne Weg zu den Einstellungen oder Wiederholung.");
+            Click(StationRecognitionButton);
+            Check(StationCardStepExplanation.Text.Contains("KARTE NICHT BEURTEILBAR") &&
+                !StationReaderSetupButton.IsVisible, "Lesefehler falsch eingeordnet.");
+            Click(StationRecognitionButton);
+            Check(requests == 8 && StationCardStepExplanation.Text.Contains("EINE KARTE ERKANNT") &&
+                StationState.Text == LocalPreviewTitle && StationWriteNotice.IsVisible && !StationStartAutoModeButton.IsEnabled,
+                "Erneute Abfrage ersetzt vorherige Ergebnisse oder die Kartensperre.");
+            checks.Add("Originalstation · Acht ausdrückliche Abfragen über beide Einstiege. Kein Doppelstart, keine automatische Wiederholung, keine Kartenfreigabe.");
+            CheckLocalPreflightRecovery(root, Click, checks);
         }
         finally
         {

@@ -10,6 +10,106 @@ namespace RFiDGear.Builder.App;
 
 public partial class MainWindow
 {
+    private void CheckStationSeriesPreview(string root, CodingFieldInput field, TextBox input,
+        Action<Button> click, Action<string> review, List<string> checks)
+    {
+        StationSeriesStep.IsExpanded = true;
+        StationMode.SelectedIndex = 1;
+        StationSequenceValue.Text = "000234";
+        click(StationPrepareButton);
+        if (!input.IsReadOnly || input.Text != "000234" || field.Value != input.Text || StationState.Text != LocalPreviewTitle)
+            throw new InvalidOperationException("Vorschau der fortlaufenden Nummer stimmt nicht mit dem Eingabefeld überein.");
+        StationSequenceStep.Text = "0";
+        if (StationState.Text == LocalPreviewTitle) throw new InvalidOperationException("Schrittweite übernimmt altes Ergebnis.");
+        click(StationPrepareButton);
+        if (StationGuidanceTitle.Text != "SERIE PRÜFEN" || !StationSeriesStep.IsExpanded)
+            throw new InvalidOperationException("Ungültige Schrittweite ohne Korrekturhinweis.");
+        StationSequenceStep.Text = "2";
+        click(StationPrepareButton);
+        if (StationState.Text != LocalPreviewTitle || StationSequenceValue.Text != "000234")
+            throw new InvalidOperationException("Korrektur hat die Nummer erhöht oder abgelehnt.");
+        StationSequenceValue.Text = "000235";
+        if (StationState.Text == LocalPreviewTitle || input.Text != "000235")
+            throw new InvalidOperationException("Änderung der Nummer übernimmt ein altes Ergebnis.");
+        click(StationPrepareButton);
+        StationMode.SelectedIndex = 2;
+        if (StationState.Text == LocalPreviewTitle || StationPrepareButton.IsEnabled)
+            throw new InvalidOperationException("Leere Liste übernimmt ein altes Ergebnis.");
+        var list = Path.Combine(root, "preview.txt");
+        File.WriteAllLines(list, ["000345", "000346"]);
+        LoadStationList(list, field.Id);
+        click(StationPrepareButton);
+        if (StationState.Text != LocalPreviewTitle || stationQueueIndex != 0 || !input.IsReadOnly || input.Text != "000345")
+            throw new InvalidOperationException("Falscher Listeneintrag oder unerwartete Fortschaltung.");
+        review("liste");
+        LoadStationList(list, field.Id);
+        if (StationState.Text == LocalPreviewTitle) throw new InvalidOperationException("Neue Liste hat das alte Prüfergebnis behalten.");
+        click(StationPrepareButton);
+        File.WriteAllLines(list, [$"{field.Id};{field.Id.ToUpperInvariant()}", "000345;000346"]);
+        LoadStationList(list, field.Id);
+        if (StationPrepareButton.IsEnabled || !StationStateDetail.Text.Contains("mehrere Spalten"))
+            throw new InvalidOperationException("Mehrdeutige Spalten erlauben eine beliebige Nummer.");
+        File.WriteAllText(list, "");
+        LoadStationList(list, field.Id);
+        if (StationPrepareButton.IsEnabled || stationQueue.Count != 0 || StationState.Text != "LISTE NICHT GELADEN")
+            throw new InvalidOperationException("Nach Listenfehler bleibt ein alter Datensatz freigegeben.");
+        // A second synthetic field exercises the assignment selector, without
+        // ever passing a modified project or data definition to the encoder.
+        var second = new CodingFieldInput(new CodingSessionField("other", "Zweite Nummer", "digits", false, "001", "", 6));
+        stationFields.Add(second);
+        try
+        {
+            File.WriteAllLines(list, ["000456"]);
+            LoadStationList(list, field.Id);
+            StationSeriesField.SelectedItem = second;
+            if (StationPrepareButton.IsEnabled || stationQueue.Count != 0 || field.Value != "000123")
+                throw new InvalidOperationException("Neues Nummernfeld übernimmt die alte Liste.");
+            File.WriteAllLines(list, [$"{field.Id};comment", "000456;sample"]);
+            LoadStationList(list, second.Id);
+            if (StationPrepareButton.IsEnabled || !StationStateDetail.Text.Contains("Nummernfeld fehlt"))
+                throw new InvalidOperationException("Liste ohne ausgewählte Spalte verwendet die manuelle Nummer.");
+            File.WriteAllLines(list, [$"{field.Id};other", "000456;002"]);
+            LoadStationList(list, second.Id);
+            if (field.Value != "000456" || second.Value != "002" || !field.FromSeries || !second.FromSeries)
+                throw new InvalidOperationException("CSV-Zuordnung für zwei Felder unvollständig.");
+        }
+        finally
+        {
+            StationSeriesField.SelectedItem = field;
+            stationFields.Remove(second);
+        }
+        StationMode.SelectedIndex = 0;
+        StationSeriesStep.IsExpanded = false;
+        click(StationPrepareButton);
+        if (input.IsReadOnly || field.Value != "000123" || input.Text != field.Value)
+            throw new InvalidOperationException("Rückkehr zur Einzelkarte überschreibt die manuelle Eingabe.");
+        checks.Add("Einzelkarte, Nummer und Liste · tatsächlicher Wert sichtbar, fehlerhafte Eingaben korrigierbar, Position und Einzelwert erhalten.");
+    }
+
+    private void CheckLocalPreflightRecovery(string root, Action<Button> click, List<string> checks)
+    {
+        var path = Path.Combine(root, "Team", "Schulung.project.json");
+        if (detectInstalledHost || stationSource?.SourcePath != path || !File.Exists(path))
+            throw new InvalidOperationException("Erwartetes isoliertes Projekt für die Unterbrechung fehlt.");
+        var offline = path + ".fixture";
+        File.Move(path, offline);
+        try
+        {
+            click(StationPrepareButton);
+            if (StationState.Text != "PROJEKT NICHT GEPRÜFT" || ProjectPreflightPanel.Visibility != Visibility.Collapsed ||
+                AcceptanceResult.Text != "Projektprüfung ausstehend." ||
+                StationStartAutoModeButton.IsEnabled || !StationCardStepExplanation.Text.Contains("EINE KARTE ERKANNT"))
+                throw new InvalidOperationException("Fehlendes Projekt übernimmt alten Erfolg oder verfälscht Readerbefund.");
+        }
+        finally { File.Move(offline, path); }
+        click(StationPrepareButton);
+        if (StationState.Text != LocalPreviewTitle || !LoadStation(stationSource!) ||
+            StationCardStepExplanation.Text.Contains("5000") || StationState.Text == LocalPreviewTitle ||
+            TestInspectionContext.Visibility != Visibility.Collapsed || StationStartAutoModeButton.IsEnabled)
+            throw new InvalidOperationException("Wiederholung oder Trennung beim Neuladen fehlgeschlagen.");
+        checks.Add("Projekt unterbrochen · aktuelle Datei erneut geprüft, alte Ergebnisse verworfen und nach Wiederkehr neu geprüft.");
+    }
+
     // Only the isolated WPF smoke path enters here. No card/reader action is clicked.
     private void VerifyStationWorkflow(string root, List<string> checks)
     {
