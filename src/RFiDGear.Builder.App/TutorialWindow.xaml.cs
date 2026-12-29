@@ -7,18 +7,42 @@ public partial class TutorialWindow : Window
 {
     private readonly TutorialStep[] steps =
     [
-        new("1 · Schnellstart", "Wo möchten Sie beginnen?", "Auf der Übersicht können Sie ein Projekt auswählen, einen Entwurf fortsetzen oder eine Station öffnen. „Projekte“ in der Seitenleiste bringt Sie zur letzten Unterseite. „Projekt auswählen“ führt direkt in die Bibliothek. Unter „Einstellungen“ finden Sie Ihren Zugang, die Ordner und den Leser.", "Das Öffnen einer Station startet keine Kartenaktion. Die gespeicherte Leserkonfiguration belegt keine Verbindung zur Karte.", "Home"),
-        new("2 · Grundprofile", "Gemeinsame Kartenstandards verwalten", "In den Einstellungen kann ein gemeinsamer Profilordner gewählt werden. Administratoren importieren dort validierte, versionierte Grundprofile; jedes Projekt wählt genau eines und kann mehrere Zusatzprofile ergänzen.", "Ein neues Profil ersetzt gebundene Projektstände nie still. Abweichungen müssen bewusst geprüft und neu gebunden werden.", "Profiles"),
-        new("3 · Projekt", "Kodiervorschrift auswählen oder erstellen", "Ein Projekt enthält Grundprofil, optionale Zusatzprofile, Projektwerte und den Buildumfang. Bestehende Definitionen werden direkt gespeichert; ‚Speichern unter‘ erzeugt bewusst eine Kopie.", "Sicher: Projektbearbeitung verändert keine Karte.", "Editor"),
-        new("4 · Schlüssel", "Produktivkeys kontrolliert verwalten", "Produktivkeys werden kryptografisch erzeugt, sind in der Sitzung sichtbar und gehören anschließend in den verschlüsselten Vault. Die Projektdefinition bleibt keywertfrei. Vor einem Mastering muss der Vault in derselben Sitzung erneut geöffnet werden; SieEncode legt dann automatisch eine verifizierte Wiederherstellungskopie an dem in den Einstellungen festgelegten, unabhängigen Speicherort an.", "Die Passphrase wird nicht gespeichert und kann nicht wiederhergestellt werden. Ohne erfolgreich verifizierte Wiederherstellungskopie bleibt Mastering gesperrt.", "Editor"),
-        new("5 · Mehrbenutzer", "Persönliche Freigaben verwalten", "Jede Person legt einmal eine nicht exportierbare Windows-Identität an und gibt nur ihre öffentliche *.recipient.json weiter. Der Freigebende vergleicht den angezeigten SHA-256-Fingerabdruck über einen zweiten Kanal und nimmt die Person als Empfänger auf. Eine schlüsselfreie Keyset-ID verbindet Sicherung und Kodierläufe eindeutig.", "Kein gemeinsames Tageskennwort verteilen. Die Recovery-Passphrase bleibt ausschließlich in KeePass. Beim Kodieren werden produktive rfPrj-Dateien nur lokal für die Sitzung erzeugt und danach entfernt.", "Editor"),
-        new("6 · Projektprüfung", "Bauen und vorprüfen", "Dry-Run erklärt den Karten- und Taskplan ohne Schlüsselwerte. Erst ein erfolgreicher Build und Projekt-Preflight geben den betrieblichen Weg frei.", "Sicher: Dry-Run und Projektprüfung greifen nicht auf Reader oder Karte zu.", "Projects"),
-        new("7 · Altprojekte", "Vorhandenen Build weiterverwenden", "„Altbuild nutzbar“ bedeutet: Die vorhandenen geprüften rfPrj-Dateien können weiter zum Prüfen, Mastern und Kodieren verwendet werden. Fehlt der Vault, bleiben nur Bearbeiten und Neubauen gesperrt. Neuere Zusatzfunktionen wie „Transponder erkennen“ können fehlen.", "Keine Schlüssel aus rfPrj zurückkopieren und keine neuen Schlüssel als vermeintliche Wiederherstellung erzeugen. Neue Schlüssel schaffen eine neue Identität.", "Projects"),
-        new("8 · Teststation", "Transponder untersuchen", "„Transponder analysieren“ liest die Anwendungen ohne Projekt. Für einen Vergleich „Mit einem Projekt vergleichen“ öffnen und die Prüfvorlage kontrollieren. „Struktur mit Projekt vergleichen“ liest die Karte erneut. Über „Kartendetails und technischer Nachweis“ lässt sich eine erkannte Anwendung zum genaueren Lesen auswählen.", "Unlesbar bedeutet nie leer. Der Befund gehört zum letzten Lesevorgang. Bei einem Kartenwechsel erneut analysieren.", "TestStation"),
-        new("9 · Karte", "Projekt und Karte prüfen", "In der Projektbibliothek die Zeile markieren und „Zur Kodierstation“ wählen. „Projekt prüfen“ kontrolliert die Projektdateien. Erst „Transponder erkennen“ liest die Karte. Bei älteren Projekten liest „Altprojekt · Kartenstand prüfen“ nur die erwarteten Dateien.", "Dieselbe freigegebene Karte bis zum Ergebnis liegen lassen. Die optionale Vorbereitung verändert die Karte und erfordert einen eigenen Auftrag.", "Station"),
-        new("10 · Bestehende Karte", "Eine neue Application sicher ergänzen", "Im Projekt den Kartenvorgang ‚Bestehende Karte um Zusatzprofil erweitern‘ wählen. SieEncode erzeugt Schlüssel und Tasks nur für neue AIDs des Zusatzprofils. Vor dem Hinzufügen muss die Erkennung bestätigen, dass die Ziel-AID fehlt und die PICC-Einstellung Create/Delete ohne bekannten Masterkey erlaubt.", "Bestehende Applications, PICC-Key und PICC-KeySettings bleiben unangetastet. Bei unbekannter Fähigkeit bleibt der Schreiblauf gesperrt.", "Editor"),
-        new("11 · Kodieren", "Kartendaten bereitstellen und Start getrennt bestätigen", "Kartendaten eingeben. „1 · Daten prüfen und bereitstellen (Enter)“ fixiert die Eingaben. Projekt und Nummer abgleichen. Nur für einen freigegebenen Schreibauftrag „2 · Kodierung ausdrücklich starten“ wählen. SieEncode prüft Laufstatus und Rücklesungen automatisch.", "Bei falschen Daten vor dem Start den Datensatz als Fehler abschließen. F9 bescheinigt keinen Erfolg.", "Station"),
-        new("12 · Ergebnis", "Ergebnis und Sitzungsverlauf prüfen", "Oben stehen Ergebnis und nächster Schritt. F8 aktualisiert einen gestarteten Lauf. Unter „Abschluss und Sitzungsverlauf“ stehen die einzelnen Ergebnisse und der Sitzungsbericht. „Technischer Nachweis“ zeigt die Prüfdetails.", "Nur „KODIERUNG ERFOLGREICH BESTÄTIGT“ gibt die Karte frei. Solange RFiDGear noch offen ist, weder Karte noch Datensatz wechseln.", "Station")
+        new("1 · Übersicht", "Was möchten Sie tun?",
+            "„Projekt auswählen“ öffnet die Bibliothek. Für einen offenen Entwurf wählen Sie „Entwurf fortsetzen“. Ist der Auftrag schon geladen, führt „Kodierstation öffnen“ zu Ihren Eingaben zurück.",
+            "Projekt und Kartendaten können Sie ohne Reader prüfen. Das Öffnen einer Station startet keine Kartenaktion.", "Home"),
+        new("2 · Arbeitsplatz", "Ordner und Leser einrichten",
+            "Wählen Sie unter „Ordner und Leser“ den Projektordner und den übergeordneten Profilordner. Legen Sie den Sicherungsordner außerhalb des Projektordners fest und wählen Sie „Einstellungen speichern“.",
+            "Für den ersten Durchlauf reichen Testordner und Testdaten. Die Einrichtung des Readers kommt erst in Schritt 11.", "WorkplaceTab"),
+        new("3 · Mein Zugang", "Vorhandenen Zugang prüfen",
+            "Wählen Sie „Status neu prüfen“. Fehlt der persönliche Zugang, wählen Sie „Persönlichen Zugang einrichten“. Für einen Teamzugang geben Sie nur die öffentliche Einladung an die Verwaltung weiter.",
+            "Fingerabdrücke unabhängig abgleichen. Eine registrierte Gruppe allein liefert noch keine Schlüssel.", "PersonalAccessTab"),
+        new("4 · Profile", "Die richtige Variante wählen",
+            "Gehen Sie zu „Projekte“ und wählen Sie „Neues Projekt“. Prüfen Sie die Kennung und die Länge der Eingabe. Bei mehreren Varianten wählen Sie „Mit dieser Variante starten“. In der erweiterten Ansicht können Sie die Profile verwalten.",
+            "Ein Grundprofil legt die Basis fest. Zusatzprofile erweitern sie. Neue Profilversionen ersetzen bestehende Bindungen nicht automatisch.", "Profiles"),
+        new("5 · Projekt", "Projekt anlegen oder öffnen",
+            "Wählen Sie ein bestehendes Projekt oder legen Sie ein neues an. Im Entwurf zuerst Name, Profile und Pflichtfelder prüfen. „Zu den Schlüsseln“ führt zur Auswahl der Schlüsselquelle.",
+            "Ist nur ein gebautes Projekt vorhanden, prüfen Sie die verfügbaren Aktionen. Fehlende Schlüssel lassen sich durch neu erzeugte Schlüssel nicht wiederherstellen.", "Projects"),
+        new("6 · Schlüsselquelle", "Welche Schlüssel gehören zum Projekt?",
+            "Für einen Teambestand wählen Sie „Schlüssel aus Bibliothek wählen“. Vergleichen Sie die Versionen vor und nach dem Lauf. Für ein unabhängiges Projekt prüfen Sie im eigenen Vault die Empfänger und sichern den Recovery-Zugang.",
+            "Fehlt der Zugriff auf die Bibliothek, klären Sie die Freigabe mit der Verwaltung. Keine Ersatzschlüssel erzeugen.", "Editor"),
+        new("7 · Projektprüfung", "Ein Projekt zur Station bringen",
+            "Wählen Sie nach dem Speichern die passende Projektzeile und „Zur Kodierstation“. Bei geschützten Projekten den Zugang prüfen. „Projekt prüfen“ zeigt die Projektbefunde auch ohne Kartendaten.",
+            "Beheben Sie Fehler am Projekt zuerst. Die Projektprüfung erteilt keine Schreibfreigabe.", "Projects"),
+        new("8 · Einzelkarte", "Eingaben lokal prüfen",
+            "Kontrollieren Sie den Projektnamen. Füllen Sie die Felder aus und wählen Sie „Daten lokal prüfen (Enter)“. Die Projektprüfung ist enthalten. Bei einem Fehler korrigieren Sie das genannte Feld und prüfen erneut.",
+            "„DATEN LOKAL GEPRÜFT“ bestätigt die Aufbereitung im Speicher. Keine Karte wurde beschrieben und keine Nummer vergeben.", "Station"),
+        new("9 · Serie und Liste", "Woher kommt die Nummer?",
+            "Öffnen Sie „Einzelkarte · Serienmodus ändern“. Wählen Sie „Fortlaufend“ und geben Sie Nummer und Schrittweite ein. Für „Liste“ wählen Sie das Nummernfeld und „TXT / CSV laden“. Korrigieren Sie übernommene Werte an der Quelle.",
+            "Nur der angezeigte Datensatz wird geprüft. Zurück bei „Einzel“ sehen Sie wieder Ihre manuelle Eingabe.", "Station"),
+        new("10 · Prüfumfang", "Was sieht das Projekt vor?",
+            "Öffnen Sie „Prüfumfang im Projekt ansehen“ und wählen Sie „Prüfumfang anzeigen“. Die Vorschau zählt die geplanten Anwendungen, Dateien und Aufgaben. Bei einer Erweiterung werden nur neue Anwendungen berücksichtigt.",
+            "Die Vorschau kennt den Karteninhalt nicht. Eine fehlende oder unvollständige Inventur belegt keine leere Karte.", "TestStation"),
+        new("11 · Reader", "Den Reader vorbereiten",
+            "Unter „Ordner und Leser“ zuerst „Installation prüfen“ wählen. Für die Einrichtung ohne Karte „Reader-Einstellungen in RFiDGear öffnen“ wählen. Einen Reader auswählen, speichern und RFiDGear schließen.",
+            "Automatisches Laden von Projekten ausschließen. Die Installationsprüfung allein bestätigt keine Readerverbindung.", "WorkplaceTab"),
+        new("12 · Testkarte", "Eine Karte erkennen",
+            "Nur am freigegebenen Testplatz eine einzelne Testkarte auflegen. „Transponder erkennen“ wählen und die Abfrage bestätigen. Lesen Sie den letzten Befund und schließen Sie RFiDGear. Für eine neue Abfrage den Befehl erneut wählen.",
+            "Die Erkennung liefert keine vollständige Inventur. Vorbereitung, Kodierung und unabhängiges Rücklesen bleiben gesperrt.", "TestStation")
     ];
 
     private readonly Action<string> navigate;
@@ -31,7 +55,19 @@ public partial class TutorialWindow : Window
 
     public void RunSelfTest() { if (steps.Length != 12 || StepsList.SelectedItem is null) throw new InvalidOperationException("Tutorialschritte sind unvollständig."); MainWindow.VerifyAutomationContract(this); }
     private TutorialStep Current => (TutorialStep)StepsList.SelectedItem;
-    private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (StepsList.SelectedItem is not TutorialStep step) return; var index=Array.IndexOf(steps,step);StepNumber.Text=$"Schritt {index+1} von {steps.Length}";StepTitle.Text=step.Heading;StepBody.Text=step.Body;StepSafety.Text=step.Safety;PreviousButton.IsEnabled=index>0;NextButton.IsEnabled=index<steps.Length-1; }
+    private void StepsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (StepsList.SelectedItem is not TutorialStep step) return;
+        var index = StepsList.SelectedIndex;
+        StepNumber.Text = $"Schritt {index + 1} von {steps.Length}";
+        StepTitle.Text = step.Heading;
+        StepBody.Text = step.Body;
+        StepSafety.Text = step.Safety;
+        PreviousButton.IsEnabled = index > 0;
+        NextButton.IsEnabled = index < steps.Length - 1;
+        StepsList.ScrollIntoView(step);
+        StepScroll.ScrollToTop();
+    }
     private void Previous_Click(object sender, RoutedEventArgs e) => StepsList.SelectedIndex = Math.Max(0, StepsList.SelectedIndex - 1);
     private void Next_Click(object sender, RoutedEventArgs e) => StepsList.SelectedIndex = Math.Min(steps.Length - 1, StepsList.SelectedIndex + 1);
     private void OpenArea_Click(object sender, RoutedEventArgs e) { navigate(Current.Page); Close(); }
