@@ -34,7 +34,22 @@ internal static partial class OfficialBridgeTests
                 throw new Exception("Reader start without confirmation.");
             }
             catch (InvalidOperationException ex) { Require(ex.Message.Contains("bestätigen")); }
+            try
+            {
+                await OfficialBridgeInspector.InspectTransponderAsync(false, _ => throw new Exception("Unexpected identifier."), limit.Token);
+                throw new Exception("Inspection without confirmation.");
+            }
+            catch (InvalidOperationException ex) { Require(ex.Message.Contains("bestätigen")); }
         }
+        foreach (var (code, name, size) in new (int, string, string?)[]
+        {
+            (0x4000, "MIFARE DESFire", null), (0x5000, "MIFARE DESFire EV1", null),
+            (0x5300, "MIFARE DESFire EV1", "4K"), (0x6200, "MIFARE DESFire EV2", "4K"),
+            (0x7300, "MIFARE DESFire EV3", "8K"), (0x7D00, "SmartMX · MIFARE DESFire EV3", "32K"),
+            (0x1100, "MIFARE Classic", "1K"), (0x3900, "MIFARE Plus SL2", "2K"), (0xA300, "NTAG 213", null)
+        }) Require(OfficialReaderType.Describe(code) == new OfficialReaderType(name, size));
+        foreach (var invalidCode in new[] { -1, 0x3700, 0x5001, 0x6600, 0x16200, int.MaxValue })
+            Require(OfficialReaderType.Describe(invalidCode) == new OfficialReaderType("Unbekannter Kartentyp"));
         static JsonObject Card(string uid, bool primary = true) => new()
         {
             ["uid"] = uid, ["typeCode"] = 0x5000, ["isPrimary"] = primary, ["displayName"] = "private-name"
@@ -55,21 +70,33 @@ internal static partial class OfficialBridgeTests
             var hello = StartHello();
             var state = StartStatus();
             // The status snapshot can predate the scan. A current scan must be requested even with a cached UID.
-            state["reader"] = Answer("ready", Card(uid))["reader"]!.DeepClone();
+            state["reader"] = Answer("ready", Card("FFFFFFFF"))["reader"]!.DeepClone();
             changeHello?.Invoke(hello);
             changeStatus?.Invoke(state);
             using var wire = new Duplex(Frame(Rpc(1, hello)) + Frame(Rpc(2, state)) + response);
+            int delivered = 0;
             try
             {
-                var result = await OfficialBridgeProtocol.ScanReaderAsync(wire, "2.3.0", limit.Token);
+                var result = await OfficialBridgeProtocol.ScanReaderAsync(wire, "2.3.0", limit.Token, bytes =>
+                {
+                    Require(Convert.ToHexString(bytes) == uid);
+                    delivered++;
+                });
+                Require(result.CardCount == (expected switch
+                {
+                    OfficialReaderState.OneCard => 1, OfficialReaderState.MultipleCards => 2,
+                    OfficialReaderState.NoCard => 0, _ => (int?)null
+                }) && result.UidByteCount == (expected == OfficialReaderState.OneCard ? 7 : null));
                 Require(expected == result.State && result.TypeCode == (expected == OfficialReaderState.OneCard ? 0x5000 : null));
                 Require(!result.ProductiveWritingApproved && !result.InventoryComplete &&
-                    !JsonSerializer.Serialize(result).Contains(uid) && !result.ToString().Contains("private-"));
+                    !JsonSerializer.Serialize(result).Contains(uid) && !result.ToString().Contains(uid) &&
+                    !result.ToString().Contains("private-"));
             }
             catch (InvalidDataException ex) when (expected is null)
             {
                 Require(!ex.ToString().Contains("private-") && !ex.ToString().Contains(uid));
             }
+            Require(delivered == (expected == OfficialReaderState.OneCard ? 1 : 0));
             var frames = Encoding.UTF8.GetString(wire.Sent.ToArray()).Split("Content-Length: ", StringSplitOptions.RemoveEmptyEntries);
             var methods = frames.Select(frame => JsonNode.Parse(frame.Split("\r\n\r\n")[1])!["method"]!.GetValue<string>()).ToArray();
             if (expectScan) Require(methods.SequenceEqual(new[] { "hello", "getStatus", "scanReader" }));
