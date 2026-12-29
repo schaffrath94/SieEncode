@@ -1,6 +1,6 @@
 # Kodierstation und Transponderanalyse
 
-Interne Entwicklungsprüfung · 28.12.2026 · Noch keine Weitergabe an Kollegen
+Interne Entwicklungsprüfung · 29.12.2026 · Noch keine Weitergabe an Kollegen
 
 | Ziel | Einstieg | Was das Ergebnis aussagt |
 | --- | --- | --- |
@@ -18,19 +18,51 @@ Schritte ausschließlich erfundene Daten. Lassen Sie den Reader abgezogen.
 1. In „Projekte“ ein [gespeichertes Testprojekt](ERSTES-PROJEKT.md)
    mit Kartennummer wählen. „Zur Kodierstation“ öffnen. Prüfen Sie oben
    den Projektnamen.
-2. Falls der Zugang fehlt, das Testprojekt entsperren. „Projekt prüfen“
-   wählen und etwaige Hinweise zu Vorlage oder Berechtigung bearbeiten.
-   Eine fehlende Readerinstallation hindert Sie nicht an der lokalen Prüfung.
-3. Unter „Kartendaten lokal prüfen“ die Pflichtfelder ausfüllen. Bei sechs
-   Stellen eignet sich zum Beispiel **000123**. „Daten lokal prüfen (Enter)“
-   drücken.
+2. Falls nötig das Testprojekt entsperren. Unter „Kartendaten lokal prüfen“
+   die Pflichtfelder ausfüllen. Für ein Feld mit sechs Ziffern eignet sich
+   **000123**.
+3. **„Daten lokal prüfen (Enter)“** wählen. Die Schaltfläche prüft bei jedem
+   Versuch auch das Projekt. „Projekt prüfen“ können Sie zusätzlich nutzen,
+   wenn Sie nur die Projektdateien und Zuordnungen kontrollieren möchten.
+   Beide Prüfungen funktionieren ohne Reader.
 4. Bei „DATEN LOKAL GEPRÜFT“ die Anzahl der Nutzdatenblöcke und Bytes ablesen.
    Studio hat weder eine Datei für den Reader bereitgestellt noch eine
-   Seriennummer verbraucht. Eine Änderung der Werte hebt das Ergebnis auf.
-5. Ändern Sie eine Stelle. Prüfen Sie, ob „EINGABEN PRÜFEN“ erscheint.
+   Seriennummer verbraucht. Damit ist die lokale Prüfung abgeschlossen.
+5. Ändern Sie eine Stelle. Jetzt muss „EINGABEN PRÜFEN“ erscheinen.
    Stellen Sie den alten Wert wieder her und prüfen Sie erneut.
 
+**Wenn die Prüfung abbricht**, lesen Sie den Hinweis oben neben „Als Nächstes“.
+Bei „EINGABE UNGÜLTIG“ das genannte Feld korrigieren und erneut prüfen.
+Bei „PROJEKT NICHT GEPRÜFT“ den Projektordner und den Zugang kontrollieren.
+Nach einer Unterbrechung denselben Stand erneut prüfen. Hat sich das Projekt
+geändert, zuerst in „Projekte“ die Liste aktualisieren und den Auftrag
+neu laden. Beim Neuladen gehen ungespeicherte Eingaben verloren.
+
+## Seriennummer oder Liste ausprobieren
+
+Unter „Einzelkarte · Serienmodus ändern“ den Modus auswählen. Für diese
+Probe genügt ein Testprojekt mit einem Nummernfeld für sechs Ziffern.
+
+| Modus | Eingabe | Erwartung nach „Daten lokal prüfen (Enter)“ |
+| --- | --- | --- |
+| Einzel | **000123** direkt in das Feld eintragen. | Die Nummer bleibt bearbeitbar. |
+| Fortlaufend | Nummernfeld wählen. „Aktuelle Nummer“ **000234** und „Schrittweite“ **2** eintragen. | Das Feld zeigt **000234**. Die Nummer wird nicht erhöht. |
+| Liste | Nummernfeld wählen. „TXT / CSV laden“ anklicken. Eine Textdatei mit **000345** und **000346** in getrennten Zeilen öffnen. | Das Feld zeigt **000345**. Nur der erste Datensatz wurde geprüft. |
+| Wieder Einzel | Unter „Modus“ die Option „Einzel“ wählen. | Die manuelle Eingabe **000123** ist wieder da. Erneut prüfen. |
+
+Werte aus einer Serie oder Liste sind im Eingabefeld schreibgeschützt.
+Zum Korrigieren „Aktuelle Nummer“ ändern oder die korrigierte Liste
+neu laden. Für eine mehrspaltige CSV müssen die Spaltenüberschriften
+den Feldkennungen entsprechen. Das gewählte Nummernfeld muss vorhanden sein.
+Eine doppelte Zuordnung wird abgewiesen. Schlägt das Laden fehl,
+wird die frühere Liste verworfen. Nach einem Wechsel des Nummernfelds
+die Liste erneut laden.
+
 ## Prüfumfang anzeigen
+
+Für ein geladenes, bearbeitbares Projekt direkt in „Karten kodieren“
+unter „Weitere Projektaktionen“ auf „Prüfumfang anzeigen“ klicken.
+Für die Vorschau aus der Analyse gehen Sie wie folgt vor.
 
 1. „Karten untersuchen“ → „Transponderanalyse“ öffnen und „Prüfumfang im Projekt
    ansehen“ aufklappen.
@@ -56,12 +88,19 @@ diesen Abschnitt auslassen. Weder Kundenkarten noch fremde Karten verwenden.
    RFiDGear schließen. Genau eine freigegebene Testkarte
    auflegen. Unter „Karten untersuchen“ → „Transponderanalyse“ auf
    „Transponder erkennen“ klicken. Derselbe Befehl in der Kodierstation
-   nutzt dieselbe Abfrage.
+   steht unter „Readerabfrage · optional“. Fehlt die Installation oder
+   ist sie gesperrt, öffnet „Ordner und Leser“ die Einrichtung. Mit „← Zurück“
+   kommen Sie wieder zu den Eingaben.
 3. Die Rückfrage lesen. „Nein“ bricht vor der Abfrage ab. „Ja“ erlaubt
    einen einzelnen Scan. Studio kann dafür das geprüfte RFiDGear sichtbar
    mit externer Steuerung starten. Es sendet kein Projekt und keine Schlüssel.
 4. Ergebnis ablesen und **RFiDGear selbst schließen**. Die externe
    Steuerung für diesen Start bleibt bis zum Schließen aktiv.
+5. In der Kodierstation steht die letzte Abfrage mit Datum und Uhrzeit
+   unter den Eingaben. Sie ist eine Momentaufnahme. Eine neue Abfrage
+   ersetzt den vorigen Befund auch dann, wenn der Versuch fehlschlägt.
+   Studio wiederholt sie nur nach erneutem Klick und Ihrer Bestätigung.
+   Das Ergebnis der lokalen Eingabeprüfung bleibt davon unabhängig.
 
 | Anzeige | Nächster Schritt |
 | --- | --- |

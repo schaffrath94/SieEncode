@@ -59,6 +59,10 @@ Steuerung. Die folgenden Schritte finden im Original statt.
 ## Zwei offene Prüfungen für Backup-Dateien
 
 **Quellprüfung von RFiDGear 2.3.0, kein reproduzierter Hardwarefehler.**
+Beide Fragen wurden dem Originalentwickler im [RFiDGear-Issue #485](https://github.com/c3rebro/RFiDGear/issues/485)
+mit Quellstellen und einem Vorschlag für den PC/SC-Test gemeldet. Die
+Rückmeldung und die Prüfung am konkreten FEIG-Gerät stehen noch aus.
+
 Die Bewertung stützt sich auf die [dokumentierte Bibliotheksversion](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/ThirdParty/LibLogicalAccess/README.md#L5-L30).
 Nur der konkrete installierte Dateisatz und die Prüfung am Gerät zeigen,
 welche Ergebnisse der jeweilige Anbieter tatsächlich liefert.

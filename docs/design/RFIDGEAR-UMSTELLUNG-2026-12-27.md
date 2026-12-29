@@ -1,6 +1,6 @@
 # SieEncode mit separat installiertem RFiDGear
 
-Entwicklungsstand vom 28.12.2026 auf `codex/offline-vault-groups`.
+Entwicklungsstand vom 29.12.2026 auf `codex/offline-vault-groups`.
 **Keine Freigabe zur Weitergabe.** Dieser Stand ersetzt keine Installation.
 Er ist für Softwareprüfungen mit synthetischen Testdaten vorgesehen.
 
@@ -9,7 +9,7 @@ Er ist für Softwareprüfungen mit synthetischen Testdaten vorgesehen.
 | Tätigkeit | Stand |
 | --- | --- |
 | Projekte, Profile und Schlüsselbibliothek bearbeiten | Lokal verfügbar. Für die Zentrale gibt es einen getrennten HTTPS-Test ohne SieTask. |
-| Kartendaten prüfen | „Daten lokal prüfen (Enter)“ berechnet Anzahl und Umfang der Daten im Speicher. Weder Bereitstellung noch Verbrauch einer Seriennummer. Eine Änderung verwirft den Befund. |
+| Kartendaten prüfen | „Daten lokal prüfen (Enter)“ prüft das Projekt erneut und berechnet die Daten im Speicher. Geänderte Eingaben, Nummern oder Listen verwerfen das Ergebnis. Die letzte Readerabfrage bleibt davon getrennt. |
 | Projektumfang ansehen | „Prüfumfang im Projekt ansehen“ → „Prüfumfang anzeigen“ arbeitet mit der gespeicherten Projekt- und Profilversion. |
 | Installation prüfen | Nur das separat installierte Original im Standardordner. Die [x64-Fassung 2.3.0](RFIDGEAR-230-2026-12-28.md) umfasst 149 Programmdateien und keine mitgelieferten Erweiterungen. Eine abweichende Installation wird abgewiesen. |
 | Reader einrichten | Nach Bestätigung das geprüfte Original ohne Projekt öffnen. Zum Abschluss RFiDGear selbst schließen. |
@@ -74,7 +74,7 @@ ausgelieferten Bibliotheken und den tatsächlichen Starttest.
 | Quelltests des Originals | Jeweils 85/85 mit [2.1.1](https://github.com/c3rebro/RFiDGear/tree/02ef5a22007a999e0512e774fa93c9def48bdc2c) und [2.3.0](https://github.com/c3rebro/RFiDGear/tree/eb690a475e074da03da4d668ac352ecebdac5749). Die frühere Ausgabe dient nur dem Vergleich. |
 | Oberfläche vor dem Paketwechsel | 132 Prüfungen mit fünf Szenarien bestanden. Der getrennte Dialogtest mit synthetischen Projekten bestand ebenfalls. |
 | [Umstellung auf das Paket 2.3.0](RFIDGEAR-230-2026-12-28.md) | 22/22 gezielte Studio-Prüfungen. Echter Dateivergleich und Leerlauftest nach dem Upgrade bestanden. Mit vier ausgelieferten Bibliotheken bestanden 86/86 Tests einschließlich des Identitätsnachweises sowie 45/45 weitere Tests des Originals zu Erweiterungen und Oberfläche. |
-| [Zusammenhängende Kodierläufe](RFIDGEAR-KODIERLAEUFE-2026-12-28.md) | Drei Ausgangslagen und 15 Abbruchfälle mit signierter Testbibliothek und simuliertem Reader. Die Station bleibt für den echten Betrieb gesperrt. |
+| [Zusammenhängende Kodierläufe](RFIDGEAR-KODIERLAEUFE-2026-12-28.md) | Drei Ausgangslagen mit sechs erfolgreichen Abläufen und 23 Abbruchfällen bei simuliertem Reader. Die Station bleibt für den echten Betrieb gesperrt. |
 
 **Abgrenzung.** Die Befehlsprüfungen führen die Originalbefehle einzeln an
 `KeyRecordingReader` aus. Ein künstlicher Kanal liefert ausschließlich

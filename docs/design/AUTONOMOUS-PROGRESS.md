@@ -1,5 +1,48 @@
 # SieEncode · Entwicklungsstand
 
+## 29.12.2026 · Eingabe vor Readerabfrage
+
+[Quellstand b9c0d3c](https://github.com/schaffrath94/SieEncode/commit/b9c0d3c9102897ba3a962b3bd420a795dca36b47).
+Die [Kodierstation](../KODIERSTATION-UND-ANALYSE.md) prüft Projekt und
+Eingaben zusammen. Nummer, Schrittweite, Modus und Liste haben jeweils
+Einfluss auf die Gültigkeit. Ein Wechsel zur Einzelkarte stellt den
+vorherigen manuellen Wert wieder her. Doppelte CSV-Zuordnungen werden
+abgewiesen. Die letzte Readerabfrage ist getrennt mit Zeitpunkt sichtbar.
+Die [zwölf Hilfeschritte](../STARTSEITE-UND-EINSTELLUNGEN.md) folgen
+dem separat installierten Original.
+
+- Der vollständige [WPF-Prüflauf](../AUTOMATISCHE-PRUEFUNGEN.md)
+  enthält 137 Prüfeinträge und fünf synthetische Kodierszenarien.
+  Geprüft wurden der Einstieg bei 1100 × 720, die erweiterte Ansicht,
+  Eingabe- und Listenfehler, die nicht erreichbare Projektdatei und
+  die erneute Prüfung nach Wiederkehr. Die acht simulierten Abfragen
+  umfassen beide Einstiege, Einzel- und Mehrfachbefunde, fehlende Karte,
+  fehlenden oder belegten Reader, Lesefehler, Unterbrechung und einen
+  erfolgreichen neuen Versuch. Kein automatischer Wiederholungsversuch.
+- Ein erster Gesamtlauf stoppte beim Prüfsummenvergleich, weil sich
+  zwischen Test- und Dienstbuild die Commit-Kennung geändert hatte.
+  Für den vollständigen Nachweis blieb der Commit anschließend fest.
+  Bestanden unter diesem Stand sind 126/126 Tests und die Builds ohne
+  Warnungen oder Fehler, 16 synthetische Statusfälle, 24 Negativfälle
+  zu den Hinweisen im Paket, 37 zur Paketzusammenstellung, sieben
+  CLI-Archive mit vier erfolgreichen Builds und drei erwarteten
+  Ablehnungen, 13 Bibliotheksphasen und zwölf lokale HTTPS-Prüfblöcke.
+  Testclient, Studio und Dienst verwendeten die gleiche Core-DLL
+  mit SHA-256 `610C717E1223A651565991447BE285980A5BE150205826AA03F5578C469607C4`.
+
+| Lokaler Nachweis | SHA-256 |
+| --- | --- |
+| Studio-Programmdatei | `4A5902A67C0C17BEF9F87A07200BE002A0B5C4EB26ADD326E87EEE7B968F2342` |
+| Studio-DLL | `CA5638076B7DD1C92C5711795DB5726643BF4DE0F37DB025034F70F86CB89BDA` |
+| WPF-Prüfbericht | `0699CEF482067AD2A4CFAB3B10C058FCCD0D4EEF47C54FB6FEC849340568CF05` |
+| Protokoll des vollständigen Softwaretests | `19B4B058F08C8AE95CD61AA5DDFB057608E957BD3FB577DE4E7E565E1D0A518E` |
+
+Entwicklungsbuild mit der vorhandenen Versionsanzeige `1.1.0-rc15`.
+Kein neuer Installer. Für FEIG wurden [Größe und Transaktionsabschluss](https://github.com/c3rebro/RFiDGear/issues/485)
+angefragt. Keine reale Inventur, Kodierung, unabhängige Rücklesung
+oder Hardwarefreigabe. Die [neun Abnahmen](RFIDGEAR-READER-1.0.md)
+sowie die getrennten Windows-Profile und SieTask bleiben offen.
+
 ## 29.12.2026 · Abbruch vor und nach einem Rechtewechsel
 
 [Lokale Prüfung unter b1ce868](ABNAHME-LOKAL-2026-12-26.md#abbruch-beim-entzug-eines-zugangs)

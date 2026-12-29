@@ -72,12 +72,12 @@ berechtigtes Teammitglied „Gruppen-Vault für dieses Projekt einrichten“. Di
 1. Bei einem neuen Entwurf nach erfolgreicher Prüfung „Projekt schließen“
    wählen. Die gespeicherte Zeile muss in der Bibliothek sichtbar sein.
    Den Projektnamen kontrollieren.
-2. „Zur Kodierstation“ wählen. Bei geschützten Projekten ohne dauerhaft
-   abgelegte Laufdateien steht „Projekt prüfen“ nach dem Laden zur Verfügung.
-   In der Station den Projektnamen erneut prüfen und „Projekt prüfen“ wählen.
-3. Die Projektprüfung muss erfolgreich sein. Der Kartenstatus bleibt offen.
-   Bei fehlender RFiDGear-Installation kann die lokale Prüfung fortgesetzt
-   werden.
+2. „Zur Kodierstation“ wählen. In der Station den Projektnamen erneut prüfen.
+   Ein geschütztes Projekt bei Bedarf entsperren.
+3. Unter „Kartendaten lokal prüfen“ direkt mit der Eingabe fortfahren. Für
+   eine getrennte Kontrolle der Projektdateien gibt es „Projekt prüfen“.
+   Die Eingabeprüfung im nächsten Schritt enthält bereits die Projektprüfung.
+   Beide sind ohne RFiDGear möglich.
 
 ## 5 · Eingabe und Rückweg kontrollieren
 

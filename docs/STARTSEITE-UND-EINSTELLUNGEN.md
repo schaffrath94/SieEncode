@@ -4,6 +4,10 @@ SieEncode Studio · Entwicklungsstand für 1.0
 
 Diese Anleitung finden Sie auch unter „Einstellungen“ → „Mein Zugang“ → „Anleitungen für meinen Arbeitsplatz“ → „Übersicht und Einrichtung“.
 
+„Hilfe & Tour“ oben rechts führt zum passenden Schritt. In der Kodierstation
+erklären Schritt 8 und 9 die [Einzelkarte und die Serienprüfung](KODIERSTATION-UND-ANALYSE.md#eingaben-lokal-prüfen).
+Für die ersten zehn Schritte benötigen Sie weder Reader noch Testkarte.
+
 Zum Üben führt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) von der Einrichtung über die Schlüsselwahl bis zur Station und wieder zurück. In den Arbeitsplatzanleitungen heißt die Schaltfläche „Erstes Projekt ohne Karte prüfen“.
 
 ## Was möchten Sie tun?
@@ -14,7 +18,7 @@ Zum Üben führt [Das erste Projekt in SieEncode prüfen](ERSTES-PROJEKT.md) von
 | Einen Entwurf wieder aufnehmen | „Entwurf fortsetzen“ öffnet den laufenden Editor mit seinen Eingaben. Der Entwurf ist nur in der laufenden Sitzung verfügbar. Vor dem Schließen speichern. |
 | Ein Projekt anlegen | „Neues Projekt“ führt zur [Profilwahl](GRUNDPROFILE.md). Fehlt ein Grundprofil, in der Standardansicht zuerst den Profilordner auswählen und speichern. |
 | Ein gemeinsames Projekt öffnen | Den eigenen Zugang und den Gruppenstand unter „Mein Zugang“ prüfen. Eine Einladung allein erteilt keine Berechtigung. Bei einem ausgewählten Bibliotheksprojekt führt „Bibliotheksprojekt öffnen“ zum Editor. |
-| Einen Kodierauftrag laden | „Projekt in Station laden“ öffnet das ausgewählte, geeignete Projekt, wenn noch keine Station geladen ist. „Kodierstation öffnen“ bringt Sie zur vorhandenen Station. Die Kartenaktion erfolgt separat. |
+| Einen Kodierauftrag laden | „Projekt in Station laden“ öffnet das ausgewählte, geeignete Projekt, wenn noch keine Station geladen ist. „Kodierstation öffnen“ bringt Sie zur vorhandenen Station. „Daten lokal prüfen (Enter)“ prüft Projekt und Eingaben zusammen. |
 | Eine Karte untersuchen | „Transponderanalyse öffnen“ führt direkt zur [Analyse](KODIERSTATION-UND-ANALYSE.md). Das Öffnen startet keine Kartenaktion. |
 | Schlüssel suchen | „Schlüsselbibliothek“ öffnet die [Bibliothek](SCHLUESSELBIBLIOTHEK-1.0.md). Der Zugriff wird in der Anwendung geprüft. |
 

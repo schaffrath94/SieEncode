@@ -28,6 +28,27 @@ AppSmoke enthält bereits RunSelfTest, daher nicht routinemäßig beide ausführ
 Die normale Hostinstallation wird nicht ersetzt oder bedient. Kein Readerzugriff,
 keine Karten-Schreibtests und keine automatischen Installationen.
 
+Der Bericht muss die Schritte der [Kodierstation](KODIERSTATION-UND-ANALYSE.md)
+enthalten. Dazu gehören die zwölf Hilfeschritte, der lokale Einstieg vor der
+Readerabfrage, die Korrektur von Einzelwerten und Listen, getrennte Ergebnisse
+sowie die Wiederholung nach einer unterbrochenen Projektprüfung. Die acht
+Readerabfragen verwenden einen Testersatz. Geprüft werden unter anderem der
+gesperrte Doppelstart, ein Gerätefehler und die ausdrückliche Wiederholung.
+Nur der erste Listendatensatz wird in der Oberfläche geprüft.
+
+Für eine gezielte Wiederholung während der Entwicklung bei bereits
+wiederhergestellten Abhängigkeiten genügen diese Befehle im Repository.
+Der zweite startet einen isolierten, unsichtbaren WPF-Testprozess.
+
+```powershell
+./tools/Build-DialogTests.ps1
+$test = Start-Process -FilePath ./artifacts/dialog-test-build/SieEncode.DialogTests.exe -ArgumentList '--test-station-layout' -WindowStyle Hidden -PassThru -Wait
+if ($test.ExitCode -ne 0) { throw "Stationsprüfung fehlgeschlagen ($($test.ExitCode))" }
+```
+
+Der kurze Lauf ersetzt die vollständige Prüfung des regulären Studio-Builds
+vor einem Meilenstein nicht.
+
 ## Weniger Wiederholungen und Tokens
 
 - `-Plan`: nur Eingaben prüfen und Prüfplan protokollieren, nichts ausführen.
