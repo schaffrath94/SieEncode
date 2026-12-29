@@ -143,6 +143,10 @@ public sealed class CodingSeriesService
             foreach (var line in lines) rows.Add(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [seriesFieldId] = line.Trim() });
             return rows;
         }
+        var headers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var header in first)
+            if (fieldIds.Contains(header, StringComparer.OrdinalIgnoreCase) && !headers.Add(header))
+                throw new InvalidDataException("Die Liste enthält mehrere Spalten für dasselbe Eingabefeld.");
         for (var index = 1; index < lines.Length; index++)
         {
             var values = ParseDelimited(lines[index], delimiter);

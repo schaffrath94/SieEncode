@@ -2925,6 +2925,11 @@ static void TestCodingSeries()
         File.WriteAllText(listPath, "cardNumber;badge\n\"0001\";A\n0002;B\n");
         var rows = CodingSeriesService.LoadList(listPath, ["cardNumber", "badge"], "cardNumber");
         Assert(rows.Count == 2 && rows[0]["cardNumber"] == "0001" && rows[1]["badge"] == "B", "CSV-Kodierliste wurde nicht korrekt geladen.");
+        File.WriteAllText(listPath, "cardNumber;CARDNUMBER\n0001;0002\n");
+        AssertThrows<InvalidDataException>(() => CodingSeriesService.LoadList(listPath, ["cardNumber", "badge"], "cardNumber"));
+        File.WriteAllText(listPath, "cardNumber,badge,comment\n0003,\"A,B\",test\n");
+        rows = CodingSeriesService.LoadList(listPath, ["cardNumber", "badge"], "cardNumber");
+        Assert(rows.Single().Count == 2 && rows.Single()["badge"] == "A,B", "Eindeutige CSV mit zusätzlicher Spalte wurde beschädigt.");
 
         var started = new DateTimeOffset(2026, 8, 13, 10, 0, 0, TimeSpan.Zero);
         var keySetIdentity = new string('A', 64);

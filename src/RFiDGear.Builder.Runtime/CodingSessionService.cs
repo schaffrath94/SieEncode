@@ -184,6 +184,31 @@ public sealed class CodingSessionService
         }
     }
 
+    // On a failed preview, tell the operator which input can be corrected.
+    // Expose only field validation messages, never arbitrary encoder exceptions.
+    public static (string Id, string Message)? FindCardInputError(CodingSessionDefinition definition,
+        IReadOnlyDictionary<string, string> cardValues)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(cardValues);
+        var values = new Dictionary<string, string>(cardValues, StringComparer.OrdinalIgnoreCase);
+        foreach (var variable in definition.Profiles.Variables)
+        {
+            if (!string.Equals(variable.Scope, "card", StringComparison.OrdinalIgnoreCase)) continue;
+            try { _ = CheckedValue(variable, values); }
+            catch (InvalidDataException ex) { return (variable.Id, ex.Message); }
+        }
+        return null;
+    }
+
+    private static string CheckedValue(VariableDefinition variable, IReadOnlyDictionary<string, string> source)
+    {
+        source.TryGetValue(variable.Id, out var value);
+        value = string.IsNullOrEmpty(value) ? variable.Default ?? "" : value.Trim();
+        ValidateValue(variable, value);
+        return value;
+    }
+
     private static (Dictionary<string, string> Values, IReadOnlyList<PayloadArtifact> Payloads) ValidateAndEncode(
         CodingSessionDefinition definition, IReadOnlyDictionary<string, string> cardValues)
     {
@@ -191,9 +216,7 @@ public sealed class CodingSessionService
         foreach (var variable in definition.Profiles.Variables)
         {
             var source = string.Equals(variable.Scope, "project", StringComparison.OrdinalIgnoreCase) ? definition.ProjectValues : normalizedCardValues;
-            source.TryGetValue(variable.Id, out var value);
-            value = string.IsNullOrEmpty(value) ? variable.Default ?? "" : value.Trim();
-            ValidateValue(variable, value);
+            var value = CheckedValue(variable, source);
             if (string.Equals(variable.Scope, "card", StringComparison.OrdinalIgnoreCase)) normalizedCardValues[variable.Id] = value;
         }
         var payloads = PayloadEngine.BuildAll(definition.Profiles, definition.ProjectValues, normalizedCardValues);
@@ -465,7 +488,9 @@ public sealed class CodingSessionService
         var format = variable.Type switch { "hex" => "HEX · ", "text" => "Text · ", _ => "Ziffern · " };
         if (variable.Length is int exact) return $"{format}{exact} Zeichen";
         if (variable.AllowedLengths is { Count: > 0 } allowed) return format + string.Join(" / ", allowed) + " Zeichen";
-        if (variable.MinLength is int minimum || variable.MaxLength is int maximum) return $"{format}{variable.MinLength?.ToString() ?? "1"}..{variable.MaxLength?.ToString() ?? "∞"} Zeichen";
+        if (variable.MinLength is int minimum && variable.MaxLength is int maximum) return $"{format}{minimum} bis {maximum} Zeichen";
+        if (variable.MinLength is int min) return $"{format}mindestens {min} Zeichen";
+        if (variable.MaxLength is int max) return $"{format}höchstens {max} Zeichen";
         return variable.Required ? "Pflichtfeld" : "Optional";
     }
 
