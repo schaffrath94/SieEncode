@@ -85,12 +85,14 @@ berechtigtes Teammitglied „Gruppen-Vault für dieses Projekt einrichten“. Di
    **000123** bei sechs Stellen. Weitere Pflichtfelder ausfüllen. „Daten lokal
    prüfen (Enter)“ wählen. „DATEN LOKAL GEPRÜFT“ muss erscheinen. Dafür
    wird keine Nummer verbraucht. „Transponder erkennen“ nicht betätigen.
-2. „Karten untersuchen“ → „Transponderanalyse“ → „Prüfumfang im Projekt
-   ansehen“ aufklappen. „Projekt wählen“ drücken. In „Suchen“ einen
+2. „Karten untersuchen“ → „Transponderanalyse“ öffnen. Links
+   „Projektvorgaben“ und dann „Projekt wählen“ anklicken. In „Suchen“ einen
    Text ohne Treffer eintragen. Projektaktionen müssen gesperrt sein.
 3. Den Suchtext löschen und die ursprüngliche Zeile erneut markieren.
    „← Zurück“ wählen. Die Prüfvorlage muss wieder denselben Namen zeigen.
-   „Prüfumfang anzeigen“ öffnet die lokale Vorschau. Danach schließen.
+   „Prüfumfang anzeigen“ öffnet die [lokale Vorschau](KODIERSTATION-UND-ANALYSE.md#prüfumfang-anzeigen).
+   Links eine AID wählen, rechts eine Datei anklicken. Größe und Rechte
+   gehören zum gespeicherten Projekt. „PROJEKT · SOLLWERTE“ bleibt sichtbar.
 4. Über „Karten kodieren“ zur Station zurückkehren. Die Nummer muss erhalten
    sein. Dasselbe über „Projekte“ → „Bibliothek“ → „Zur Kodierstation“
    prüfen. Unter „Weitere Projektaktionen · untersuchen, Ordner und Löschen“

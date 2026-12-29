@@ -10,16 +10,48 @@ Er ist für Softwareprüfungen mit synthetischen Testdaten vorgesehen.
 | --- | --- |
 | Projekte, Profile und Schlüsselbibliothek bearbeiten | Lokal verfügbar. Für die Zentrale gibt es einen getrennten HTTPS-Test ohne SieTask. |
 | Kartendaten prüfen | „Daten lokal prüfen (Enter)“ prüft das Projekt erneut und berechnet die Daten im Speicher. Geänderte Eingaben, Nummern oder Listen verwerfen das Ergebnis. Die letzte Readerabfrage bleibt davon getrennt. |
-| Projektumfang ansehen | „Prüfumfang im Projekt ansehen“ → „Prüfumfang anzeigen“ arbeitet mit der gespeicherten Projekt- und Profilversion. |
+| Projektumfang ansehen | „Projektvorgaben“ → „Prüfumfang anzeigen“ zeigt AIDs und Dateien der gespeicherten Projekt- und Profilversion. Die Zugriffsrechte sind Sollwerte. |
 | Installation prüfen | Nur das separat installierte Original im Standardordner. Die [x64-Fassung 2.3.0](RFIDGEAR-230-2026-12-28.md) umfasst 149 Programmdateien und keine mitgelieferten Erweiterungen. Eine abweichende Installation wird abgewiesen. |
 | Reader einrichten | Nach Bestätigung das geprüfte Original ohne Projekt öffnen. Zum Abschluss RFiDGear selbst schließen. |
-| Transponder erkennen | Nach eigener Bestätigung einmal `scanReader`. Studio lädt kein Projekt, liefert keinen Schlüssel und speichert für diesen Befund keine UID. Die externe Steuerung für diesen Start endet mit dem Schließen des Originals. |
-| Inventur, Kartenvergleich und Schreiben | Im installierten Host gesperrt. Kein Ausweichen auf eine ältere oder frei gewählte EXE. Keine Formatierung, kein Mastering, keine Serienkodierung und keine Karten-Recovery. Die Vault-Recovery bleibt davon unabhängig. |
+| Transponder erkennen | Nach eigener Bestätigung einmal `scanReader`. Studio lädt kein Projekt und liefert keinen Schlüssel. Die UID bleibt aus Berichten, Einstellungen und Protokollen heraus. Die externe Steuerung für diesen Start endet mit dem Schließen des Originals. |
+| [Zwei Abfragen vergleichen](../KODIERSTATION-UND-ANALYSE.md#zwei-abfragen-vergleichen) | Die Transponderanalyse vergleicht die UID und den Typ zweier einzelner Readerantworten. Eine gleiche Kennung belegt weder Echtheit noch Inhalt. |
+| Inventur, Abgleich mit dem Projekt und Schreiben | Im installierten Host gesperrt. Kein Ausweichen auf eine ältere oder frei gewählte EXE. Keine Formatierung, kein Mastering, keine Serienkodierung und keine Karten-Recovery. Die Vault-Recovery bleibt davon unabhängig. |
 
 Die [Stationsanleitung](../KODIERSTATION-UND-ANALYSE.md) beschreibt die
 Bedienung. Die Dateiprüfung belegt weder die Herkunft jedes zur Laufzeit
 geladenen Moduls noch eine funktionierende Hardwareverbindung. Ein
 Readerbefund belegt keine leere oder beschreibbare Karte.
+
+## Was die Transponderanalyse anzeigen darf
+
+Die [Originalantwort der Bridge](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear.Bridge.Contracts/StatusDtos.cs)
+liefert pro Kennung UID, Typcode, Anzeigename und Primärmerkmal. Studio nutzt
+den numerischen [Typcode](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Infrastructure/Constants.cs).
+Studio wertet weder die Anzeigetexte noch den Readernamen aus. Ein generischer DESFire-Code
+belegt keine Generation. Ein unbekannter Wert bleibt unbekannt. `NOTAG`
+mit Kennung ist widersprüchlich. Ein [Chipbaum](https://github.com/c3rebro/RFiDGear/blob/eb690a475e074da03da4d668ac352ecebdac5749/RFiDGear/Infrastructure/ExtensionHost/ReaderSnapshotBuilder.cs)
+kann mehrere Kennungen besitzen. Die Zahl der Kennungen belegt keine
+bestimmte Anzahl physischer Karten.
+
+- Erst nach einer eigenen Abfrage, vollständiger Antwortprüfung sowie
+  erneuter Prozess- und Installationsprüfung erhält die Transponderanalyse
+  die einzelne Kennung. Der allgemeine Befund enthält nur Status, Typcode,
+  Anzahl der Kennungen und die Länge der einzelnen UID. Die Kodierstation
+  verwendet ausschließlich den allgemeinen Befund.
+- Die Anzeige dauert bis zu 15 Sekunden. Ansichtswechsel und Fokusverlust
+  des Fensters blenden sie aus. Studio überschreibt den eigenen UID-Puffer
+  nach zwei Minuten, bei neuer Abfrage, Seitenwechsel, Verwerfen oder Schließen.
+  Das ist keine Garantie für das Löschen aller temporären Zeichenketten im
+  verwalteten Speicher, der Windows-Anzeige oder im separaten Hostprozess.
+- Die Vergleichsreferenz hält einen HMAC mit zufälligem, lokalem Vergleichsschlüssel
+  bis zum Entfernen, Ersetzen oder Verlassen der Seite. Erst eine weitere
+  eindeutige Antwort ergibt einen Vergleich. Aus einem Treffer entsteht
+  weder eine Authentifizierung noch eine Schreibfreigabe.
+- Der Projektbaum übernimmt nur die Metadaten des geprüften, gespeicherten
+  Projekts und seiner gebundenen Profile. Er zeigt keine Schlüsselwerte,
+  Dateiinhalte, Aufgaben-XML oder Referenzen des Schlüsselanbieters.
+  Dateien und Rechte sind Sollwerte. Die Readerabfrage belegt weder
+  Kartenbelegung noch freien Speicher.
 
 ## Projekt und Sitzung
 
@@ -70,6 +102,7 @@ ausgelieferten Bibliotheken und den tatsächlichen Starttest.
 
 | Prüfung | Ergebnis |
 | --- | --- |
+| [Transponderanalyse `a6dcc60`](https://github.com/schaffrath94/SieEncode/commit/a6dcc60376fd03d39fd0c2e9fb6c1fedec0fc284) | 126/126 Studio-Regressionen, 140 WPF-Prüfungen mit fünf synthetischen Szenarien und 118/118 Integrationsfälle mit den vier Bibliotheken aus 2.3.0. Darunter sind sechs Readerfälle mit leerem Feld, fehlender Voraussetzung, EV1, EV2, unbekanntem Typ und mehreren Kennungen. Keine Hardwareabnahme. |
 | [Studio `ba8e22f`](https://github.com/schaffrath94/SieEncode/commit/ba8e22fb88422bf01e3006abd8608950e2089961) | 112/112, darunter 22 zur Originalschnittstelle. Die CLI erzeugte sieben Archive und bestätigte drei Ablehnungen. 13 Phasen der Schlüsselbibliothek auf einem Windows-Konto und lokaler HTTPS-Test ohne SieTask bestanden. |
 | Quelltests des Originals | Jeweils 85/85 mit [2.1.1](https://github.com/c3rebro/RFiDGear/tree/02ef5a22007a999e0512e774fa93c9def48bdc2c) und [2.3.0](https://github.com/c3rebro/RFiDGear/tree/eb690a475e074da03da4d668ac352ecebdac5749). Die frühere Ausgabe dient nur dem Vergleich. |
 | Oberfläche vor dem Paketwechsel | 132 Prüfungen mit fünf Szenarien bestanden. Der getrennte Dialogtest mit synthetischen Projekten bestand ebenfalls. |

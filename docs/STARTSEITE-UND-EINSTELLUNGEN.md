@@ -92,6 +92,11 @@ Für diese Vorschau brauchen Sie weder ein installiertes RFiDGear noch einen Rea
 
 Bei einer veralteten Auswahl die Projektliste aktualisieren, das Projekt neu wählen und den Dialog erneut öffnen. Stimmen die Profilstände nicht überein, zuerst im Projekteditor die gebundenen Versionen prüfen.
 
+Über „Karten untersuchen“ → „Projektvorgaben“ lässt sich derselbe
+[Prüfumfang mit Anwendungen und Dateien](KODIERSTATION-UND-ANALYSE.md#prüfumfang-anzeigen)
+durchsehen. Im Standardmodus öffnet sich die Transponderanalyse direkt.
+In der erweiterten Ansicht können Sie zusätzlich zu „Prüfung und Abnahme“ wechseln.
+
 ## Zugang und Zuständigkeit
 
 - **Teammitglied** – Unter „Mein Zugang“ den persönlichen Zugang einrichten oder den vorhandenen verwenden. Die [Anleitung für Offline-Gruppen](OFFLINE-GRUPPEN-SCHNELLSTART.md) beschreibt den sicheren Abgleich von Einladung und signiertem Gruppenstand.

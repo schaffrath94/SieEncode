@@ -31,10 +31,18 @@ keine Karten-Schreibtests und keine automatischen Installationen.
 Der Bericht muss die Schritte der [Kodierstation](KODIERSTATION-UND-ANALYSE.md)
 enthalten. Dazu gehören die zwölf Hilfeschritte, der lokale Einstieg vor der
 Readerabfrage, die Korrektur von Einzelwerten und Listen, getrennte Ergebnisse
-sowie die Wiederholung nach einer unterbrochenen Projektprüfung. Die acht
-Readerabfragen verwenden einen Testersatz. Geprüft werden unter anderem der
-gesperrte Doppelstart, ein Gerätefehler und die ausdrückliche Wiederholung.
-Nur der erste Listendatensatz wird in der Oberfläche geprüft.
+sowie die Wiederholung nach einer unterbrochenen Projektprüfung. Acht
+synthetische Abfragen prüfen beide Einstiege, den gesperrten Doppelstart,
+Gerätefehler und die ausdrückliche Wiederholung. Nur der erste Listendatensatz
+wird in der Oberfläche geprüft.
+
+Neun weitere synthetische Abfragen prüfen die [Transponderanalyse](KODIERSTATION-UND-ANALYSE.md#karteninfo-und-kennung-ansehen).
+Der Test wechselt die Anzeigereihenfolge, prüft führende Nullen, löst die
+Timer mit verkürztem Intervall aus und vergleicht getrennte Abfragen.
+Er kontrolliert den Seitenwechsel während einer ausstehenden Antwort.
+Die Projektvorschau deckt Anwendung, Dateiauswahl, Berechtigungsanzeige
+und den Verlust der Quelldatei ab. Ein Platzhalter für die fehlende
+Karteninventur darf niemals als leere Karte erscheinen.
 
 Für eine gezielte Wiederholung während der Entwicklung bei bereits
 wiederhergestellten Abhängigkeiten genügen diese Befehle im Repository.
@@ -96,6 +104,10 @@ Das Original benötigt zusätzlich ein .NET-10-SDK.
 Der Test prüft die Revision und führt das Protokoll zwischen getrennten
 Prozessen mit künstlichem Reader aus. Zusätzlich lädt das Original die
 generierten Projekte, ohne deren Aufgabensequenzen auf Karten auszuführen.
+Die sechs Erkennungsfälle umfassen ein leeres Feld, je eine EV1- und EV2-Antwort,
+einen unbekannten Typ, zwei Kennungen in einem Chipbaum und eine fehlende
+Voraussetzung für die Readerabfrage. Der Test prüft auch, dass eine
+mehrdeutige Antwort keine UID für die Anzeige liefert.
 In sechs weiteren Fällen führt der Test die einzelnen Aufgaben an einem
 rein künstlichen Reader aus. Der originale Schlüsselanbieter erhält die
 Anfragen über einen Testkanal im selben Prozess. Der Schalter

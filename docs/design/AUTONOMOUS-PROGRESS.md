@@ -1,5 +1,54 @@
 # SieEncode · Entwicklungsstand
 
+## 29.12.2026 · Interaktive Transponderanalyse
+
+[Quellstand a6dcc60](https://github.com/schaffrath94/SieEncode/commit/a6dcc60376fd03d39fd0c2e9fb6c1fedec0fc284).
+Die [bebilderte Bedienanleitung](../KODIERSTATION-UND-ANALYSE.md#karteninfo-und-kennung-ansehen)
+beschreibt die einmalige Erkennung und den rein lokalen Vergleich zweier
+Antworten. Die Kennung kann in zwei Bytefolgen kurz eingeblendet werden.
+Unter „Projektvorgaben“ sind AID, Anwendungseinstellungen, Dateigröße,
+Kommunikation und Rechte als Sollwerte gekennzeichnet. Die Anzeige der
+Vorgaben löst keine Readerabfrage aus.
+
+- Test-CI bestand mit 126/126 Regressionen, 13 lokalen Bibliotheksphasen,
+  sieben CLI-Archiven und lokalem HTTPS-Test. Die Studio-Builds meldeten
+  keine Warnungen und keine Fehler.
+- Das regulär gebaute Studio bestand AppSmoke mit 140 Prüfungen und fünf
+  synthetischen Szenarien. Zusätzlich zu den acht Abfragen der Station
+  prüft der neue Ablauf neun synthetische Antworten, darunter unbekannter
+  Typ, mehrere Kennungen, neue Referenz, Seitenwechsel bei laufender Abfrage
+  und Verwerfen. Vier WPF-Bilder mit rein synthetischen Daten sind in
+  der Anleitung enthalten.
+- Das [Softwarelabor](../AUTOMATISCHE-PRUEFUNGEN.md#originales-rfidgear-im-isolierten-softwaretest)
+  verwendete die vier geprüften Bibliotheken aus dem Paket 2.3.0 mit
+  [Originalquellen](https://github.com/c3rebro/RFiDGear/tree/eb690a475e074da03da4d668ac352ecebdac5749).
+  118/118 Integrationsfälle, davon sechs zur Erkennung, sowie
+  45/45 und 199/199 Originaltests bestanden. Der Build der
+  Original-Testumgebung meldete 134 Warnungen, keine in den SieEncode-Ergänzungen.
+  Prüfsummen und Fallzahlen der drei TRX-Dateien wurden erneut kontrolliert.
+- Keine Installation oder reale Kartenabnahme. SieEncode.Runtime blieb
+  unverändert. Tatsächliche Inventur und freier Speicher
+  [#232](https://github.com/c3rebro/RFiDGear/issues/232), FEIG
+  [#485](https://github.com/c3rebro/RFiDGear/issues/485), unabhängiges
+  Rücklesen, zweiter Windows-Benutzer und SieTask bleiben offen.
+
+| Lokaler Nachweis | SHA-256 |
+| --- | --- |
+| Studio-Programm | `A1F9AC098E0F3D0B8BD5F6AABFF24134740CFD5E9E5DCEB5C1AEE65B49D90FE6` |
+| Studio-Bibliothek | `7F73F1958521923CB55BED1818FE3D6188E8CF6B52B15CBCFFB2E467217DE855` |
+| Gemeinsame Core-Bibliothek von Studio, Test und lokalem Dienst | `FA7D3361A9CCBFDF6397ACBA14A19C12D1AA41524F85C50F221FBF6E395EBC7B` |
+| Protokoll Test-CI | `74674CD4AE3A053A6ED6894D8F28C8E0CFA673EDDD5FCE824F65CD80908DB653` |
+| Ergebnis der WPF-Prüfung | `E57CB6BBEF9F30B36408C5DF202A089EB8EC27EBB48E8D11367D998415F18C9A` |
+| Zusammenfassung AppSmoke | `05FC8BD2234FB1B7C2DD659BC70330BF8141011943687301EA3ECD6CD6ED3B0B` |
+| Isolierter Testclient | `79CD870823A56E2860106F17AD5EEF95447FFE0A1F9206BE7772D6D61EB25D33` |
+| Isolierter Studio-Adapter | `73DFADD0D0ABAF31676BC5E27C10813C879C4A0D146D0FF19F6E612F34297829` |
+| Core im isolierten Labor | `2E5D7563158850099B96EAEB3D0C88388B0F8A59372A3DD56FA0C1E627FE371E` |
+| RfPrj im isolierten Labor | `0C00662519FFB0D52280491EB047AAFC2DD9F70A7908F74696E822060DE5C50C` |
+| Geladene RFiDGear-Bibliothek | `384ADEB666395A0F61897E67BE4D43064B79ACC1E7A328CADD3CA78B32F774DE` |
+| Interoperabilität | `E14448BA278A33592DCCC179180F10881076D278DECE75C4E93CD70CF35716A1` |
+| Originaltests zu Erweiterungen und Oberfläche | `0C172D6E50ED2BC8197E6D5206F2CA8DAA780DBC809ADC1E63837CCAADC0984F` |
+| Originaltests zur Readerseite | `C6D676B5310E730EFD833DE055EB44D9E31C04DF06558137EBC7F03AB65BB8C0` |
+
 ## 29.12.2026 · Eingabe vor Readerabfrage
 
 [Quellstand b9c0d3c](https://github.com/schaffrath94/SieEncode/commit/b9c0d3c9102897ba3a962b3bd420a795dca36b47).
