@@ -9,6 +9,9 @@ public sealed record OfficialReaderType(string Name, string? SizeClass = null)
 {
     public static OfficialReaderType Describe(int code)
     {
+        // Standalone LF / HF codes are not subtypes of the high-byte values.
+        if (code is >= 0x40 and <= 0x5A) return new(LowFrequency[code - 0x40]);
+        if (code is >= 0x80 and <= 0x8B) return new(HighFrequency[code - 0x80]);
         if (code < 0 || code > 0xFFFF || (code & 0xFF) != 0) return Unknown;
         var kind = code >> 8;
         var size = kind & 7;
@@ -50,6 +53,18 @@ public sealed record OfficialReaderType(string Name, string? SizeClass = null)
             _ => Unknown
         };
     }
+
+    private static readonly string[] LowFrequency =
+    [
+        "EM4102", "HITAG 1/S", "HITAG 2", "EM4150", "AT5555", "ISO FDX-B", "EM4026", "HITAG U",
+        "EM4305", "HID Prox", "TIRIS", "COTAG", "ioProx", "Inditag", "HoneyTag", "AWID",
+        "G-Prox", "Pyramid", "Keri", "Deister", "Cardax", "Nedap", "PAC", "IDTECK", "UltraProx", "ICT", "ISONAS"
+    ];
+    private static readonly string[] HighFrequency =
+    [
+        "MIFARE", "ISO 14443 B", "ISO 15693", "LEGIC", "HID iCLASS", "FeliCa",
+        "SRX", "NFC P2P", "BLE", "Topaz", "CTS", "LEGIC Connect"
+    ];
 
     private static string ClassicSize(int index) => $"{1 << (index - 1)}K";
     private static readonly OfficialReaderType Unknown = new("Unbekannter Kartentyp");

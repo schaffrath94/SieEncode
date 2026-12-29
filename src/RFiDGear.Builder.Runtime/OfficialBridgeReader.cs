@@ -80,7 +80,8 @@ internal static partial class OfficialBridgeProtocol
                 if (uid.Length is < 2 or > 64 || uid.Length % 2 != 0 ||
                     !uid.All(char.IsAsciiHexDigitUpper) || !unique.Add(uid)) throw Invalid();
                 if (card.GetProperty("isPrimary").GetBoolean()) primary++;
-                if (card.GetProperty("typeCode").GetInt32() < 0) throw Invalid();
+                // The pinned CARD_TYPE defines zero as NOTAG, inconsistent with a credential.
+                if (card.GetProperty("typeCode").GetInt32() <= 0) throw Invalid();
             }
             if (primary != 1) throw Invalid();
             if (count > 1) return new(OfficialReaderState.MultipleCards) { CardCount = count };

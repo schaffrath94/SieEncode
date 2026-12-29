@@ -43,6 +43,7 @@ internal static partial class OfficialBridgeTests
         }
         foreach (var (code, name, size) in new (int, string, string?)[]
         {
+            (0x40, "EM4102", null), (0x5A, "ISONAS", null), (0x80, "MIFARE", null), (0x8B, "LEGIC Connect", null),
             (0x4000, "MIFARE DESFire", null), (0x5000, "MIFARE DESFire EV1", null),
             (0x5300, "MIFARE DESFire EV1", "4K"), (0x6200, "MIFARE DESFire EV2", "4K"),
             (0x7300, "MIFARE DESFire EV3", "8K"), (0x7D00, "SmartMX · MIFARE DESFire EV3", "32K"),
@@ -125,6 +126,8 @@ internal static partial class OfficialBridgeTests
         mismatch["reader"]!["hasCard"] = true;
         await Probe(Reply(mismatch), null);
         var badType = Answer("ready", Card(uid));
+        badType["reader"]!["credentials"]![0]!["typeCode"] = 0;
+        await Probe(Reply(badType), null);
         badType["reader"]!["credentials"]![0]!["typeCode"] = -1;
         await Probe(Reply(badType), null);
         var valid = Reply(Answer("ready", Card(uid)));

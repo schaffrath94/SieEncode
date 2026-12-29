@@ -76,7 +76,7 @@ $flowNames = @(
     'flow-revision', 'flow-project-edit', 'flow-cancel', 'flow-partial-key', 'flow-occupied', 'flow-second',
     'flow-multi-new', 'flow-multi-prepared', 'flow-multi-extend', 'flow-multi-occupied', 'flow-multi-crossed', 'flow-multi-revoked',
     'flow-backup-lost', 'flow-backup-size', 'flow-multi-backup-lost', 'flow-multi-type')
-$expectedTotal = if ($published) { 86 } else { 85 }
+$expectedTotal = if ($published) { 89 } else { 88 }
 if ($flows) { $expectedTotal += $flowNames.Count }
 
 $names = @('APPDATA','LOCALAPPDATA','TEMP','TMP','DOTNET_ROOT','DOTNET_CLI_TELEMETRY_OPTOUT',
@@ -181,7 +181,8 @@ try {
             $name = 'RFiDGear.Tests.SieEncodeOriginalTests.EndToEndReadOnly(scenario: "{0}")' -f $scenario
             if ($scenarios.testName -cnotcontains $name) { throw "Missing Studio single-run case $scenario." }
         }
-        $expectedCards = @('reader-only', 'reader-empty', 'auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
+        $expectedCards = @('reader-only', 'reader-empty', 'reader-ev2', 'reader-unknown', 'reader-multiple',
+            'auto-library', 'auto-different', 'auto-revoked', 'auto-swapped',
             'auto-multi', 'auto-multi-different', 'auto-multi-revoked', 'auto-picc', 'auto-picc-revoked',
             'auto-revoked-before-approval', 'auto-expired', 'auto-disconnect', 'auto-uid-missing', 'auto-uid-wrong',
             'recheck-match', 'recheck-different', 'recheck-held', 'recheck-other', 'recheck-revoked')
@@ -273,7 +274,7 @@ try {
         "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), upstream=$commit, $identity, hardware=false"
         return
     }
-    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=3, upstream=$commit, $identity, hardware=false"
+    "PASS $expectedTotal/$expectedTotal, publishedAssemblies=$published, codingFlows=$($flowCases.Count), commandCases=6, projectLoads=39, endToEnd=25, cardApproval=2, studioApproval=19, reader=6, upstream=$commit, $identity, hardware=false"
 }
 finally {
     Pop-Location

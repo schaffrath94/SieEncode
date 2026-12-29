@@ -34,6 +34,8 @@ internal static partial class OfficialBridgeLab
     {
         if (scenario.StartsWith("flow-", StringComparison.Ordinal))
             return await SyntheticFlowAsync(suffix, peer, scenario);
+        bool readerScan = scenario is "reader-only" or "reader-empty" or "reader-no-mode"
+            or "reader-ev2" or "reader-unknown" or "reader-multiple";
         bool recheck = scenario is "recheck-match" or "recheck-different" or "recheck-held" or "recheck-other" or "recheck-revoked";
         bool multi = scenario is "multi-library" or "multi-different" or "multi-revoked" or "multi-extension"
             or "auto-multi" or "auto-multi-different" or "auto-multi-revoked";
@@ -43,7 +45,7 @@ internal static partial class OfficialBridgeLab
             scenario is "auto-library" or "auto-revoked" or "auto-swapped" or "auto-different"
             or "auto-revoked-before-approval" or "auto-disconnect" or "auto-expired" or "auto-uid-missing" or "auto-uid-wrong";
         if (!Guid.TryParseExact(suffix, "N", out _) ||
-            !automatic && !multi && !picc && scenario is not ("reader-only" or "reader-empty" or "reader-no-mode" or "match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
+            !automatic && !multi && !picc && !readerScan && scenario is not ("match" or "different" or "denied" or "swapped" or "reconnect" or "revision" or "library" or "revoked" or
                 "file-policy" or "file-permission" or "file-no-data" or
                 "interrupted" or "lost-start" or "receipt-only" or "afterClientExit" or "afterBridgeRestart" or
                 "lookup-running" or "lookup-unknown" or "uid-missing" or "uid-wrong")) return 2;
@@ -54,20 +56,39 @@ internal static partial class OfficialBridgeLab
         try
         {
             string pipe = "SieEncode.OriginalLab." + suffix;
-            if (scenario is "reader-only" or "reader-empty" or "reader-no-mode")
+            if (readerScan)
             {
                 current = "reader";
                 using var owner = System.Diagnostics.Process.GetProcessById(peer.ProcessId);
                 Require(owner.StartTime.ToUniversalTime().Ticks == peer.StartedUtcTicks);
+                byte[]? temporary = null;
                 try
                 {
-                    var seen = await OfficialBridgeInspector.CheckReaderPeerAsync(owner, peer.Image, pipe, "1.0", limit.Token);
+                    var seen = await OfficialBridgeInspector.CheckReaderPeerAsync(owner, peer.Image, pipe, "1.0", limit.Token,
+                        bytes => { Require(temporary is null); temporary = bytes; });
                     Require(scenario != "reader-no-mode" && !seen.InventoryComplete && !seen.ProductiveWritingApproved);
-                    Require(scenario == "reader-empty"
-                        ? seen.State == OfficialReaderState.NoCard && seen.TypeCode is null
-                        : seen.State == OfficialReaderState.OneCard && seen.TypeCode == CardType);
+                    if (scenario is "reader-multiple" or "reader-empty")
+                    {
+                        Require(temporary is null && seen.TypeCode is null && seen.UidByteCount is null);
+                        Require(scenario == "reader-empty"
+                            ? seen is { State: OfficialReaderState.NoCard, CardCount: 0 }
+                            : seen is { State: OfficialReaderState.MultipleCards, CardCount: 2 });
+                    }
+                    else
+                    {
+                        var (id, type, label) = scenario switch
+                        {
+                            "reader-ev2" => ("00010203040506", 0x6200, new OfficialReaderType("MIFARE DESFire EV2", "4K")),
+                            "reader-unknown" => ("01234567", 0x5001, new OfficialReaderType("Unbekannter Kartentyp")),
+                            _ => (Card, CardType, new OfficialReaderType("MIFARE DESFire EV1"))
+                        };
+                        Require(seen is { State: OfficialReaderState.OneCard, CardCount: 1 } && seen.TypeCode == type &&
+                            seen.UidByteCount == id.Length / 2 && OfficialReaderType.Describe(type) == label &&
+                            temporary is not null && Convert.ToHexString(temporary) == id && !seen.ToString().Contains(id));
+                    }
                 }
-                catch (InvalidDataException) when (scenario == "reader-no-mode") { }
+                catch (InvalidDataException) when (scenario == "reader-no-mode") { Require(temporary is null); }
+                finally { if (temporary is not null) CryptographicOperations.ZeroMemory(temporary); }
                 Console.WriteLine("PASS isolated read-only check");
                 return 0;
             }

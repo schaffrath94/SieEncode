@@ -22,6 +22,9 @@ public sealed partial class SieEncodeOriginalTests
     [Theory]
     [InlineData("reader-only")]
     [InlineData("reader-empty")]
+    [InlineData("reader-ev2")]
+    [InlineData("reader-unknown")]
+    [InlineData("reader-multiple")]
     [InlineData("auto-library")]
     [InlineData("auto-picc")]
     [InlineData("auto-picc-revoked")]
@@ -51,6 +54,13 @@ public sealed partial class SieEncodeOriginalTests
             {
                 var reader = TestCard(scenario == "auto-different");
                 if (scenario == "reader-empty") reader.Card = new GenericChipModel();
+                if (scenario == "reader-ev2") reader.Card = new GenericChipModel("00010203040506", CARD_TYPE.DESFireEV2_4K);
+                if (scenario == "reader-unknown") reader.Card = new GenericChipModel("01234567", (CARD_TYPE)0x5001);
+                if (scenario == "reader-multiple")
+                    reader.Card = new GenericChipModel("01234567", CARD_TYPE.DESFireEV1)
+                    {
+                        Childs = [new GenericChipModel("10111213", CARD_TYPE.Mifare1K)]
+                    };
                 using var scope = ReaderDeviceScope.Use(reader);
                 Assert.Same(reader, ReaderDevice.Instance);
                 var provider = new BridgeKeyProvider();
@@ -79,7 +89,7 @@ public sealed partial class SieEncodeOriginalTests
                     ? new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SieEncode.OriginalLab." + suffix + ".fixture")
                     : null;
                 var client = child = RunStudioClientAsync(suffix, scenario, root.FullName);
-                if (scenario is "reader-only" or "reader-empty")
+                if (scenario.StartsWith("reader-", StringComparison.Ordinal))
                 {
                     await client;
                     Assert.False(view.AutoMode.IsEnabled);
