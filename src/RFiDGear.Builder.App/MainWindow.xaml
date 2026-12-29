@@ -174,19 +174,20 @@
               <StackPanel>
                 <DockPanel LastChildFill="True">
                   <Button x:Name="TestAnalyzeCardButton" Content="Transponder erkennen" Click="AnalyzeCardWithoutProject_Click" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}"/>
+                  <Button x:Name="InspectionDiscard" ToolTip="Letzten Readerbefund und Vergleich im Studio verwerfen. Ändert weder Karte noch Projekt." Content="Befund verwerfen" DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="Collapsed" Click="InspectionDiscard_Click"/>
                   <StackPanel Margin="4,0,14,0" VerticalAlignment="Center">
-                    <TextBlock Text="Transponder untersuchen" FontSize="18" FontWeight="SemiBold"/>
-                    <TextBlock Text="Einmalige Readerabfrage im separat installierten RFiDGear. Ein Projekt oder Schlüssel wird dafür nicht benötigt." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="InspectionHeadline" Text="Transponder untersuchen" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="TestInspectionContext" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="InspectionIntro" Text="Einmalige Readerabfrage im separat installierten RFiDGear. Ein Projekt oder Schlüssel wird dafür nicht benötigt." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <TextBlock x:Name="TestReaderHint" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="4,6,4,0"/>
                 <Border x:Name="TestInspectionResultBorder" Background="#F1F5F6" BorderBrush="#C7D6D8" BorderThickness="1" CornerRadius="5" Padding="14,12" Margin="4,12,4,2">
                   <StackPanel>
-                    <TextBlock x:Name="TestInspectionContext" Foreground="{StaticResource MutedTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="Collapsed"/>
                     <TextBlock x:Name="TestInspectionState" Text="Noch keine Karte untersucht" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock x:Name="TestInspectionSummary" Text="Nur eine vollständige Inventur zeigt, ob die Karte Anwendungen enthält. Unlesbar bedeutet nie leer." Margin="0,5,0,0" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TestInventoryOverview" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
-                    <TextBlock Text="Als Nächstes" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Margin="0,10,0,1"/>
+                    <TextBlock x:Name="InspectionNextLabel" Text="Als Nächstes" Foreground="{StaticResource PrimaryDarkBrush}" FontWeight="SemiBold" Margin="0,10,0,1"/>
                     <TextBlock x:Name="TestInspectionNextAction" Text="Eine freigegebene Testkarte auflegen und „Transponder erkennen“ wählen. Die Inventur der Anwendungen steht noch aus." TextWrapping="Wrap"/>
                     <WrapPanel Margin="-4,4,0,-4">
                       <Button x:Name="TestDeepAnalyzeButton" Content="Application genauer lesen" Click="DeepAnalyzeApplication_Click" IsEnabled="False" Visibility="Collapsed" ToolTip="Nur nach vollständiger AID-Erkennung verfügbar. Fordert bei geschützten Applications den passenden Leseschlüssel an. Schreibt nichts."/>
@@ -196,8 +197,90 @@
                 </Border>
               </StackPanel>
             </Border>
+            <Border x:Name="CardInspector" Style="{StaticResource CardBorder}" Visibility="Collapsed" Padding="0" Margin="0,10,0,4">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="245"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="#F4F8F9" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0" CornerRadius="7,0,0,7" Padding="6,10">
+                  <TreeView x:Name="InspectionTree" Background="Transparent" BorderThickness="0" Padding="0"
+                            AutomationProperties.Name="Karteninfo und Projektvorgaben" MaxHeight="420"
+                            SelectedItemChanged="InspectionTree_Changed">
+                    <TreeView.Resources>
+                      <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#D5EBEC"/>
+                      <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#084C53"/>
+                      <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#0B6871"/>
+                      <Style TargetType="TreeViewItem">
+                        <Setter Property="Padding" Value="6,6"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Margin" Value="0,1"/>
+                      </Style>
+                    </TreeView.Resources>
+                    <TreeViewItem x:Name="InspectionCard" Header="Karteninfo" FontWeight="SemiBold" IsExpanded="True">
+                      <TreeViewItem x:Name="InspectionChip" Header="Chip und Speicher" FontWeight="Normal"/>
+                      <TreeViewItem x:Name="InspectionContents" Header="Anwendungen und Dateien" FontWeight="Normal"/>
+                    </TreeViewItem>
+                    <TreeViewItem x:Name="InspectionCompare" Header="Abfragen vergleichen" FontWeight="SemiBold"/>
+                    <TreeViewItem x:Name="InspectionProject" Header="Projektvorgaben" FontWeight="SemiBold"/>
+                  </TreeView>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="16,12,16,14">
+                  <TextBlock x:Name="InspectionSource" Foreground="{StaticResource PrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="InspectionHeading" FontSize="17" FontWeight="SemiBold" Margin="0,1,0,6" TextWrapping="Wrap"/>
+                  <StackPanel x:Name="InspectionProjectSlot"/>
+                  <ItemsControl x:Name="InspectionFields" AutomationProperties.Name="Eigenschaften">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="#E1EBEC" BorderThickness="0,0,0,1" Padding="0,4">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="156"/>
+                              <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Key}" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <ItemsControl x:Name="InspectionFileStrip" Margin="-4,4,0,0" Visibility="Collapsed" AutomationProperties.Name="Geplante Dateien öffnen">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource CompactButton}" Click="OpenInspectionFile_Click">
+                          <StackPanel Orientation="Horizontal">
+                            <Path Data="M 0,0 H 8 L 12,4 V 15 H 0 Z M 8,0 V 4 H 12" Stroke="{StaticResource PrimaryBrush}" StrokeThickness="1.3" Margin="0,1,7,0" VerticalAlignment="Center"/>
+                            <TextBlock VerticalAlignment="Center"><Run Text="Datei "/><Run Text="{Binding Number, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Size, Mode=OneWay}"/><Run Text=" B"/></TextBlock>
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel x:Name="InspectionIdentifier" Visibility="Collapsed" Margin="0,6,0,0">
+                    <TextBlock x:Name="InspectionUid" FontSize="16" AutomationProperties.Name="Temporäre UID" FontFamily="Consolas" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <WrapPanel Margin="-4,0,0,0">
+                      <Button x:Name="InspectionReveal" Content="UID 15 s anzeigen" Style="{StaticResource CompactButton}" Click="InspectionReveal_Click"/>
+                      <CheckBox x:Name="InspectionReverse" Content="Bytefolge umkehren" VerticalAlignment="Center" Margin="8,4,0,4"
+                                Checked="InspectionOrder_Changed" Unchecked="InspectionOrder_Changed" Visibility="Collapsed"/>
+                      <Button x:Name="InspectionRemember" Content="Als Referenz übernehmen" Style="{StaticResource CompactButton}" Click="InspectionRemember_Click"/>
+                    </WrapPanel>
+                  </StackPanel>
+                  <TextBlock x:Name="InspectionExplanation" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite"/>
+                  <WrapPanel Margin="-4,6,0,-4">
+                    <Button x:Name="InspectionSetup" Content="Ordner und Leser" Style="{StaticResource CompactButton}" Click="OpenWorkplace_Click" Visibility="Collapsed"/>
+                    <Button x:Name="InspectionViewProject" Content="Projektvorgaben ansehen" Style="{StaticResource CompactButton}" Click="InspectionViewProject_Click" Visibility="Collapsed"/>
+                    <Button x:Name="InspectionSetReference" Content="Als Referenz übernehmen" Style="{StaticResource CompactButton}" Click="InspectionRemember_Click" Visibility="Collapsed"/>
+                    <Button x:Name="InspectionForget" Content="Referenz entfernen" Style="{StaticResource CompactButton}" Click="InspectionForget_Click" Visibility="Collapsed"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
             <Expander x:Name="TestProjectComparisonActions" Margin="0,6" IsExpanded="{Binding IsChecked, ElementName=ExpertModeToggle, Mode=OneWay}" Header="Mit einem Projekt vergleichen">
-              <StackPanel Margin="12,6,12,10">
+              <StackPanel x:Name="TestProjectTools" Margin="12,6,12,10">
                 <TextBlock x:Name="TestProjectInfo" Text="Kein Projekt ausgewählt. Projekt wählen, eine Zeile markieren und mit „← Zurück“ hierher zurückkehren." Foreground="#526B70" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <WrapPanel>
                   <Button x:Name="TestChooseProjectButton" Content="Projekt wählen" Tag="Projects" Click="Navigate_Click"/>

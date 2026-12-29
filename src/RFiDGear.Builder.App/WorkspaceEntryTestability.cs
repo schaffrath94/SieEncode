@@ -304,12 +304,13 @@ public partial class MainWindow
         syntheticReaderImage = active;
         var requests = 0;
         var pending = new TaskCompletionSource<OfficialReaderScan>();
-        syntheticReaderScan = () =>
+        syntheticReaderScan = receive =>
         {
             Check(!TestAnalyzeCardButton.IsEnabled && !StationRecognitionButton.IsEnabled && !QuickStartCodingButton.IsEnabled &&
                 !StationMasteringAutoButton.IsEnabled && !StationStartAutoModeButton.IsEnabled,
                 "Gleichzeitiger Start während der Readerabfrage möglich.");
             requests++;
+            Check((receive is not null) == (requests is 2 or 3 or 4), "UID-Anzeige außerhalb der Kartenanalyse angefordert.");
             return requests switch
             {
                 1 => Task.FromResult(new OfficialReaderScan(OfficialReaderState.OneCard, 0x5000)),
@@ -435,7 +436,7 @@ public partial class MainWindow
                 !StationCardStepExplanation.Text.Contains("5000"),
                 "Eine alte Karte oder ein alter Bericht blieb sichtbar.");
             Click(TestAnalyzeCardButton);
-            Check(TestInspectionState.Text == "MEHRERE KARTEN GEMELDET", "Mehrere Karten als Einzelkarte eingeordnet.");
+            Check(TestInspectionState.Text == "MEHRERE KENNUNGEN GEMELDET", "Mehrere Karten als Einzelkarte eingeordnet.");
             Click(TestAnalyzeCardButton);
             Check(requests == 4 && TestInspectionState.Text == "ABFRAGE NICHT BESTÄTIGT" &&
                 !TestInspectionSummary.Text.Contains("private-fixture") && TestAnalyzeCardButton.IsEnabled &&
@@ -466,6 +467,7 @@ public partial class MainWindow
                 "Erneute Abfrage ersetzt vorherige Ergebnisse oder die Kartensperre.");
             checks.Add("Originalstation · Acht ausdrückliche Abfragen über beide Einstiege. Kein Doppelstart, keine automatische Wiederholung, keine Kartenfreigabe.");
             CheckLocalPreflightRecovery(root, Click, checks);
+            VerifyTransponderInspection(Click, checks);
         }
         finally
         {

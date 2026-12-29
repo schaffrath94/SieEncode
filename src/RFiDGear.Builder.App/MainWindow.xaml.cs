@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         this.startupPage = startupPage;
         this.detectInstalledHost = detectInstalledHost;
         InitializeComponent();
+        InitializeTransponderInspection();
         // WPF picks the smallest ICO frame by default, which blurs at sidebar size.
         AppBrandIcon.Source = (Icon as System.Windows.Media.Imaging.BitmapFrame)?.Decoder?.Frames
             .MaxBy(frame => frame.PixelWidth) ?? Icon;
@@ -213,6 +214,9 @@ public partial class MainWindow : Window
         Navigate(page);
         if (sender == TestChooseProjectButton)
         {
+            ProjectCompareHint.Text = SeparateStation
+                ? "Ein gespeichertes Projekt markieren und mit „← Zurück“ zu den Projektvorgaben wechseln."
+                : "Projekt für den Vergleich auswählen und oben „← Zurück“ wählen. Es wird noch keine Karte gelesen.";
             ProjectCompareHint.Visibility = Visibility.Visible;
             ProjectOpenStationButton.Style = (Style)FindResource(typeof(Button));
             ProjectPreflightPanel.Visibility = Visibility.Collapsed;
@@ -302,6 +306,7 @@ public partial class MainWindow : Window
     private void Navigate(string page, bool addHistory = true, TabItem? settingsTab = null)
     {
         if (!pages.ContainsKey(page)) return;
+        if (currentPage == "TestStation" && page != currentPage && SeparateStation) LeaveTransponderInspection();
         navigation.Navigate(page, addHistory, currentPage == "Settings" ? (PageSettings.SelectedItem as TabItem)?.Name : null);
         foreach (var item in pages) item.Value.Visibility = item.Key == page ? Visibility.Visible : Visibility.Collapsed;
         if (page == "Settings")
@@ -314,6 +319,7 @@ public partial class MainWindow : Window
         RefreshWorkspaceNavigation();
         if (ProjectCompareHint.Visibility == Visibility.Visible)
         {
+            if (page == "TestStation" && SeparateStation) InspectionProject.IsSelected = true;
             ProjectCompareHint.Visibility = Visibility.Collapsed;
             ProjectOpenStationButton.Style = (Style)FindResource("PrimaryButton");
             if (selectedProject is not null) UpdateProjectSelectionInfo(selectedProject);

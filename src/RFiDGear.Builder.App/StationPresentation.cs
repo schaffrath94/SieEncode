@@ -210,9 +210,13 @@ public partial class MainWindow
               : "Der Vergleich startet nach Bestätigung einen neuen Lesevorgang. Eine frühere Analyse wird dabei ersetzt.");
     }
 
-    private void ResetInspection(string title, string detail, bool project = false)
+    private void ResetInspection(string title, string detail, bool project = false, bool keepReference = false)
     {
-        if (SeparateStation) ResetStationReader();
+        if (SeparateStation)
+        {
+            InvalidateInspectionScan(keepReference);
+            ResetStationReader();
+        }
         inspectionWithProject = project;
         lastCardRecognitionReport = null;
         lastCardPreflightReport = null;
@@ -234,7 +238,9 @@ public partial class MainWindow
     {
         var time = DateTimeOffset.TryParse(createdAt, out var created) ? created.ToLocalTime() : DateTimeOffset.Now;
         var scope = inspectionWithProject ? $"Projekt · {stationProject?.Name}" : "Ohne Projekt";
-        TestInspectionContext.Text = $"{scope}   ·   {time:dd.MM.yyyy HH:mm:ss}   ·   Letzter Lesevorgang, kein Live-Status";
+        TestInspectionContext.Text = SeparateStation
+            ? $"Momentaufnahme · {time:dd.MM.yyyy HH:mm:ss} · ohne Projekt"
+            : $"{scope}   ·   {time:dd.MM.yyyy HH:mm:ss}   ·   Letzter Lesevorgang, kein Live-Status";
         TestInspectionContext.Visibility = Visibility.Visible;
     }
 

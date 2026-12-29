@@ -114,6 +114,8 @@ foreach ($name in ($Suite | Select-Object -Unique)) {
                     $smoke=Get-Content -LiteralPath $smokePath -Raw | ConvertFrom-Json
                     if ($smoke.status -ne 'OK' -or $smoke.compatibilityMatrix.scenarios -ne 5 -or
                         $smoke.compatibilityMatrix.hardwareEvidence -ne $false -or
+                        !($smoke.checks -like 'Transponderanalyse · Typ*') -or !($smoke.checks -like 'Projektvorgaben · Anwendung*') -or
+                        !($smoke.checks -like 'Kartenstatus · Befund*') -or
                         !($smoke.checks -like 'Originalstation*') -or !($smoke.checks -like 'Datensatz lokal geprüft*') -or
                         !($smoke.checks -like 'Kodierstation · Eingabe vor Reader*') -or !($smoke.checks -like 'Einzelkarte, Nummer und Liste*') -or
                         !($smoke.checks -like 'Projekt unterbrochen*') -or !($smoke.checks -like 'Hilfe und Tour*')) {

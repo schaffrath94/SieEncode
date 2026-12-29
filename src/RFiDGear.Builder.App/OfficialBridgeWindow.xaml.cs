@@ -50,7 +50,8 @@ public partial class OfficialBridgeWindow : Window
 
     // Only the saved definition from the catalog. Never unlock a vault, use a
     // transient station session, migrate an artifact or send the plan to a host.
-    internal static string Preview(ProjectCatalogEntry? entry, string libraryRoot, ProfileStore profiles)
+    internal static string Preview(ProjectCatalogEntry? entry, string libraryRoot, ProfileStore profiles,
+        Action<InspectionProjectScope>? inspectScope = null)
     {
         if (entry is null) return "Unter „Projekte“ ein gespeichertes Projekt wählen und die Prüfung erneut öffnen.";
         if (entry.ArtifactOnly) return "Für die Vorschau ein bearbeitbares Projekt wählen. Ein fertiger Build reicht dafür nicht aus.";
@@ -72,6 +73,7 @@ public partial class OfficialBridgeWindow : Window
         if (ProfileBindingService.Evaluate(project, library).Any(status => !status.IsMatch))
             return "Die Profilstände stimmen nicht überein. Im Projekteditor die Versionen prüfen.";
         var plan = OfficialBridgeCheckPlan.CreateForBoundProject(library, project);
+        inspectScope?.Invoke(InspectionProjectScope.FromPlan(plan, library, project));
         int applications = plan.Checks.Select(check => check.ApplicationId).Distinct().Count();
         int files = plan.Checks.Count(check => check.FileNumber is not null);
         var scope = CardOperationMode.IsExtension(project) ? "Erweiterung · nur neue Anwendungen" : "Gesamtes Projekt";

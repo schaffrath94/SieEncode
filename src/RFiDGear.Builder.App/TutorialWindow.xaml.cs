@@ -35,14 +35,14 @@ public partial class TutorialWindow : Window
             "Öffnen Sie „Einzelkarte · Serienmodus ändern“. Wählen Sie „Fortlaufend“ und geben Sie Nummer und Schrittweite ein. Für „Liste“ wählen Sie das Nummernfeld und „TXT / CSV laden“. Korrigieren Sie übernommene Werte an der Quelle.",
             "Nur der angezeigte Datensatz wird geprüft. Zurück bei „Einzel“ sehen Sie wieder Ihre manuelle Eingabe.", "Station"),
         new("10 · Prüfumfang", "Was sieht das Projekt vor?",
-            "Öffnen Sie „Prüfumfang im Projekt ansehen“ und wählen Sie „Prüfumfang anzeigen“. Die Vorschau zählt die geplanten Anwendungen, Dateien und Aufgaben. Bei einer Erweiterung werden nur neue Anwendungen berücksichtigt.",
+            "Wählen Sie unter „Projektvorgaben“ ein gespeichertes Projekt und „Prüfumfang anzeigen“. Klappen Sie eine AID auf und wählen Sie eine Datei. Rechts sehen Sie die geplante Größe und die Zugriffsrechte.",
             "Die Vorschau kennt den Karteninhalt nicht. Eine fehlende oder unvollständige Inventur belegt keine leere Karte.", "TestStation"),
         new("11 · Reader", "Den Reader vorbereiten",
             "Unter „Ordner und Leser“ zuerst „Installation prüfen“ wählen. Für die Einrichtung ohne Karte „Reader-Einstellungen in RFiDGear öffnen“ wählen. Einen Reader auswählen, speichern und RFiDGear schließen.",
             "Automatisches Laden von Projekten ausschließen. Die Installationsprüfung allein bestätigt keine Readerverbindung.", "WorkplaceTab"),
         new("12 · Testkarte", "Eine Karte erkennen",
-            "Nur am freigegebenen Testplatz eine einzelne Testkarte auflegen. „Transponder erkennen“ wählen und die Abfrage bestätigen. Lesen Sie den letzten Befund und schließen Sie RFiDGear. Für eine neue Abfrage den Befehl erneut wählen.",
-            "Die Erkennung liefert keine vollständige Inventur. Vorbereitung, Kodierung und unabhängiges Rücklesen bleiben gesperrt.", "TestStation")
+            "Nur am freigegebenen Testplatz eine Testkarte auflegen. „Transponder erkennen“ bestätigen und RFiDGear danach schließen. „Karteninfo“ zeigt den Typ. Zum Vergleich „Als Referenz übernehmen“ wählen und eine zweite Abfrage bestätigen.",
+            "Die UID nur geschützt einblenden. Eine gleiche Kennung belegt keinen gleichen Karteninhalt. Inventur, Kodierung und Rücklesen bleiben gesperrt.", "TestStation")
     ];
 
     private readonly Action<string> navigate;

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -10,8 +11,6 @@ public partial class MainWindow
 {
     private const string BridgeWriteBlocked =
         "Kartenaufträge sind bis zur Prüfung der Inventur, der Schlüsselübergabe und des Rücklesens gesperrt.";
-    private const string InventoryPending =
-        "Die Readerabfrage ermittelt weder Anwendungen noch Dateien. Karteninhalt und Eignung zum Beschreiben sind unbekannt.";
     private bool SeparateStation => detectInstalledHost || syntheticReaderScan is not null;
     private const string LocalPreviewTitle = "DATEN LOKAL GEPRÜFT";
 
@@ -26,6 +25,7 @@ public partial class MainWindow
         TestProjectComparisonActions.Header = SeparateStation ? "Prüfumfang im Projekt ansehen" : "Mit einem Projekt vergleichen";
         TestProjectFileActions.Header = SeparateStation ? "Hardware-Abnahmeplan" : "Dateien, Einstellungen und Abnahmeplan";
         TestReaderDiagnostics.Header = SeparateStation ? "Reader einrichten" : "Reader-Einstellungen und Laufdiagnose";
+        PresentTransponderInspection();
     }
 
     // A local result describes only the current inputs. Reader observations have
@@ -209,7 +209,7 @@ public partial class MainWindow
     }
 
     private string? syntheticReaderImage;
-    private Func<Task<OfficialReaderScan>>? syntheticReaderScan;
+    private Func<TemporaryCardUid?, Task<OfficialReaderScan>>? syntheticReaderScan;
 
     // Discover the standard installation on disk. A matching path is never a trust decision.
     private string DiscoverInstalledHost()
@@ -319,7 +319,8 @@ public partial class MainWindow
     private void PreviewStationPlan_Click(object sender, RoutedEventArgs e)
     {
         if (sender == StationPreviewPlanButton && (!StationIsCurrent || !StationPreviewPlanButton.IsEnabled)) return;
-        var saved = selectedProject is not null && selectedProject == stationProject ? stationSource : selectedProject;
+        if (sender == TestPreviewPlanButton && SeparateStation) { PreviewInspectionProject(); return; }
+        var saved = SavedInspectionProject;
         try
         {
             var scope = OfficialBridgeWindow.Preview(saved, projectsDirectory, profileStore);
@@ -333,6 +334,8 @@ public partial class MainWindow
     {
         if (fromStation && !StationIsCurrent || hostRun is not null || codingLaunch is not null ||
             CurrentTrackedLaunch() is not null || !TryBeginOperationStart(originalReader: true)) return;
+        byte[]? pendingUid = null;
+        var generation = inspectionGeneration;
         try
         {
             if (!OfficialHostAvailable)
@@ -352,17 +355,23 @@ public partial class MainWindow
             else if (syntheticReaderScan is null) return;
 
             const string waiting = "Originalinstallation und Programmverbindung werden geprüft.";
-            ResetInspection("READER WIRD ABGEFRAGT", waiting);
+            ResetInspection("READER WIRD ABGEFRAGT", waiting, keepReference: !fromStation);
             StationCardStepExplanation.Text = "READER WIRD ABGEFRAGT";
             StationReaderHint.Text = stationReaderNext = "Bitte die Rückmeldung abwarten.";
             SetTestInspectionPresentation(StationCardStepExplanation.Text, waiting, stationReaderNext, Brushes.AliceBlue);
             SetStatus("Reader wird einmal abgefragt.");
-            var scan = detectInstalledHost ? await OfficialBridgeInspector.ScanReaderAsync(true) : await syntheticReaderScan!();
+            PresentInspectionHeader();
+            DescribeInspectionSelection();
+            TemporaryCardUid? receive = !fromStation && currentPage == "TestStation" && PageTestStation.IsVisible
+                ? bytes => pendingUid = bytes.ToArray() : null;
+            var scan = !detectInstalledHost ? await syntheticReaderScan!(receive)
+                : receive is null ? await OfficialBridgeInspector.ScanReaderAsync(true)
+                : await OfficialBridgeInspector.InspectTransponderAsync(true, receive);
             var (title, detail, next) = scan.State switch
             {
-                OfficialReaderState.OneCard => ("EINE KARTE ERKANNT", $"RFiDGear meldet den Kartentyp 0x{scan.TypeCode:X}. " + InventoryPending,
-                    "RFiDGear nach der Prüfung schließen. Die Erkennung gibt keine Kartenaktion frei."),
-                OfficialReaderState.MultipleCards => ("MEHRERE KARTEN GEMELDET", "Keine Karte ausgewählt.", "Nur eine Testkarte auflegen und erneut prüfen."),
+                OfficialReaderState.OneCard => ("EINE KARTE ERKANNT", $"{ChipName(scan)} · 0x{scan.TypeCode:X4} · Karteninhalt unbekannt.",
+                    "RFiDGear nach der Abfrage schließen. Schreiben bleibt gesperrt."),
+                OfficialReaderState.MultipleCards => ("MEHRERE KENNUNGEN GEMELDET", scan.CardCount is int count ? $"{count} Kennungen gemeldet. Keine Karte ausgewählt." : "Keine Karte ausgewählt.", "Nur eine Testkarte auflegen und erneut prüfen."),
                 OfficialReaderState.NoCard => ("KEINE KARTE GEMELDET", "Der Reader meldet keine lesbare Karte.", "Kartenlage und Verbindung prüfen."),
                 OfficialReaderState.NoReader => ("KEIN READER", "RFiDGear meldet keinen Reader.", "Reader anschließen und in RFiDGear einrichten."),
                 OfficialReaderState.Busy => ("READER BELEGT", "Eine andere Abfrage läuft.", "Vorgang beenden und erneut prüfen."),
@@ -371,7 +380,9 @@ public partial class MainWindow
             if (scan.State != OfficialReaderState.OneCard)
                 next = "RFiDGear nach der Abfrage schließen. " + next;
             ShowReaderObservation(title, detail, next, fromStation, scan.State == OfficialReaderState.OneCard,
-                needsSetup: scan.State == OfficialReaderState.NoReader);
+                needsSetup: scan.State == OfficialReaderState.NoReader, scan: scan,
+                identifier: generation == inspectionGeneration && currentPage == "TestStation" && PageTestStation.IsVisible
+                    ? pendingUid : null);
         }
         catch (OfficialBridgeInstallationException ex)
         {
@@ -384,13 +395,18 @@ public partial class MainWindow
             ShowReaderObservation("ABFRAGE NICHT BESTÄTIGT", "Kein auswertbarer Kartenbefund.",
                 "RFiDGear schließen. Unter „Ordner und Leser“ die Installation prüfen und ohne Projekt erneut versuchen.", fromStation, false, needsSetup: true);
         }
-        finally { EndOperationStart(); }
+        finally
+        {
+            if (pendingUid is not null) CryptographicOperations.ZeroMemory(pendingUid);
+            EndOperationStart();
+        }
     }
 
     private void ShowReaderObservation(string title, string detail, string next, bool fromStation, bool detected,
-        bool needsSetup = false)
+        bool needsSetup = false, OfficialReaderScan? scan = null, byte[]? identifier = null)
     {
-        ResetInspection(title, detail);
+        ResetInspection(title, detail, keepReference: !fromStation);
+        DisplayInspectionScan(scan, identifier);
         ShowInspectionContext();
         var background = detected ? Brushes.AliceBlue : Brushes.LemonChiffon;
         SetTestInspectionPresentation(title, detail, next, background);
@@ -403,6 +419,7 @@ public partial class MainWindow
             StationReaderHint.Text = stationReaderNext = next;
             if (fromStation && currentPage == "Station") StationCardStep.BringIntoView();
         }
-        SetStatus(title + " · " + next, !detected);
+        SetStatus(detected ? "Einmalige Readerabfrage beendet. Für einen neuen Befund erneut „Transponder erkennen“ wählen."
+            : title + " · " + next, !detected);
     }
 }

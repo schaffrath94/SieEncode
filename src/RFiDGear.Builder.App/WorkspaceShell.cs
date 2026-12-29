@@ -127,7 +127,9 @@ public partial class MainWindow
         var workspace = WorkspaceNavigation.WorkspaceFor(currentPage);
         ProjectWorkspaceTabs.Visibility = workspace == "Projects" ? Visibility.Visible : Visibility.Collapsed;
         InspectWorkspaceTabs.Visibility = workspace == "TestStation" ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceNavigationBar.Visibility = workspace is "Projects" or "TestStation" ? Visibility.Visible : Visibility.Collapsed;
+        // In the normal analysis view the only visible tab repeats the page title.
+        WorkspaceNavigationBar.Visibility = ShowWhen(workspace == "Projects" ||
+            workspace == "TestStation" && (currentPage != "TestStation" || settings.ExpertMode || !SeparateStation));
         foreach (var button in new[] { NavHomeButton, NavProjectsButton, NavStationButton, NavTestStationButton, NavHelpButton, NavSettingsButton })
             button.Style = (Style)FindResource((string)button.Tag == workspace ? "NavButtonActive" : "NavButton");
 
