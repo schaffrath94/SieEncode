@@ -52,6 +52,8 @@ if (args is ["official-bridge-lab", var pipeSuffix, var peerImage])
         return 1;
     }
 }
+if (args is ["sync-test-writer", var phase])
+    return KeyLibraryHttpsIntegrationTests.RunTestWriter(phase);
 if (args is ["sync-https"])
 {
     try

@@ -7,7 +7,7 @@ using RFiDGear.Builder.Core;
 
 /// <summary>Opt-in software test. Run the Release harness with "sync-https" after
 /// building the Release server. Only a loopback listener and synthetic data.</summary>
-internal static class KeyLibraryHttpsIntegrationTests
+internal static partial class KeyLibraryHttpsIntegrationTests
 {
     private const string Group = "keys";
 
@@ -172,6 +172,9 @@ internal static class KeyLibraryHttpsIntegrationTests
             if (await limited.CanFallBackAsync(invalidServer, other, advanced, token))
                 throw new Exception("Server pin rejection treated as offline.");
             var revoked = Enroll(policy with { Revision = 2, People = [memberA], Groups = [new(Group, "Keys", ["first"])] });
+            if (OperatingSystem.IsWindows())
+                await VerifyInterruptedChangeAsync(root, existing, enrollment, adminPin, first, other, tlsPin, authority,
+                    transfer, report, new(revoked, Transfer(revoked, firstHead, catalog)), token);
             var change = new SignedKeyLibraryPolicyTransition(revoked, Transfer(revoked, advanced, nextCatalog));
             await RejectAsync<CryptographicException>(() => b.ChangePolicyAsync(change, token));
             var issuer = new Workstation(Folder("issuer"), enrollment, adminPin);
